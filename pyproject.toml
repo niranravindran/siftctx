@@ -1,0 +1,56 @@
+[project]
+name = "slimctx"
+version = "0.1.0"
+description = "Shrink LLM context: compress tool output, logs and JSON before they reach the model, with reversible retrieval."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "The Slimctx Authors" }]
+keywords = ["llm", "context", "compression", "tokens", "proxy", "mcp", "claude-code", "codex", "copilot"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development",
+]
+dependencies = [
+    "httpx>=0.27",
+    "starlette>=0.37",
+    "uvicorn>=0.29",
+    "zstandard>=0.22",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.2"]
+tokens = ["tiktoken>=0.7"]
+all = ["mcp>=1.2", "tiktoken>=0.7"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "mcp>=1.2", "ruff>=0.6"]
+
+[project.scripts]
+slimctx = "slimctx.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["slimctx"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]

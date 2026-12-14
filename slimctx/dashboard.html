@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slimctx dashboard</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9;
+    --surface: #ffffff;
+    --ink: #191919;
+    --ink-2: #666666;
+    --grid: #e7e7e7;
+    --axis: #c2c2c2;
+    --border: rgba(11, 11, 11, 0.10);
+    --series: #257de0;
+    --series-hover: #1b64be;
+    --good: #006c10;
+    --wash: rgba(37, 125, 224, 0.08);
+  }
+  /* Dark follows the OS; ?theme=light or ?theme=dark in the URL overrides it. */
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page: #0b0b0b;
+      --surface: #191919;
+      --ink: #efefef;
+      --ink-2: #9c9c9c;
+      --grid: #303030;
+      --axis: #474747;
+      --border: rgba(255, 255, 255, 0.10);
+      --series: #338ced;
+      --series-hover: #6aabf1;
+      --good: #53c556;
+      --wash: rgba(51, 140, 237, 0.14);
+    }
+  }
+  :root[data-theme="dark"] {
+      color-scheme: dark;
+    --page: #0b0b0b;
+    --surface: #191919;
+    --ink: #efefef;
+    --ink-2: #9c9c9c;
+    --grid: #303030;
+    --axis: #474747;
+    --border: rgba(255, 255, 255, 0.10);
+    --series: #338ced;
+    --series-hover: #6aabf1;
+    --good: #53c556;
+    --wash: rgba(51, 140, 237, 0.14);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--ink);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 1120px; margin: 0 auto; padding: 28px 24px 64px; }
+  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  h1 { font-size: 20px; margin: 0; font-weight: 600; }
+  .status { color: var(--ink-2); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); }
+  .dot.live { background: #0aac23; }
+  .filters { display: flex; gap: 8px; margin: 20px 0 16px; align-items: center; }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px;
+         background: var(--surface); padding: 2px; }
+  .seg button {
+    border: 0; background: transparent; color: var(--ink-2); font: inherit;
+    padding: 5px 12px; border-radius: 6px; cursor: pointer;
+  }
+  .seg button:hover { background: var(--wash); color: var(--ink); }
+  .seg button[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+          padding: 18px 20px; }
+  .hero-row { display: grid; grid-template-columns: 1.4fr repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 900px) { .hero-row { grid-template-columns: 1fr 1fr; } .hero { grid-column: 1 / -1; } }
+  .label { color: var(--ink-2); font-size: 13px; }
+  .hero .value { font-size: 52px; font-weight: 600; line-height: 1.1; margin-top: 4px; }
+  .hero .sub { color: var(--ink-2); margin-top: 4px; }
+  .hero .sub strong { color: var(--good); font-weight: 600; }
+  .tile .value { font-size: 26px; font-weight: 600; margin-top: 6px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  .full { margin-top: 12px; }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px;
+               margin-bottom: 10px; }
+  h2 { font-size: 15px; margin: 0; font-weight: 600; }
+  .card-head p { margin: 2px 0 0; color: var(--ink-2); font-size: 13px; }
+  .toggle { border: 1px solid var(--border); background: transparent; color: var(--ink-2);
+            font: inherit; font-size: 12px; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+  .toggle:hover { color: var(--ink); }
+  svg { display: block; width: 100%; overflow: visible; }
+  svg text { fill: var(--ink-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+  svg text.val { fill: var(--ink); font-size: 12px; }
+  svg text.cat { fill: var(--ink); font-size: 12px; }
+  .bar { fill: var(--series); pointer-events: none; }
+  .hit:hover + .bar, .hit:focus + .bar { fill: var(--series-hover); }
+  .hit { fill: transparent; cursor: default; outline: none; }
+  .gridline { stroke: var(--grid); stroke-width: 1; }
+  .baseline { stroke: var(--axis); stroke-width: 1; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--grid); }
+  th { color: var(--ink-2); font-weight: 500; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .empty { color: var(--ink-2); padding: 28px 0; text-align: center; }
+  .empty code { background: var(--wash); padding: 2px 6px; border-radius: 4px; color: var(--ink); }
+  .loading .chart-body { opacity: 0.55; transition: opacity .2s; }
+  #tip {
+    position: fixed; pointer-events: none; z-index: 10; display: none;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; box-shadow: 0 4px 16px rgba(0,0,0,.12); font-size: 12px; min-width: 150px;
+  }
+  #tip .tv { font-size: 15px; font-weight: 600; color: var(--ink); }
+  #tip .tl { color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
+  #tip .key { width: 12px; height: 2px; background: var(--series); border-radius: 1px; }
+  #tip .tx { color: var(--ink-2); margin-top: 4px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<main id="app">
+  <header>
+    <h1>Slimctx</h1>
+    <span class="status"><span class="dot" id="dot"></span><span id="status">Connecting…</span></span>
+  </header>
+
+  <div class="filters" role="group" aria-label="Time range">
+    <div class="seg" id="ranges">
+      <button data-range="24h" aria-pressed="true">Last 24 hours</button>
+      <button data-range="7d" aria-pressed="false">Last 7 days</button>
+      <button data-range="30d" aria-pressed="false">Last 30 days</button>
+      <button data-range="all" aria-pressed="false">All time</button>
+    </div>
+  </div>
+
+  <section class="hero-row">
+    <div class="card hero">
+      <div class="label">Tokens saved</div>
+      <div class="value" id="saved">–</div>
+      <div class="sub" id="saved-sub">&nbsp;</div>
+    </div>
+    <div class="card tile"><div class="label">Requests</div><div class="value" id="requests">–</div></div>
+    <div class="card tile"><div class="label">Tool results compressed</div><div class="value" id="results">–</div></div>
+    <div class="card tile"><div class="label">Tokens sent to providers</div><div class="value" id="after">–</div></div>
+    <div class="card tile"><div class="label">Originals stored</div><div class="value" id="originals">–</div></div>
+  </section>
+
+  <section class="card full chart" id="c-time">
+    <div class="card-head">
+      <div><h2>Tokens saved over time</h2><p id="time-sub">&nbsp;</p></div>
+      <button class="toggle" data-table="c-time">Show table</button>
+    </div>
+    <div class="chart-body"></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card chart" id="c-agent">
+      <div class="card-head">
+        <div><h2>Saved by agent</h2><p>Tokens saved per coding agent</p></div>
+        <button class="toggle" data-table="c-agent">Show table</button>
+      </div>
+      <div class="chart-body"></div>
+    </section>
+    <section class="card chart" id="c-kind">
+      <div class="card-head">
+        <div><h2>Saved by content type</h2><p>What kind of tool output was compressed</p></div>
+        <button class="toggle" data-table="c-kind">Show table</button>
+      </div>
+      <div class="chart-body"></div>
+    </section>
+  </div>
+
+  <section class="card full chart" id="c-tool">
+    <div class="card-head">
+      <div><h2>Top tools</h2><p>The 10 tools whose output saved the most tokens</p></div>
+      <button class="toggle" data-table="c-tool">Show table</button>
+    </div>
+    <div class="chart-body"></div>
+  </section>
+
+  <section class="card full" id="recent">
+    <div class="card-head"><div><h2>Recent requests</h2><p>The last 25 requests in this range</p></div></div>
+    <div class="chart-body"></div>
+  </section>
+</main>
+<div id="tip" role="tooltip"></div>
+
+<script>
+"use strict";
+const SVG = "http://www.w3.org/2000/svg";
+const state = { range: "24h", data: null, tables: new Set() };
+const theme = new URLSearchParams(location.search).get("theme");
+if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+
+// ---------------------------------------------------------------- helpers
+function el(tag, attrs = {}, text) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function sv(tag, attrs = {}, text) {
+  const n = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+function compact(n) {
+  const a = Math.abs(n);
+  if (a >= 1e9) return (n / 1e9).toFixed(a >= 1e10 ? 0 : 1).replace(/\.0$/, "") + "B";
+  if (a >= 1e6) return (n / 1e6).toFixed(a >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M";
+  if (a >= 1e4) return (n / 1e3).toFixed(a >= 1e5 ? 0 : 1).replace(/\.0$/, "") + "K";
+  return Math.round(n).toLocaleString();
+}
+const full = (n) => Math.round(n).toLocaleString();
+const pct = (g) => (g.before ? (100 * g.saved / g.before).toFixed(1) + "%" : "0%");
+function niceMax(v) {
+  if (v <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p;
+  return 10 * p;
+}
+function bucketLabel(t, bucket, withDate) {
+  const d = new Date(t * 1000);
+  if (bucket < 86400) {
+    const time = d.toLocaleTimeString([], { hour: "numeric" });
+    return withDate ? d.toLocaleDateString([], { month: "short", day: "numeric" }) + " " + time : time;
+  }
+  return d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+// ---------------------------------------------------------------- tooltip
+const tip = document.getElementById("tip");
+function showTip(evt, value, label, extra) {
+  tip.replaceChildren(
+    el("div", { class: "tv" }, value),
+    (() => { const r = el("div", { class: "tl" }); r.append(el("span", { class: "key" }), document.createTextNode(label)); return r; })(),
+    ...(extra ? [el("div", { class: "tx" }, extra)] : []),
+  );
+  tip.style.display = "block";
+  let x, y;
+  if (evt.clientX !== undefined && evt.type !== "focus") { x = evt.clientX; y = evt.clientY; }
+  else { const b = evt.target.getBoundingClientRect(); x = b.left + b.width / 2; y = b.top; }
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.min(window.innerWidth - w - 8, Math.max(8, x + 12)) + "px";
+  tip.style.top = Math.max(8, y - h - 12) + "px";
+}
+function hideTip() { tip.style.display = "none"; }
+function bindTip(node, value, label, extra) {
+  node.setAttribute("tabindex", "0");
+  node.setAttribute("aria-label", `${label}: ${value}${extra ? ", " + extra : ""}`);
+  for (const e of ["pointermove", "focus"]) node.addEventListener(e, (ev) => showTip(ev, value, label, extra));
+  for (const e of ["pointerleave", "blur"]) node.addEventListener(e, hideTip);
+}
+
+// Path for a bar with a 4px rounded data end and a square baseline end.
+function colPath(x, y, w, h) {
+  const r = Math.min(4, w / 2, h);
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+function rowPath(x, y, w, h) {
+  const r = Math.min(4, h / 2, w);
+  return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`;
+}
+
+// ---------------------------------------------------------------- charts
+function emptyNote(text) {
+  const d = el("div", { class: "empty" });
+  d.append(document.createTextNode(text));
+  return d;
+}
+
+function table(headers, rows) {
+  const t = el("table");
+  const hr = el("tr");
+  headers.forEach(([h, num]) => hr.append(el("th", num ? { class: "num" } : {}, h)));
+  const thead = el("thead");
+  thead.append(hr);
+  t.append(thead);
+  const tb = el("tbody");
+  rows.forEach((r) => {
+    const tr = el("tr");
+    r.forEach((c, i) => tr.append(el("td", headers[i][1] ? { class: "num" } : {}, c)));
+    tb.append(tr);
+  });
+  t.append(tb);
+  return t;
+}
+
+function columnChart(container, data) {
+  const series = data.series;
+  const bucket = data.bucket_seconds;
+  const W = Math.max(320, container.clientWidth), H = 220;
+  const m = { top: 12, right: 8, bottom: 26, left: 48 };
+  const iw = W - m.left - m.right, ih = H - m.top - m.bottom;
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img",
+    "aria-label": "Column chart of tokens saved per time period" });
+  const max = niceMax(Math.max(0, ...series.map((s) => s.saved)));
+  for (let i = 0; i <= 4; i++) {
+    const v = (max / 4) * i, y = m.top + ih - (v / max) * ih;
+    if (i > 0) svg.append(sv("line", { class: "gridline", x1: m.left, x2: W - m.right, y1: y, y2: y }));
+    svg.append(sv("text", { x: m.left - 8, y: y + 4, "text-anchor": "end" }, compact(v)));
+  }
+  // Fill the whole range with buckets so gaps read as zero, not as missing axis.
+  const now = Date.now() / 1000;
+  const first = series.length ? series[0].t : Math.floor(now / bucket) * bucket;
+  const span = { "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400 }[state.range];
+  const start = span ? Math.floor((now - span) / bucket) * bucket + bucket : first;
+  const end = Math.floor(now / bucket) * bucket;
+  const byT = new Map(series.map((s) => [s.t, s]));
+  const buckets = [];
+  for (let t = start; t <= end; t += bucket) buckets.push(byT.get(t) || { t, saved: 0, before: 0, after: 0, requests: 0 });
+  const band = iw / Math.max(1, buckets.length);
+  const bw = Math.max(2, Math.min(24, band * 0.62));
+  const every = Math.ceil(buckets.length / Math.max(1, Math.floor(iw / 64)));
+  buckets.forEach((b, i) => {
+    const cx = m.left + band * i + band / 2;
+    const h = (b.saved / max) * ih;
+    const g = sv("g");
+    const hit = sv("rect", { class: "hit", x: m.left + band * i, y: m.top, width: band, height: ih });
+    bindTip(hit, full(b.saved) + " tokens saved", bucketLabel(b.t, bucket, true),
+      `${full(b.requests)} requests · ${pct(b)} saved`);
+    g.append(hit);
+    if (h > 0) g.append(sv("path", { class: "bar", d: colPath(cx - bw / 2, m.top + ih - h, bw, h) }));
+    else g.append(sv("g"));
+    svg.append(g);
+    if (i % every === 0) svg.append(sv("text", { x: cx, y: H - 8, "text-anchor": "middle" }, bucketLabel(b.t, bucket, false)));
+  });
+  svg.append(sv("line", { class: "baseline", x1: m.left, x2: W - m.right, y1: m.top + ih, y2: m.top + ih }));
+  container.append(svg);
+  return { headers: [["Period"], ["Requests", 1], ["Tokens before", 1], ["Tokens after", 1], ["Saved", 1], ["Saved %", 1]],
+    rows: buckets.filter((b) => b.requests).map((b) => [bucketLabel(b.t, bucket, true), full(b.requests), full(b.before), full(b.after), full(b.saved), pct(b)]) };
+}
+
+function barChart(container, groups, nameOf = (g) => g.name) {
+  const rowH = 30, bh = 16;
+  const W = Math.max(320, container.clientWidth);
+  const labelW = Math.min(170, Math.max(80, ...groups.map((g) => nameOf(g).length * 7 + 12)));
+  const valW = 56;
+  const H = groups.length * rowH + 4;
+  const iw = W - labelW - valW;
+  const max = Math.max(1, ...groups.map((g) => g.saved));
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, height: H, role: "img", "aria-label": "Bar chart of tokens saved" });
+  svg.append(sv("line", { class: "baseline", x1: labelW, x2: labelW, y1: 0, y2: H }));
+  groups.forEach((g, i) => {
+    const y = i * rowH + (rowH - bh) / 2 + 2;
+    const w = Math.max(0, (g.saved / max) * iw);
+    const name = nameOf(g);
+    const label = name.length > 24 ? name.slice(0, 23) + "…" : name;
+    svg.append(sv("text", { class: "cat", x: labelW - 8, y: y + bh / 2 + 4, "text-anchor": "end" }, label));
+    const row = sv("g");
+    const hit = sv("rect", { class: "hit", x: 0, y: i * rowH, width: W, height: rowH });
+    bindTip(hit, full(g.saved) + " tokens saved", name, `${pct(g)} of ${full(g.before)} · ${full(g.count)} ${g.count === 1 ? "item" : "items"}`);
+    row.append(hit);
+    if (w > 0) row.append(sv("path", { class: "bar", d: rowPath(labelW + 1, y, w, bh) }));
+    else row.append(sv("g"));
+    svg.append(row);
+    svg.append(sv("text", { class: "val", x: labelW + 1 + w + 6, y: y + bh / 2 + 4 }, compact(g.saved)));
+  });
+  container.append(svg);
+  return { headers: [["Name"], ["Count", 1], ["Tokens before", 1], ["Tokens after", 1], ["Saved", 1], ["Saved %", 1]],
+    rows: groups.map((g) => [nameOf(g), full(g.count), full(g.before), full(g.after), full(g.saved), pct(g)]) };
+}
+
+const KIND_NAMES = { lines: "Logs & command output", json: "JSON", code: "Source code", prose: "Long text" };
+const AGENT_NAMES = { claude: "Claude Code", codex: "Codex", copilot: "Copilot CLI", other: "Other clients" };
+
+function renderChart(id, draw, emptyText) {
+  const card = document.getElementById(id);
+  const body = card.querySelector(".chart-body");
+  const btn = card.querySelector(".toggle");
+  body.replaceChildren();
+  const res = draw(body);
+  if (!res) { body.replaceChildren(emptyNote(emptyText)); if (btn) btn.hidden = true; return; }
+  if (btn) {
+    btn.hidden = false;
+    const showing = state.tables.has(id);
+    btn.textContent = showing ? "Show chart" : "Show table";
+    if (showing) body.replaceChildren(res.rows.length ? table(res.headers, res.rows) : emptyNote(emptyText));
+  }
+}
+
+function render() {
+  const d = state.data;
+  if (!d) return;
+  const s = d.summary;
+  document.getElementById("saved").textContent = compact(s.tokens_saved);
+  const sub = document.getElementById("saved-sub");
+  sub.replaceChildren();
+  if (s.tokens_before) {
+    sub.append(el("strong", {}, s.percent_saved + "%"),
+      document.createTextNode(` of ${compact(s.tokens_before)} tokens your agents sent`));
+  } else sub.textContent = "No requests in this range yet";
+  document.getElementById("requests").textContent = compact(s.requests);
+  document.getElementById("results").textContent = compact(s.results_compressed);
+  document.getElementById("after").textContent = compact(s.tokens_after);
+  document.getElementById("originals").textContent = compact(s.originals_stored);
+  document.getElementById("time-sub").textContent =
+    d.bucket_seconds < 86400 ? `Per ${d.bucket_seconds / 3600 === 1 ? "hour" : d.bucket_seconds / 3600 + " hours"}` : "Per day";
+
+  const noData = "No requests in this range. Start an agent with  slimctx wrap claude | codex | copilot";
+  renderChart("c-time", (c) => (d.series.length ? columnChart(c, d) : null), noData);
+  renderChart("c-agent", (c) => (d.by_agent.length ? barChart(c, d.by_agent, (g) => AGENT_NAMES[g.name] || g.name) : null), noData);
+  renderChart("c-kind", (c) => (d.by_kind.length ? barChart(c, d.by_kind, (g) => KIND_NAMES[g.name] || g.name) : null),
+    "No tool output was large enough to compress in this range.");
+  renderChart("c-tool", (c) => (d.by_tool.length ? barChart(c, d.by_tool) : null),
+    "No tool output was large enough to compress in this range.");
+
+  const recent = document.querySelector("#recent .chart-body");
+  recent.replaceChildren(d.recent.length
+    ? table([["Time"], ["Agent"], ["Model"], ["Before", 1], ["After", 1], ["Saved", 1], ["Results compressed", 1]],
+        d.recent.map((r) => [new Date(r.ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }),
+          AGENT_NAMES[r.agent] || r.agent, r.model || "–", full(r.before), full(r.after), full(r.before - r.after), full(r.items)]))
+    : emptyNote("No requests in this range yet."));
+}
+
+// ---------------------------------------------------------------- data
+let lastOk = 0;
+async function load(dim = false) {
+  // Range changes dim the old render while loading; the 5-second refresh doesn't.
+  if (dim) document.getElementById("app").classList.add("loading");
+  try {
+    const r = await fetch(`/slimctx/api/dashboard?range=${encodeURIComponent(state.range)}`, { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    state.data = await r.json();
+    lastOk = Date.now();
+    render();
+    setStatus(true);
+  } catch {
+    setStatus(false);
+  } finally {
+    document.getElementById("app").classList.remove("loading");
+  }
+}
+function setStatus(ok) {
+  document.getElementById("dot").classList.toggle("live", ok);
+  document.getElementById("status").textContent = ok
+    ? "Live · updates every 5 seconds"
+    : (lastOk ? "Can't reach Slimctx · showing last data" : "Can't reach Slimctx");
+}
+
+document.getElementById("ranges").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-range]");
+  if (!b) return;
+  state.range = b.dataset.range;
+  document.querySelectorAll("#ranges button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  load(true);
+});
+document.querySelectorAll(".toggle").forEach((b) => b.addEventListener("click", () => {
+  const id = b.dataset.table;
+  state.tables.has(id) ? state.tables.delete(id) : state.tables.add(id);
+  render();
+}));
+let resizeTimer;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+
+load();
+setInterval(() => { if (!document.hidden) load(); }, 5000);
+</script>
+</body>
+</html>

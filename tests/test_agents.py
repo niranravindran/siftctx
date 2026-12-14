@@ -1,0 +1,226 @@
+import json
+
+import httpx
+import pytest
+import zstandard
+from starlette.testclient import TestClient
+
+import slimctx.wrap as wrap
+from slimctx import compress_input
+from slimctx.proxy import build_app, route_for
+from slimctx.store import default_store
+from tests.test_compress import big_log
+
+
+def responses_input(output, tool="shell"):
+    return [
+        {
+            "type": "message",
+            "role": "user",
+            "content": [
+                {"type": "input_text", "text": "<environment_context>cwd=/x</environment_context>"}
+            ],
+        },
+        {
+            "type": "message",
+            "role": "user",
+            "content": [{"type": "input_text", "text": "why is the disk full?"}],
+        },
+        {"type": "function_call", "name": tool, "call_id": "call_1", "arguments": "{}"},
+        {"type": "function_call_output", "call_id": "call_1", "output": output},
+    ]
+
+
+# ---------------------------------------------------------------- Responses API (Codex)
+
+
+def test_codex_function_output_compressed():
+    r = compress_input(responses_input(big_log()))
+    out = r.messages[-1]["output"]
+    assert out.startswith("[slimctx ref=") and "FATAL disk full" in out
+    assert r.items[0].tool == "shell"
+
+
+def test_codex_json_wrapped_output_keeps_error_line():
+    payload = json.dumps({"output": big_log(), "metadata": {"exit_code": 1}})
+    out = compress_input(responses_input(payload)).messages[-1]["output"]
+    assert "FATAL disk full" in out and '"exit_code":1' in out
+
+
+def test_codex_apply_patch_protected():
+    items = responses_input(big_log(), tool="apply_patch")
+    assert compress_input(items).messages[-1]["output"] == big_log()
+
+
+def test_injected_context_does_not_steer_relevance():
+    lines = [f"INFO worker {i} heartbeat" for i in range(2000)]
+    lines[999] = "INFO cwd scan complete"  # matches 'cwd' from the injected block only
+    out = compress_input(responses_input("\n".join(lines))).messages[-1]["output"]
+    assert "cwd scan complete" not in out
+
+
+# ---------------------------------------------------------------- routing
+
+
+@pytest.mark.parametrize(
+    "path,headers,expected",
+    [
+        ("/v1/messages", {"anthropic-version": "1"}, "https://api.anthropic.com/v1/messages"),
+        ("/v1/responses", {}, "https://api.openai.com/v1/responses"),
+        (
+            "/v1/responses",
+            {"chatgpt-account-id": "a"},
+            "https://chatgpt.com/backend-api/codex/responses",
+        ),
+        ("/copilot/chat/completions", {}, "https://api.githubcopilot.com/chat/completions"),
+        ("/copilot/v1/messages", {}, "https://api.githubcopilot.com/v1/messages"),
+    ],
+)
+def test_routes(path, headers, expected):
+    assert route_for(path, headers)[1] == expected
+
+
+def make_client():
+    seen = {}
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        seen["url"] = str(request.url)
+        seen["headers"] = dict(request.headers)
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, stream=httpx.ByteStream(b"{}"))
+
+    return TestClient(
+        build_app(store=default_store(), transport=httpx.MockTransport(upstream))
+    ), seen
+
+
+def test_codex_chatgpt_request_compressed_including_zstd_body():
+    client, seen = make_client()
+    body = json.dumps({"model": "gpt-5", "input": responses_input(big_log())}).encode()
+    r = client.post(
+        "/v1/responses",
+        content=zstandard.ZstdCompressor().compress(body),
+        headers={
+            "content-encoding": "zstd",
+            "chatgpt-account-id": "acct",
+            "authorization": "Bearer t",
+            "user-agent": "codex_cli_rs/0.172.0",
+        },
+    )
+    assert r.status_code == 200
+    assert seen["url"] == "https://chatgpt.com/backend-api/codex/responses"
+    assert "content-encoding" not in seen["headers"]
+    assert seen["headers"]["authorization"] == "Bearer t"
+    assert "FATAL disk full" in seen["body"]["input"][-1]["output"]
+    assert default_store().dashboard(0, 3600)["by_agent"][0]["name"] == "codex"
+
+
+def test_copilot_request_compressed():
+    client, seen = make_client()
+    msgs = [
+        {"role": "user", "content": "what failed"},
+        {
+            "role": "assistant",
+            "tool_calls": [
+                {"id": "c", "type": "function", "function": {"name": "bash", "arguments": "{}"}}
+            ],
+        },
+        {"role": "tool", "tool_call_id": "c", "content": big_log()},
+    ]
+    client.post("/copilot/chat/completions", json={"model": "gpt-4.1", "messages": msgs})
+    assert seen["url"] == "https://api.githubcopilot.com/chat/completions"
+    assert seen["body"]["messages"][-1]["content"].startswith("[slimctx ref=")
+    agents = default_store().dashboard(0, 3600)["by_agent"]
+    assert agents[0]["name"] == "copilot" and agents[0]["saved"] > 0
+
+
+# ---------------------------------------------------------------- dashboard
+
+
+def test_dashboard_page_and_api():
+    client, _ = make_client()
+    client.post(
+        "/copilot/chat/completions",
+        json={
+            "model": "m",
+            "messages": [{"role": "tool", "tool_call_id": "x", "content": big_log()}],
+        },
+    )
+    assert "Slimctx dashboard" in client.get("/slimctx").text
+    data = client.get("/slimctx/api/dashboard?range=7d").json()
+    assert data["range"] == "7d" and data["bucket_seconds"] == 6 * 3600
+    assert data["summary"]["requests"] == 1 and data["summary"]["tokens_saved"] > 0
+    assert data["by_kind"][0]["name"] == "lines"
+    assert len(data["series"]) == 1 and data["recent"][0]["agent"] == "copilot"
+
+
+# ---------------------------------------------------------------- wrappers
+
+
+@pytest.fixture
+def fake_bins(monkeypatch, tmp_path):
+    monkeypatch.setattr(wrap.shutil, "which", lambda b: f"/bin/{b}")
+    monkeypatch.setenv("CODEX_HOME", str(tmp_path / "codex"))
+    return tmp_path
+
+
+def test_codex_command_selects_proxy_provider(fake_bins):
+    (fake_bins / "codex").mkdir()
+    (fake_bins / "codex" / "auth.json").write_text("{}")
+    cmd, _ = wrap.codex_command(9000, ["exec", "hi"])
+    joined = " ".join(cmd)
+    assert 'base_url="http://127.0.0.1:9000/v1"' in joined
+    assert "requires_openai_auth=true" in joined and 'model_provider="slimctx"' in cmd
+    assert cmd[-2:] == ["exec", "hi"]
+
+
+def test_codex_command_api_key_without_login(fake_bins, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    cmd, _ = wrap.codex_command(9000, [])
+    assert 'env_key="OPENAI_API_KEY"' in " ".join(cmd)
+
+
+def test_copilot_env_points_at_proxy_and_drops_byok(fake_bins, monkeypatch):
+    monkeypatch.setenv("COPILOT_PROVIDER_BASE_URL", "http://elsewhere")
+    cmd, env = wrap.copilot_command(9000, ["-p", "hi"])
+    assert env["COPILOT_API_URL"] == "http://127.0.0.1:9000/copilot"
+    assert "COPILOT_PROVIDER_BASE_URL" not in env
+    assert cmd[-2:] == ["-p", "hi"]
+
+
+def test_claude_env(fake_bins):
+    _, env = wrap.claude_command(9000, [])
+    assert env["ANTHROPIC_BASE_URL"] == "http://127.0.0.1:9000"
+
+
+def test_shared_proxy_stopped_only_by_last_session(monkeypatch):
+    killed = []
+    monkeypatch.setattr(
+        wrap.os, "kill", lambda pid, sig: killed.append((pid, sig)) if sig else None
+    )
+    wrap._pidfile(9000).write_text("4242")
+    first = wrap._register(9000)
+    other = wrap._sessions_dir() / "9000-777"
+    other.write_text(str(wrap.os.getppid()))  # another live session
+    wrap._release(9000, first)
+    assert not killed and wrap._pidfile(9000).exists()
+    wrap._release(9000, other)
+    assert killed == [(4242, wrap.signal.SIGTERM)] and not wrap._pidfile(9000).exists()
+
+
+@pytest.mark.parametrize(
+    "argv,port,extra",
+    [
+        (["wrap", "codex", "--port", "9100", "exec", "hi"], 9100, ["exec", "hi"]),
+        (["wrap", "--port", "9101", "codex", "exec"], 9101, ["exec"]),
+        (["wrap", "codex", "--port=9102", "--", "--port", "x"], 9102, ["--port", "x"]),
+        (["wrap", "copilot"], 8787, []),
+    ],
+)
+def test_cli_wrap_port_parsing(monkeypatch, argv, port, extra):
+    from slimctx import cli
+
+    calls = []
+    monkeypatch.setattr(wrap, "wrap", lambda agent, p, e: calls.append((agent, p, e)) or 0)
+    assert cli.main(argv) == 0
+    assert calls[0][1:] == (port, extra)
