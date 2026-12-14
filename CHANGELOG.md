@@ -1,6 +1,12 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.1 (2026-12-14)
+
+- README: install from PyPI with `uv tool install "siftctx[all]"`.
+- Releases are built, tested and published to PyPI by GitHub Actions when a
+  version tag is pushed.
+
+## 0.2.0 (2026-12-14)
 
 Renamed from "Slimctx" to **Siftctx** (that name was already used by other
 packages). The command is now `siftctx`, and an existing `~/.slimctx` data
@@ -20,12 +26,18 @@ Easier to use:
   others via `[pricing]` in `config.toml`.
 - Savings in Claude Code's status bar when wrapped, and `siftctx statusline`
   for tmux and shell prompts.
+- The status line also shows whether the proxy is running, tokens saved,
+  context used, and what's left of the 5-hour and weekly plan limits, coloured
+  green, yellow or red by how much is left. `siftctx statusline --install`
+  adds it to Claude Code on its own.
+- `siftctx tray --install` starts the tray icon at login.
 
 More agents:
 
 - `siftctx connect` / `disconnect`: route every Claude Code and Codex session
   through Siftctx, including their VS Code and JetBrains extensions, by editing
   their settings reversibly and running the proxy as a login service.
+  `siftctx setup` now does this by default.
 
 - `siftctx wrap gemini` (Gemini API and Google login) and `siftctx wrap opencode`.
 - `siftctx wrap copilot --byok anthropic|openai` to use your own API key.

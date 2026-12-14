@@ -9,4 +9,4 @@ from siftctx.pipeline import (
 )
 
 __all__ = ["compress", "compress_input", "compress_contents", "CompressResult", "Settings"]
-__version__ = "0.2.0"
+__version__ = "0.2.1"
