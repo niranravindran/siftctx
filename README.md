@@ -10,7 +10,7 @@ full original locally, so the model can fetch it back when it needs it.
 ```sh
 slimctx setup            # once: finds your agents and connects them
 slimctx wrap claude      # or: codex, copilot, gemini, opencode
-slimctx dashboard        # savings, memory, learned preferences, settings
+slimctx dashboard        # dollars and tokens saved, memory, settings
 ```
 
 - **Runs on your machine.** Traffic goes from your agent to the local proxy and
@@ -51,7 +51,8 @@ download), `tray` (menu bar icon). `slimctx doctor` shows what's installed.
 1. Finds the agents installed on this machine.
 2. Registers Slimctx's tools with each one, so they can fetch originals and
    share memory even outside `slimctx wrap`.
-3. Optionally starts the proxy at login (launchd on macOS, systemd on Linux).
+3. Optionally connects Claude Code and Codex permanently (`slimctx connect`),
+   so their IDE extensions use Slimctx too. This also starts the proxy at login.
 4. Asks whether agents should give shorter answers, and whether your saved
    memories should be given to them automatically.
 5. Optionally adds shell aliases, so typing `claude` runs `slimctx wrap claude`.
@@ -78,13 +79,38 @@ launch also gets Slimctx's MCP tools.
 All wrapped sessions share one proxy (port 8787 by default; set it with
 `--port`). It starts with the first session and stops when the last one exits.
 
-**Other agents.** Cursor, VS Code, Windsurf and Antigravity can't be routed
-through the proxy, but they can still use the shared memory and search tools:
-`slimctx mcp install --agent cursor`. (`slimctx setup` does this for every
-agent it finds.)
+### Terminal and IDE: `slimctx connect`
+
+`slimctx wrap` covers one launch. To use Slimctx in **every** session,
+including the IDE extensions, run:
+
+```sh
+slimctx connect            # Claude Code and Codex, whichever are installed
+slimctx disconnect         # put everything back
+```
+
+This starts the proxy at login and points the agents' own settings at it.
+The Claude Code extension for VS Code and JetBrains uses the same
+`~/.claude/settings.json` as the CLI, and the Codex IDE extension uses the same
+`~/.codex/config.toml`, so the IDE and terminal are both covered. Restart open
+IDE windows afterwards. Slimctx records exactly what it changed and keeps a
+backup, and it won't replace a gateway or model provider you've already set.
+While connected, those agents need the proxy running; `slimctx doctor` checks.
+
+| IDE agent | What Slimctx can do |
+|---|---|
+| Claude Code (VS Code, JetBrains) | Full compression with `slimctx connect`, plus tools |
+| Codex (VS Code, Cursor, Windsurf extension) | Full compression with `slimctx connect`, plus tools |
+| Cline, Roo Code, Continue, Kilo Code | Full compression: set the provider's base URL to `http://127.0.0.1:8787` (Anthropic) or `http://127.0.0.1:8787/v1` (OpenAI), with the service running |
+| GitHub Copilot in VS Code, Cursor's own models, Antigravity | Tools only (memory, search, retrieve): their model requests don't go through a configurable endpoint |
+
+`slimctx mcp install --agent cursor` (or `vscode`, `windsurf`, `antigravity`)
+adds the tools; `slimctx setup` does this for every agent it finds.
 
 **Tested so far:** Claude Code and Codex have been run end to end through
-Slimctx. The Copilot CLI, Gemini CLI and OpenCode wrappers follow each tool's
+Slimctx, both with `slimctx wrap` and with `slimctx connect`'s settings (which
+the IDE extensions share). The IDE extensions themselves and Cline/Continue
+haven't been tried yet. The Copilot CLI, Gemini CLI and OpenCode wrappers follow each tool's
 documented settings and are covered by unit tests, but haven't been run against
 the real CLIs yet. Reports are welcome.
 
@@ -122,6 +148,29 @@ Opens `http://127.0.0.1:8787/slimctx`. It has four tabs:
 
 The dashboard only answers on `127.0.0.1`/`localhost`, and changes need a token
 that's embedded in the page, so other websites can't read or change anything.
+
+## Dollars saved and the status bar
+
+The dashboard, `slimctx stats`, the tray icon and the status bar estimate what
+the removed tokens would have cost at API list prices. Output that's resent on
+later turns is usually a prompt-cache hit, so those repeats are counted at the
+cheaper cache-read price, not the full input price. On a subscription plan
+(Claude Pro/Max, ChatGPT, Copilot) it's what the same usage would cost on the
+API, not money you were billed.
+
+Claude model prices are built in. For other models, add them (USD per million
+tokens, `[input, cache read]`); the dashboard lists models without a price:
+
+```toml
+[pricing]
+"gpt-5" = [1.25, 0.125]   # applies to any model name containing "gpt-5"
+```
+
+`slimctx wrap claude` shows savings in Claude Code's status bar
+(`slimctx ↓ $0.38 saved this session | $4.10 today`), unless you already have
+a status line of your own. Anything else can show the same line with
+`slimctx statusline`, e.g. in tmux:
+`set -g status-right '#(slimctx statusline --today)'`.
 
 ## Memory and learning
 
@@ -175,10 +224,12 @@ runs in Docker: `docker compose up` (it's published on `127.0.0.1:8787` only).
 
 | Command | What it does |
 |---|---|
+| `slimctx connect` / `disconnect` | Use Slimctx in every Claude Code / Codex session, including IDE extensions |
 | `slimctx doctor` | Check Python, optional extras, the proxy and installed agents |
 | `slimctx perf` | Time Slimctx adds per request (median, p90, p99) |
 | `slimctx bench` | Compression on built-in sample outputs |
-| `slimctx stats` | Totals as JSON |
+| `slimctx stats` | Totals as JSON, including estimated dollars saved |
+| `slimctx statusline` | One-line savings summary for status bars |
 | `slimctx search <text>` | Search every stored original |
 | `slimctx retrieve <ref> [--query text]` | Print a stored original |
 | `slimctx mcp install\|uninstall\|status [--agent name]` | Register the MCP tools with agents permanently |

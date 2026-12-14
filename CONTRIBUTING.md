@@ -50,6 +50,8 @@ uv run pytest
 | `slimctx/dashboard.html` | The dashboard (plain HTML/JS, no build step) |
 | `slimctx/wrap.py` | `slimctx wrap <agent>` |
 | `slimctx/setup.py` | `slimctx setup` wizard |
+| `slimctx/connect.py` | `slimctx connect` / `disconnect` (always-on routing for CLI and IDE) |
+| `slimctx/pricing.py` | Dollar estimates |
 | `slimctx/mcp_server.py`, `mcp_install.py` | MCP tools, and registering them with agents |
 | `slimctx/memory.py`, `learn.py` | Shared memory; correction detection |
 | `slimctx/store.py` | SQLite store: originals, history, memories, corrections |

@@ -92,12 +92,32 @@ def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> lis
         extra = "" if status == OK else f" (this install is {__version__}; restart the proxy)"
         checks.append(Check(status, "Proxy", f"running on port {port}, version {version}{extra}"))
     except (httpx.HTTPError, ValueError):
-        checks.append(
-            Check(
-                WARN,
-                "Proxy",
-                f"not running on port {port} (starts automatically with `slimctx wrap`)",
+        from slimctx import connect
+
+        linked = connect.connected()
+        if linked:
+            # Connected agents send every request to the proxy: without it they fail.
+            checks.append(
+                Check(
+                    FAIL,
+                    "Proxy",
+                    f"not running, but {', '.join(linked)} are connected to it. Start it with "
+                    "`slimctx service install`, or undo with `slimctx disconnect`",
+                )
             )
+        else:
+            checks.append(
+                Check(
+                    WARN,
+                    "Proxy",
+                    f"not running on port {port} (starts automatically with `slimctx wrap`)",
+                )
+            )
+    from slimctx import connect as _connect
+
+    if _connect.connected():
+        checks.append(
+            Check(OK, "Always on", f"{', '.join(_connect.connected())} (terminal and IDE)")
         )
 
     for binary, label in AGENT_BINARIES.items():

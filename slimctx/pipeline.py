@@ -16,6 +16,7 @@ whose exact text the model needs to make edits).
 from __future__ import annotations
 
 import copy
+import dataclasses
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass, field, replace
@@ -113,6 +114,7 @@ class CompressedItem:
     kind: str
     tokens_before: int
     tokens_after: int
+    repeat: bool = False  # compressed identically on an earlier turn
 
 
 @dataclass
@@ -125,6 +127,15 @@ class CompressResult:
     @property
     def tokens_saved(self) -> int:
         return self.tokens_before - self.tokens_after
+
+    @property
+    def repeat_saved(self) -> int:
+        """Tokens saved on output already compressed on an earlier turn (likely cached)."""
+        return sum(i.tokens_before - i.tokens_after for i in self.items if i.repeat)
+
+    @property
+    def fresh_saved(self) -> int:
+        return max(self.tokens_saved - self.repeat_saved, 0)
 
     @property
     def compression_ratio(self) -> float:
@@ -372,7 +383,7 @@ class _Walker:
         if cached is not None:
             result, item = cached
             if item:
-                self.items.append(item)
+                self.items.append(dataclasses.replace(item, repeat=True))
             return result if result is not None else text
         result = self._compress_uncached(text, tool, terms)
         item = self.items[-1] if result is not text else None

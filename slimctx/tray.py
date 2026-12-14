@@ -12,6 +12,8 @@ import webbrowser
 
 import httpx
 
+from slimctx.pricing import money
+
 
 def _icon_image():
     from PIL import Image, ImageDraw
@@ -50,7 +52,8 @@ def run(port: int = 8787) -> None:
                 data = httpx.get(f"{url}/api/dashboard?range=24h", timeout=2).json()
                 s = data["summary"]
                 state["label"] = (
-                    f"Saved today: {_compact(s['tokens_saved'])} tokens ({s['percent_saved']}%)"
+                    f"Saved today: {money(s['usd_saved'])} · "
+                    f"{_compact(s['tokens_saved'])} tokens ({s['percent_saved']}%)"
                 )
             except (httpx.HTTPError, ValueError, KeyError):
                 state["label"] = "Slimctx proxy not running"

@@ -110,9 +110,24 @@ def run(yes: bool = False, port: int = 8787) -> int:
                 except SystemExit as exc:
                     ui.warn(f"{a}: {exc}")
 
-    ui.step("3. Run in the background")
-    print(ui.dim("   Starts the proxy at login, so every agent session uses it."))
-    if ui.ask("Install the background service?", False, False if yes else None):
+    ui.step("3. Always on (terminal and IDE)")
+    routable = [a for a in ("claude", "codex") if a in wrappable]
+    print(ui.dim("   Runs Slimctx in the background and points your agents' own settings at it,"))
+    print(
+        ui.dim("   so the VS Code / JetBrains extensions and plain `claude` / `codex` use it too.")
+    )
+    print(ui.dim("   Without this, only sessions started with `slimctx wrap` are compressed."))
+    if routable and ui.ask(
+        f"Connect {', '.join(routable)} permanently?", False, False if yes else None
+    ):
+        from slimctx import connect
+
+        try:
+            for msg in connect.connect(routable, port):
+                ui.ok(msg)
+        except SystemExit as exc:
+            ui.warn(str(exc))
+    elif not routable and ui.ask("Install the background service?", False, False if yes else None):
         try:
             ui.ok(service.install(port))
         except SystemExit as exc:
@@ -151,7 +166,12 @@ def run(yes: bool = False, port: int = 8787) -> int:
 
 
 def undo() -> int:
+    from slimctx import connect
+
     print(ui.bold("Undoing Slimctx setup"))
+    for msg in connect.disconnect(remove_service=False):
+        if "wasn't connected" not in msg:
+            ui.ok(msg)
     for a in mcp_install.ALL_AGENTS:
         try:
             msg = mcp_install.uninstall(a)

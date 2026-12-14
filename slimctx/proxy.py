@@ -356,7 +356,10 @@ def process_request(
 
     latency = (time.perf_counter() - started) * 1000
     model = str(payload.get("model", ""))
-    store.record(agent, upstream, model, result, latency_ms=latency, project=project)
+    from slimctx import pricing
+
+    usd = pricing.dollars_saved(model, result.fresh_saved, result.repeat_saved, cfg)
+    store.record(agent, upstream, model, result, latency_ms=latency, project=project, usd_saved=usd)
     _debug_dump(payload, agent)
     if not changed:
         return body

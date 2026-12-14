@@ -11,8 +11,17 @@ Easier to use:
 - Dashboard tabs for Memory, Learned corrections and Settings. Settings apply
   without a restart, including hand edits to `config.toml`.
 - `slimctx doctor`, `slimctx perf`, `slimctx bench`.
+- Estimated dollars saved on the dashboard, in `stats` and the tray, using
+  API list prices (repeats priced as cache reads). Claude prices built in;
+  others via `[pricing]` in `config.toml`.
+- Savings in Claude Code's status bar when wrapped, and `slimctx statusline`
+  for tmux and shell prompts.
 
 More agents:
+
+- `slimctx connect` / `disconnect`: route every Claude Code and Codex session
+  through Slimctx, including their VS Code and JetBrains extensions, by editing
+  their settings reversibly and running the proxy as a login service.
 
 - `slimctx wrap gemini` (Gemini API and Google login) and `slimctx wrap opencode`.
 - `slimctx wrap copilot --byok anthropic|openai` to use your own API key.

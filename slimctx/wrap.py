@@ -14,6 +14,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -165,6 +166,21 @@ def _project() -> str:
     return current_project()
 
 
+def _claude_has_statusline() -> bool:
+    candidates = [
+        Path.home() / ".claude" / "settings.json",
+        Path.cwd() / ".claude" / "settings.json",
+        Path.cwd() / ".claude" / "settings.local.json",
+    ]
+    for path in candidates:
+        try:
+            if "statusLine" in json.loads(path.read_text()):
+                return True
+        except (OSError, ValueError, TypeError):
+            continue
+    return False
+
+
 CLAUDE_BASH_OUTPUT_CHARS = int(os.environ.get("SLIMCTX_CLAUDE_BASH_OUTPUT_CHARS", "128000"))
 
 
@@ -185,8 +201,21 @@ def claude_command(
     # Claude Code keeps only the first ~30K characters of command output inline
     # and spills the rest to a file. Let more through so Slimctx can keep the
     # lines that matter instead (128K is Claude Code's maximum).
-    if CLAUDE_BASH_OUTPUT_CHARS and "--settings" not in extra:
-        cmd += ["--settings", json.dumps({"bashOutputMaxChars": CLAUDE_BASH_OUTPUT_CHARS})]
+    if "--settings" not in extra:
+        settings: dict = {}
+        if CLAUDE_BASH_OUTPUT_CHARS:
+            settings["bashOutputMaxChars"] = CLAUDE_BASH_OUTPUT_CHARS
+        # Show savings in Claude Code's status bar, unless you have your own.
+        if not _claude_has_statusline():
+            command, args = _mcp_command()
+            settings["statusLine"] = {
+                "type": "command",
+                "command": " ".join(
+                    shlex.quote(a) for a in [command, "-m", "slimctx", "statusline"]
+                ),
+            }
+        if settings:
+            cmd += ["--settings", json.dumps(settings)]
     env = dict(os.environ, ANTHROPIC_BASE_URL=f"http://127.0.0.1:{port}")
     # Tag requests with the project, for the dashboard and project memories.
     headers = [h for h in env.get("ANTHROPIC_CUSTOM_HEADERS", "").splitlines() if h.strip()]
@@ -371,4 +400,5 @@ def wrap(agent: str, port: int, extra: list[str], options: dict | None = None) -
     label, build = AGENTS[agent]
     cmd, env = build(port, extra, options or {})
     env.setdefault("SLIMCTX_PROJECT", _project())
+    env["SLIMCTX_SESSION_START"] = str(time.time())  # for `slimctx statusline`
     return run_agent(port, cmd, env, label)

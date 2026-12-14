@@ -31,6 +31,7 @@ Every key is optional. Example:
 from __future__ import annotations
 
 import functools
+import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -43,6 +44,8 @@ else:  # pragma: no cover
 
 from slimctx.store import home_dir
 
+SECTIONS = ("compression", "retrieval", "steering", "learning", "upstreams", "pricing")
+
 
 @dataclass
 class Config:
@@ -51,7 +54,12 @@ class Config:
     steering: dict[str, Any] = field(default_factory=dict)
     learning: dict[str, Any] = field(default_factory=dict)
     upstreams: dict[str, str] = field(default_factory=dict)
+    pricing: dict[str, Any] = field(default_factory=dict)
     path: Path | None = None
+
+    @property
+    def data(self) -> dict[str, Any]:
+        return {s: getattr(self, s) for s in SECTIONS}
 
     def get(self, section: str, key: str, default: Any = None) -> Any:
         return getattr(self, section, {}).get(key, default)
@@ -67,7 +75,7 @@ def load(path: Path | None = None) -> Config:
         return Config(path=path)
     with open(path, "rb") as fh:
         data = tomllib.load(fh)
-    known = {"compression", "retrieval", "steering", "learning", "upstreams"}
+    known = set(SECTIONS)
     unknown = set(data) - known
     if unknown:
         print(
@@ -80,6 +88,7 @@ def load(path: Path | None = None) -> Config:
         steering=dict(data.get("steering", {})),
         learning=dict(data.get("learning", {})),
         upstreams={k: str(v).rstrip("/") for k, v in data.get("upstreams", {}).items()},
+        pricing=dict(data.get("pricing", {})),
         path=path,
     )
 
@@ -100,14 +109,18 @@ def _toml_value(v: Any) -> str:
     return f'"{s}"'
 
 
+def _toml_key(key: str) -> str:
+    return key if re.fullmatch(r"[A-Za-z0-9_-]+", key) else _toml_value(key)
+
+
 def dumps(data: dict[str, dict[str, Any]]) -> str:
     lines = ["# Slimctx settings. Edit freely; see `slimctx config` for every option.", ""]
-    for section in ("compression", "retrieval", "steering", "learning", "upstreams"):
+    for section in SECTIONS:
         values = data.get(section) or {}
         if not values:
             continue
         lines.append(f"[{section}]")
-        lines.extend(f"{k} = {_toml_value(v)}" for k, v in values.items())
+        lines.extend(f"{_toml_key(k)} = {_toml_value(v)}" for k, v in values.items())
         lines.append("")
     return "\n".join(lines)
 

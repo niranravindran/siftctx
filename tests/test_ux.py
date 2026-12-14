@@ -132,9 +132,7 @@ def test_config_save_merges_and_backs_up(tmp_path):
     path = tmp_path / "c.toml"
     path.write_text('[compression]\nmin_tokens = 500\n\n[upstreams]\nlocal = "http://x"\n')
     config.save({"steering": {"concise": True}}, path)
-    import tomllib
-
-    data = tomllib.loads(path.read_text())
+    data = config.tomllib.loads(path.read_text())
     assert data["compression"]["min_tokens"] == 500
     assert data["upstreams"]["local"] == "http://x"
     assert data["steering"]["concise"] is True
@@ -156,3 +154,78 @@ def test_cli_home_screen(capsys):
     assert main([]) == 0
     out = capsys.readouterr().out
     assert "slimctx setup" in out and "slimctx wrap claude" in out
+
+
+def test_pricing_fresh_vs_cached():
+    from slimctx import pricing
+
+    assert pricing.price_for("claude-opus-5-5") == (4.0, 0.2)
+    assert pricing.price_for("claude-opus-5") == (5.0, 0.5)  # longest match wins
+    assert pricing.price_for("claude-sonnet-5-5[1m]") == (2.0, 0.1)
+    assert pricing.price_for("gpt-5.3-codex") is None
+    # 1M fresh tokens at $4 + 1M repeated tokens at the $0.20 cache-read price
+    assert pricing.dollars_saved("claude-opus-5-5", 1_000_000, 1_000_000) == 4.2
+    config.save({"pricing": {"gpt-5": [1.25, 0.125]}})
+    assert pricing.price_for("gpt-5.3-codex") == (1.25, 0.125)
+
+
+def test_repeat_items_counted_as_cached():
+    text = "\n".join(f"INFO line {i} fine" for i in range(3000)) + "\nERROR boom\n"
+    msgs = [
+        {"role": "user", "content": "what broke"},
+        {
+            "role": "assistant",
+            "content": [{"type": "tool_use", "id": "t", "name": "Bash", "input": {}}],
+        },
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": text}]},
+    ]
+    first = compress(msgs, store=default_store())
+    again = compress(msgs, store=default_store())
+    assert first.fresh_saved == first.tokens_saved > 0 and first.repeat_saved == 0
+    assert again.repeat_saved == again.tokens_saved and again.fresh_saved == 0
+
+
+def test_proxy_records_dollars_and_unpriced_models():
+    seen = []
+
+    def upstream(request):
+        seen.append(request)
+        return httpx.Response(200, stream=httpx.ByteStream(b"{}"))
+
+    app = build_app(store=default_store(), transport=httpx.MockTransport(upstream))
+    c = TestClient(app, base_url="http://127.0.0.1")
+    text = "\n".join(f"INFO step {i} ok" for i in range(3000)) + "\nERROR x\n"
+    convo = [
+        {"role": "user", "content": "why"},
+        {
+            "role": "assistant",
+            "content": [{"type": "tool_use", "id": "t", "name": "Bash", "input": {}}],
+        },
+        {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t", "content": text}]},
+    ]
+    c.post("/v1/messages", json={"model": "claude-opus-5-5", "messages": convo})
+    c.post("/v1/messages", json={"model": "mystery-model", "messages": convo})
+    s = default_store().stats()
+    assert s["usd_saved"] > 0
+    assert [m["model"] for m in s["unpriced_models"]] == ["mystery-model"]
+
+
+def test_statusline_session_and_today(capsys, monkeypatch):
+    monkeypatch.setenv("SLIMCTX_SESSION_START", "0")
+    assert main(["statusline"]) == 0
+    out = capsys.readouterr().out.strip()
+    assert out.startswith("slimctx") and "today" in out and "\n" not in out
+
+
+def test_wrapper_adds_claude_statusline(monkeypatch, tmp_path):
+    from slimctx import wrap
+
+    monkeypatch.setattr(wrap, "_require", lambda *a: "claude")
+    monkeypatch.setattr(wrap, "_claude_has_statusline", lambda: False)
+    cmd, _ = wrap.claude_command(8787, [], {})
+    settings = json.loads(cmd[cmd.index("--settings") + 1])
+    assert "statusline" in settings["statusLine"]["command"]
+    assert settings["bashOutputMaxChars"] == 128000
+    monkeypatch.setattr(wrap, "_claude_has_statusline", lambda: True)
+    cmd, _ = wrap.claude_command(8787, [], {})
+    assert "statusLine" not in json.loads(cmd[cmd.index("--settings") + 1])

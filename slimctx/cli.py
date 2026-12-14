@@ -94,6 +94,20 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("action", choices=["install", "uninstall", "status"])
     sv.add_argument("--port", type=int, default=8787)
 
+    cn = sub.add_parser("connect", help="use Slimctx in every session, including IDE extensions")
+    cn.add_argument(
+        "agents",
+        nargs="*",
+        choices=["claude", "codex"],
+        metavar="agent",
+        help="claude and/or codex (default: both that are installed)",
+    )
+    cn.add_argument("--port", type=int, default=8787)
+    dc = sub.add_parser("disconnect", help="undo `slimctx connect`")
+    dc.add_argument("agents", nargs="*", choices=["claude", "codex"], metavar="agent")
+
+    sl = sub.add_parser("statusline", help="one-line savings summary for status bars")
+    sl.add_argument("--today", action="store_true", help="today only, not this session")
     sub.add_parser("tray", help="show savings in the menu bar / system tray").add_argument(
         "--port", type=int, default=8787
     )
@@ -358,6 +372,82 @@ def _cmd_service(args) -> int:
     else:
         print(service.status())
     return 0
+
+
+def _cmd_connect(args) -> int:
+    import shutil
+
+    from slimctx import connect, ui
+    from slimctx.wrap import proxy_healthy
+
+    agents = args.agents or [a for a in connect.AGENTS if shutil.which(a)]
+    if not agents:
+        print("Neither Claude Code nor Codex is installed.")
+        return 1
+    try:
+        for msg in connect.connect(agents, args.port):
+            ui.ok(msg)
+    except SystemExit as exc:
+        ui.fail(str(exc))
+        return 1
+    import time
+
+    for _ in range(20):
+        if proxy_healthy(args.port):
+            break
+        time.sleep(0.25)
+    (ui.ok if proxy_healthy(args.port) else ui.warn)(
+        f"Proxy on port {args.port}: "
+        + ("running" if proxy_healthy(args.port) else "not answering yet")
+    )
+    print(ui.dim("New sessions use Slimctx. Restart open IDE windows and terminals to pick it up."))
+    print(ui.dim("Undo any time with `slimctx disconnect`."))
+    return 0
+
+
+def _cmd_disconnect(args) -> int:
+    from slimctx import connect, ui
+
+    for msg in connect.disconnect(args.agents or None):
+        ui.ok(msg)
+    return 0
+
+
+def _cmd_statusline(args) -> int:
+    """Fast, quiet, one line: used by Claude Code's status bar, tmux, shell prompts."""
+    import time
+
+    from slimctx import pricing
+    from slimctx.store import default_store
+
+    try:
+        store = default_store()
+        now = time.time()
+        midnight = time.mktime(time.localtime(now)[:3] + (0, 0, 0, 0, 0, -1))
+        today = store.stats(midnight)
+
+        def amount(st: dict) -> str:
+            if st["usd_saved"] >= 0.005 or not st["tokens_saved"]:
+                return pricing.money(st["usd_saved"])
+            return f"{_compact(st['tokens_saved'])} tokens"  # no price known
+
+        parts = []
+        start = os.environ.get("SLIMCTX_SESSION_START")
+        if start and not args.today:
+            session = store.stats(float(start), os.environ.get("SLIMCTX_PROJECT") or None)
+            parts.append(f"{amount(session)} saved this session")
+        parts.append(f"{amount(today)} today")
+        print("slimctx ↓ " + " | ".join(parts))
+    except Exception:
+        print("slimctx")
+    return 0
+
+
+def _compact(n: float) -> str:
+    for size, suffix in ((1e9, "B"), (1e6, "M"), (1e3, "K")):
+        if abs(n) >= size:
+            return f"{n / size:.1f}".rstrip("0").rstrip(".") + suffix
+    return str(int(n))
 
 
 def _cmd_tray(args) -> int:

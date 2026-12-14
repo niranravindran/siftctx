@@ -78,6 +78,8 @@
   .hero .value { font-size: 52px; font-weight: 600; line-height: 1.1; margin-top: 4px; }
   .hero .sub { color: var(--ink-2); margin-top: 4px; }
   .hero .sub strong { color: var(--good); font-weight: 600; }
+  .hero .note { color: var(--ink-2); font-size: 12px; margin-top: 8px; }
+  .hero .note code { font-size: 11px; }
   .tile .value { font-size: 26px; font-weight: 600; margin-top: 6px; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
   @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
@@ -224,9 +226,10 @@
 
   <section class="hero-row">
     <div class="card hero">
-      <div class="label">Tokens saved</div>
+      <div class="label" id="saved-label">Saved</div>
       <div class="value" id="saved">–</div>
       <div class="sub" id="saved-sub">&nbsp;</div>
+      <div class="note" id="usd-note" hidden></div>
     </div>
     <div class="card tile"><div class="label">Requests</div><div class="value" id="requests">–</div></div>
     <div class="card tile"><div class="label">Tool results compressed</div><div class="value" id="results">–</div></div>
@@ -530,13 +533,25 @@ function render() {
   if (!d) return;
   const s = d.summary;
   document.getElementById("get-started").hidden = !(state.range === "all" ? !s.requests : !s.requests && !state.everUsed);
-  document.getElementById("saved").textContent = compact(s.tokens_saved);
+  const priced = s.usd_saved >= 0.005;
+  document.getElementById("saved-label").textContent = priced ? "Saved (estimated)" : "Tokens saved";
+  document.getElementById("saved").textContent = priced ? usd(s.usd_saved) : compact(s.tokens_saved);
   const sub = document.getElementById("saved-sub");
   sub.replaceChildren();
   if (s.tokens_before) {
+    if (priced) sub.append(document.createTextNode(`${compact(s.tokens_saved)} tokens · `));
     sub.append(el("strong", {}, s.percent_saved + "%"),
       document.createTextNode(` of ${compact(s.tokens_before)} tokens your agents sent`));
   } else sub.textContent = "No requests in this range yet";
+  const note = document.getElementById("usd-note");
+  const missing = (s.unpriced_models || []).map((m) => m.model);
+  note.hidden = !s.tokens_before;
+  note.replaceChildren(document.createTextNode(
+    "At API list prices; output resent on later turns is counted at the cache-read price. "));
+  if (missing.length) {
+    note.append(document.createTextNode(`No price known for ${missing.slice(0, 3).join(", ")}${missing.length > 3 ? "…" : ""}: add it under `),
+      el("code", {}, "[pricing]"), document.createTextNode(" in config.toml."));
+  }
   document.getElementById("requests").textContent = compact(s.requests);
   document.getElementById("results").textContent = compact(s.results_compressed);
   document.getElementById("after").textContent = compact(s.tokens_after);
@@ -556,10 +571,16 @@ function render() {
 
   const recent = document.querySelector("#recent .chart-body");
   recent.replaceChildren(d.recent.length
-    ? table([["Time"], ["Agent"], ["Model"], ["Before", 1], ["After", 1], ["Saved", 1], ["Results compressed", 1]],
+    ? table([["Time"], ["Agent"], ["Model"], ["Before", 1], ["After", 1], ["Saved", 1], ["Saved ($)", 1], ["Results compressed", 1]],
         d.recent.map((r) => [new Date(r.ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }),
-          AGENT_NAMES[r.agent] || r.agent, r.model || "–", full(r.before), full(r.after), full(r.before - r.after), full(r.items)]))
+          AGENT_NAMES[r.agent] || r.agent, r.model || "–", full(r.before), full(r.after), full(r.before - r.after), r.usd == null ? "–" : usd(r.usd), full(r.items)]))
     : emptyNote("No requests in this range yet."));
+}
+
+function usd(v) {
+  if (v == null) return "–";
+  if (v > 0 && v < 0.01) return "<$0.01";
+  return "$" + v.toLocaleString(undefined, { minimumFractionDigits: v < 100 ? 2 : 0, maximumFractionDigits: v < 100 ? 2 : 0 });
 }
 
 // ---------------------------------------------------------------- data

@@ -25,6 +25,9 @@ We aim to reply within 3 working days.
 - `slimctx mcp install` and `slimctx setup` change agent config files. JSON
   files are backed up first (`*.slimctx-backup`), files with comments are left
   alone, and `slimctx setup --undo` reverses the changes.
+- `slimctx connect` edits `~/.claude/settings.json` and `~/.codex/config.toml`.
+  It records each change in `~/.slimctx/connected.json`, keeps a backup, and
+  `slimctx disconnect` restores the previous values.
 - Request bodies are only written to disk if you set `SLIMCTX_DUMP_DIR`.
 - Slimctx sends no telemetry.
 

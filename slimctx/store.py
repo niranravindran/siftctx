@@ -62,6 +62,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS corrections_norm ON corrections (project, norm
 _MIGRATIONS = [
     ("request_log", "latency_ms", "REAL"),
     ("request_log", "project", "TEXT"),
+    ("request_log", "usd_saved", "REAL"),
 ]
 
 
@@ -131,12 +132,14 @@ class Store:
         result,
         latency_ms: float | None = None,
         project: str = "",
+        usd_saved: float | None = None,
     ) -> None:
         now = time.time()
         with self._lock:
             self._conn.execute(
                 "INSERT INTO request_log (ts, agent, upstream, model, tokens_before,"
-                " tokens_after, items, latency_ms, project) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " tokens_after, items, latency_ms, project, usd_saved)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     now,
                     agent,
@@ -147,6 +150,7 @@ class Store:
                     len(result.items),
                     latency_ms,
                     project,
+                    usd_saved,
                 ),
             )
             self._conn.executemany(
@@ -158,13 +162,23 @@ class Store:
             )
             self._conn.commit()
 
-    def stats(self, since: float = 0.0) -> dict:
+    def stats(self, since: float = 0.0, project: str | None = None) -> dict:
+        where, params = "ts >= ?", [since]
+        if project:
+            where += " AND project = ?"
+            params.append(project)
         with self._lock:
-            n, before, after = self._conn.execute(
-                "SELECT COUNT(*), COALESCE(SUM(tokens_before),0), COALESCE(SUM(tokens_after),0)"
-                " FROM request_log WHERE ts >= ?",
-                (since,),
+            n, before, after, usd = self._conn.execute(
+                "SELECT COUNT(*), COALESCE(SUM(tokens_before),0), COALESCE(SUM(tokens_after),0),"
+                f" COALESCE(SUM(usd_saved),0) FROM request_log WHERE {where}",
+                params,
             ).fetchone()
+            unpriced = self._conn.execute(
+                "SELECT COALESCE(NULLIF(model,''),'(unknown)'), SUM(tokens_before - tokens_after)"
+                f" FROM request_log WHERE {where} AND usd_saved IS NULL"
+                " AND tokens_before > tokens_after GROUP BY 1 ORDER BY 2 DESC LIMIT 10",
+                params,
+            ).fetchall()
             compressed = self._conn.execute(
                 "SELECT COUNT(*) FROM item_log WHERE ts >= ?", (since,)
             ).fetchone()[0]
@@ -175,6 +189,8 @@ class Store:
             "tokens_after": after,
             "tokens_saved": before - after,
             "percent_saved": round(100 * (before - after) / before, 1) if before else 0.0,
+            "usd_saved": round(usd, 4),
+            "unpriced_models": [{"model": m, "tokens_saved": t} for m, t in unpriced],
             "results_compressed": compressed,
             "originals_stored": originals,
         }
@@ -211,13 +227,13 @@ class Store:
         with self._lock:
             series = q(
                 "SELECT CAST(ts / ? AS INTEGER) * ? AS b, COUNT(*),"
-                " SUM(tokens_before), SUM(tokens_after)"
+                " SUM(tokens_before), SUM(tokens_after), COALESCE(SUM(usd_saved),0)"
                 " FROM request_log WHERE ts >= ? GROUP BY b ORDER BY b",
                 (bucket_seconds, bucket_seconds, since),
             ).fetchall()
             by_agent = q(
                 "SELECT COALESCE(NULLIF(agent,''),'other'), COUNT(*),"
-                " SUM(tokens_before), SUM(tokens_after)"
+                " SUM(tokens_before), SUM(tokens_after), SUM(usd_saved)"
                 " FROM request_log WHERE ts >= ? GROUP BY 1",
                 (since,),
             ).fetchall()
@@ -234,7 +250,7 @@ class Store:
                 (since,),
             ).fetchall()
             recent = q(
-                "SELECT ts, agent, model, tokens_before, tokens_after, items"
+                "SELECT ts, agent, model, tokens_before, tokens_after, items, usd_saved"
                 " FROM request_log WHERE ts >= ? ORDER BY ts DESC LIMIT 25",
                 (since,),
             ).fetchall()
@@ -242,6 +258,7 @@ class Store:
         def groups(rows):
             out = [
                 {"name": r[0], "count": r[1], "before": r[2], "after": r[3], "saved": r[2] - r[3]}
+                | ({"usd": r[4]} if len(r) > 4 else {})
                 for r in rows
             ]
             return sorted(out, key=lambda g: (-g["saved"], g["name"]))
@@ -251,7 +268,14 @@ class Store:
             "perf": self.perf(since),
             "bucket_seconds": bucket_seconds,
             "series": [
-                {"t": r[0], "requests": r[1], "before": r[2], "after": r[3], "saved": r[2] - r[3]}
+                {
+                    "t": r[0],
+                    "requests": r[1],
+                    "before": r[2],
+                    "after": r[3],
+                    "saved": r[2] - r[3],
+                    "usd": r[4],
+                }
                 for r in series
             ],
             "by_agent": groups(by_agent),
@@ -265,6 +289,7 @@ class Store:
                     "before": r[3],
                     "after": r[4],
                     "items": r[5],
+                    "usd": r[6],
                 }
                 for r in recent
             ],
