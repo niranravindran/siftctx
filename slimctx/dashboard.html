@@ -72,7 +72,7 @@
   .seg button[aria-pressed="true"] { background: var(--wash); color: var(--ink); font-weight: 600; }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
           padding: 18px 20px; }
-  .hero-row { display: grid; grid-template-columns: 1.4fr repeat(4, 1fr); gap: 12px; }
+  .hero-row { display: grid; grid-template-columns: 1.4fr repeat(5, 1fr); gap: 12px; }
   @media (max-width: 900px) { .hero-row { grid-template-columns: 1fr 1fr; } .hero { grid-column: 1 / -1; } }
   .label { color: var(--ink-2); font-size: 13px; }
   .hero .value { font-size: 52px; font-weight: 600; line-height: 1.1; margin-top: 4px; }
@@ -115,6 +115,76 @@
   #tip .key { width: 12px; height: 2px; background: var(--series); border-radius: 1px; }
   #tip .tx { color: var(--ink-2); margin-top: 4px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  /* ---- navigation, forms, management tabs ---- */
+  nav.tabs { display: flex; gap: 4px; margin: 18px 0 4px; border-bottom: 1px solid var(--border); }
+  nav.tabs a {
+    color: var(--ink-2); text-decoration: none; padding: 8px 12px; border-bottom: 2px solid transparent;
+    margin-bottom: -1px; font-weight: 500;
+  }
+  nav.tabs a:hover { color: var(--ink); }
+  nav.tabs a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--series); }
+  nav.tabs .count { background: var(--wash); color: var(--ink); border-radius: 10px; padding: 0 7px;
+                    font-size: 12px; margin-left: 4px; }
+  [data-tab][hidden] { display: none; }
+  .tab-intro { color: var(--ink-2); margin: 16px 0; max-width: 720px; }
+  .btn {
+    font: inherit; border-radius: 8px; padding: 6px 14px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+  }
+  .btn:hover { background: var(--wash); }
+  .btn.primary { background: var(--series); border-color: var(--series); color: #fff; }
+  .btn.primary:hover { background: var(--series-hover); }
+  .btn.small { padding: 3px 10px; font-size: 13px; }
+  .btn:disabled { opacity: .5; cursor: default; }
+  input[type=text], input[type=search], input[type=number], textarea, select {
+    font: inherit; color: var(--ink); background: var(--page); border: 1px solid var(--border);
+    border-radius: 8px; padding: 7px 10px;
+  }
+  textarea { width: 100%; min-height: 64px; resize: vertical; }
+  input:focus-visible, textarea:focus-visible, select:focus-visible, .btn:focus-visible,
+  nav.tabs a:focus-visible, .switch input:focus-visible + span {
+    outline: 2px solid var(--series); outline-offset: 2px;
+  }
+  .form-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+  .list { margin-top: 12px; }
+  #learned-list { margin-top: 0; }
+  #mem-project { flex: 1; min-width: 240px; }
+  .item { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0;
+          border-top: 1px solid var(--grid); }
+  .item:first-child { border-top: 0; }
+  .item .body { flex: 1; min-width: 0; }
+  .item .text { white-space: pre-wrap; word-break: break-word; }
+  .item .meta { color: var(--ink-2); font-size: 12px; margin-top: 3px; }
+  .item .actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px;
+         background: var(--wash); color: var(--ink); margin-right: 6px; }
+  .setting { display: flex; gap: 16px; align-items: center; justify-content: space-between;
+             padding: 14px 0; border-top: 1px solid var(--grid); }
+  .setting:first-child { border-top: 0; }
+  .setting .name { font-weight: 500; }
+  .setting .hint { color: var(--ink-2); font-size: 12px; }
+  .setting input[type=number] { width: 110px; text-align: right; }
+  .switch { position: relative; display: inline-block; width: 40px; height: 22px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; background: var(--axis); border-radius: 22px;
+                 transition: background .15s; cursor: pointer; }
+  .switch span::before { content: ""; position: absolute; width: 16px; height: 16px; left: 3px; top: 3px;
+                         background: #fff; border-radius: 50%; transition: transform .15s; }
+  .switch input:checked + span { background: var(--series); }
+  .switch input:checked + span::before { transform: translateX(18px); }
+  .steps { margin: 6px 0 0; padding-left: 20px; }
+  .steps li { margin: 10px 0; }
+  .cmd { display: inline-flex; align-items: center; gap: 8px; background: var(--page);
+         border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px 4px 10px;
+         font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+  .cmd button { font: inherit; font-family: system-ui, sans-serif; font-size: 12px; border: 0;
+                background: var(--wash); color: var(--ink); border-radius: 6px; padding: 2px 8px;
+                cursor: pointer; }
+  #toast {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 20;
+    background: var(--ink); color: var(--page); padding: 9px 16px; border-radius: 8px;
+    font-size: 13px; display: none; box-shadow: 0 6px 20px rgba(0,0,0,.2);
+  }
 </style>
 </head>
 <body>
@@ -123,6 +193,25 @@
     <h1>Slimctx</h1>
     <span class="status"><span class="dot" id="dot"></span><span id="status">Connecting…</span></span>
   </header>
+
+  <nav class="tabs" aria-label="Sections">
+    <a href="#savings" data-nav="savings">Savings</a>
+    <a href="#memory" data-nav="memory">Memory</a>
+    <a href="#learned" data-nav="learned">Learned<span class="count" id="learned-count" hidden></span></a>
+    <a href="#settings" data-nav="settings">Settings</a>
+  </nav>
+
+<div data-tab="savings">
+  <section class="card full" id="get-started" hidden>
+    <h2>Get started</h2>
+    <p class="tab-intro" style="margin:6px 0 0">Slimctx hasn't seen any requests yet. Three steps:</p>
+    <ol class="steps">
+      <li>Set it up once (finds your agents and connects them):<br><span class="cmd" data-cmd="slimctx setup"></span></li>
+      <li>Start an agent through Slimctx:<br><span class="cmd" data-cmd="slimctx wrap claude"></span>
+        <span class="label">&nbsp;or codex, copilot, gemini, opencode</span></li>
+      <li>Work as usual. Savings appear here within seconds.</li>
+    </ol>
+  </section>
 
   <div class="filters" role="group" aria-label="Time range">
     <div class="seg" id="ranges">
@@ -143,6 +232,7 @@
     <div class="card tile"><div class="label">Tool results compressed</div><div class="value" id="results">–</div></div>
     <div class="card tile"><div class="label">Tokens sent to providers</div><div class="value" id="after">–</div></div>
     <div class="card tile"><div class="label">Originals stored</div><div class="value" id="originals">–</div></div>
+    <div class="card tile"><div class="label">Time added per request (median)</div><div class="value" id="latency">–</div></div>
   </section>
 
   <section class="card full chart" id="c-time">
@@ -182,13 +272,68 @@
     <div class="card-head"><div><h2>Recent requests</h2><p>The last 25 requests in this range</p></div></div>
     <div class="chart-body"></div>
   </section>
+</div>
+
+<div data-tab="memory" hidden>
+  <p class="tab-intro">Notes every agent can read and write through the <code>slimctx_memory_*</code> tools:
+    decisions, conventions, gotchas. Turn on “Give agents your saved memories automatically” in Settings
+    to add them to every conversation.</p>
+  <section class="card">
+    <h2>Save a memory</h2>
+    <form id="mem-form">
+      <textarea id="mem-text" placeholder="e.g. Database migrations must be reviewed by the data team" required></textarea>
+      <div class="form-row">
+        <select id="mem-kind" aria-label="Kind">
+          <option value="note">Note</option><option value="decision">Decision</option>
+          <option value="preference">Preference</option><option value="fact">Fact</option>
+          <option value="todo">To-do</option>
+        </select>
+        <input type="text" id="mem-project" placeholder="Project folder name (leave blank for all projects)" aria-label="Project">
+        <button class="btn primary" type="submit">Save</button>
+      </div>
+    </form>
+  </section>
+  <section class="card full">
+    <div class="card-head">
+      <div><h2>Saved memories</h2><p id="mem-sub">&nbsp;</p></div>
+      <input type="search" id="mem-search" placeholder="Search memories" aria-label="Search memories">
+    </div>
+    <div class="list" id="mem-list"></div>
+  </section>
+</div>
+
+<div data-tab="learned" hidden>
+  <p class="tab-intro">Things you've told your agents, like “don't use mocks here” or “always run the
+    linter first”. Keep the ones that should always apply, and every agent will follow them.
+    To add them to a project's instructions file instead, run
+    <span class="cmd" data-cmd="slimctx learn --apply CLAUDE.md"></span></p>
+  <section class="card">
+    <div class="list" id="learned-list"></div>
+  </section>
+</div>
+
+<div data-tab="settings" hidden>
+  <p class="tab-intro">Changes apply right away to every agent, with no restart. They're saved to
+    <code id="cfg-path"></code>, which you can also edit by hand.</p>
+  <section class="card">
+    <form id="settings-form">
+      <div id="settings-list"></div>
+      <div class="form-row" style="justify-content:flex-end">
+        <button class="btn" type="button" id="settings-reset">Reset to defaults</button>
+        <button class="btn primary" type="submit">Save settings</button>
+      </div>
+    </form>
+  </section>
+</div>
 </main>
+<div id="toast" role="status" aria-live="polite"></div>
 <div id="tip" role="tooltip"></div>
 
 <script>
 "use strict";
 const SVG = "http://www.w3.org/2000/svg";
-const state = { range: "24h", data: null, tables: new Set() };
+const state = { range: "24h", data: null, tables: new Set(), everUsed: true };
+const TOKEN = "__SLIMCTX_TOKEN__";
 const theme = new URLSearchParams(location.search).get("theme");
 if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
 
@@ -362,8 +507,8 @@ function barChart(container, groups, nameOf = (g) => g.name) {
     rows: groups.map((g) => [nameOf(g), full(g.count), full(g.before), full(g.after), full(g.saved), pct(g)]) };
 }
 
-const KIND_NAMES = { lines: "Logs & command output", json: "JSON", code: "Source code", prose: "Long text" };
-const AGENT_NAMES = { claude: "Claude Code", codex: "Codex", copilot: "Copilot CLI", other: "Other clients" };
+const KIND_NAMES = { lines: "Logs & command output", json: "JSON", code: "Source code", prose: "Documents & long text", image: "Images" };
+const AGENT_NAMES = { claude: "Claude Code", codex: "Codex", copilot: "Copilot CLI", gemini: "Gemini CLI", opencode: "OpenCode", other: "Other clients" };
 
 function renderChart(id, draw, emptyText) {
   const card = document.getElementById(id);
@@ -384,6 +529,7 @@ function render() {
   const d = state.data;
   if (!d) return;
   const s = d.summary;
+  document.getElementById("get-started").hidden = !(state.range === "all" ? !s.requests : !s.requests && !state.everUsed);
   document.getElementById("saved").textContent = compact(s.tokens_saved);
   const sub = document.getElementById("saved-sub");
   sub.replaceChildren();
@@ -395,10 +541,12 @@ function render() {
   document.getElementById("results").textContent = compact(s.results_compressed);
   document.getElementById("after").textContent = compact(s.tokens_after);
   document.getElementById("originals").textContent = compact(s.originals_stored);
+  document.getElementById("latency").textContent =
+    d.perf && d.perf.requests ? (d.perf.p50_ms < 10 ? d.perf.p50_ms.toFixed(1) : Math.round(d.perf.p50_ms)) + " ms" : "–";
   document.getElementById("time-sub").textContent =
     d.bucket_seconds < 86400 ? `Per ${d.bucket_seconds / 3600 === 1 ? "hour" : d.bucket_seconds / 3600 + " hours"}` : "Per day";
 
-  const noData = "No requests in this range. Start an agent with  slimctx wrap claude | codex | copilot";
+  const noData = "No requests in this range. Start an agent with  slimctx wrap claude | codex | copilot | gemini | opencode";
   renderChart("c-time", (c) => (d.series.length ? columnChart(c, d) : null), noData);
   renderChart("c-agent", (c) => (d.by_agent.length ? barChart(c, d.by_agent, (g) => AGENT_NAMES[g.name] || g.name) : null), noData);
   renderChart("c-kind", (c) => (d.by_kind.length ? barChart(c, d.by_kind, (g) => KIND_NAMES[g.name] || g.name) : null),
@@ -453,6 +601,204 @@ document.querySelectorAll(".toggle").forEach((b) => b.addEventListener("click", 
 }));
 let resizeTimer;
 window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+
+
+// ---------------------------------------------------------------- management tabs
+async function api(path, opts = {}) {
+  const r = await fetch(path, {
+    ...opts,
+    headers: { "content-type": "application/json", "x-slimctx-token": TOKEN, ...(opts.headers || {}) },
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  return data;
+}
+let toastTimer;
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.style.display = "block";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (t.style.display = "none"), 2600);
+}
+function ago(ts) {
+  const s = Date.now() / 1000 - ts;
+  if (s < 90) return "just now";
+  if (s < 5400) return Math.round(s / 60) + " min ago";
+  if (s < 129600) return Math.round(s / 3600) + " h ago";
+  return Math.round(s / 86400) + " days ago";
+}
+function button(label, cls, onClick) {
+  const b = el("button", { class: `btn small ${cls || ""}`, type: "button" }, label);
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+// Copyable command chips
+document.querySelectorAll(".cmd[data-cmd]").forEach((c) => {
+  const text = c.dataset.cmd;
+  const b = el("button", { type: "button", "aria-label": `Copy ${text}` }, "Copy");
+  b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(text); toast("Copied"); } catch { toast(text); }
+  });
+  c.append(el("span", {}, text), b);
+});
+
+// Memory
+const KIND_LABEL = { note: "Note", decision: "Decision", preference: "Preference", fact: "Fact", todo: "To-do" };
+let memTimer;
+async function loadMemories() {
+  const q = document.getElementById("mem-search").value.trim();
+  const list = document.getElementById("mem-list");
+  try {
+    const { memories } = await api(`/slimctx/api/memories${q ? "?q=" + encodeURIComponent(q) : ""}`);
+    document.getElementById("mem-sub").textContent =
+      memories.length ? `${memories.length} ${q ? "matching" : "saved"}` : "";
+    if (!memories.length) {
+      list.replaceChildren(emptyNote(q ? "No memories match." : "No memories yet. Agents save them with the slimctx_memory_save tool, or add one above."));
+      return;
+    }
+    list.replaceChildren(...memories.map((m) => {
+      const row = el("div", { class: "item" });
+      const body = el("div", { class: "body" });
+      body.append(el("div", { class: "text" }, m.text));
+      const meta = el("div", { class: "meta" });
+      meta.append(el("span", { class: "tag" }, KIND_LABEL[m.kind] || m.kind),
+        document.createTextNode(`${m.project || "All projects"} · saved by ${m.agent || "unknown"} · ${ago(m.updated)}`));
+      body.append(meta);
+      const actions = el("div", { class: "actions" });
+      actions.append(button("Delete", "", async () => {
+        if (!confirm("Delete this memory?")) return;
+        await api(`/slimctx/api/memories/${m.id}`, { method: "DELETE" });
+        toast("Memory deleted");
+        loadMemories();
+      }));
+      row.append(body, actions);
+      return row;
+    }));
+  } catch (e) { list.replaceChildren(emptyNote("Couldn't load memories: " + e.message)); }
+}
+document.getElementById("mem-search").addEventListener("input", () => {
+  clearTimeout(memTimer); memTimer = setTimeout(loadMemories, 200);
+});
+document.getElementById("mem-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = document.getElementById("mem-text");
+  try {
+    await api("/slimctx/api/memories", { method: "POST", body: JSON.stringify({
+      text: text.value, kind: document.getElementById("mem-kind").value,
+      project: document.getElementById("mem-project").value,
+    }) });
+    text.value = "";
+    toast("Memory saved");
+    loadMemories();
+  } catch (err) { toast("Couldn't save: " + err.message); }
+});
+
+// Learned corrections
+async function loadLearned() {
+  const list = document.getElementById("learned-list");
+  try {
+    const { corrections } = await api("/slimctx/api/corrections");
+    const count = document.getElementById("learned-count");
+    count.hidden = !corrections.length;
+    count.textContent = corrections.length;
+    if (!corrections.length) {
+      list.replaceChildren(emptyNote("Nothing new. Corrections appear here as you work with wrapped agents."));
+      return;
+    }
+    list.replaceChildren(...corrections.map((c) => {
+      const row = el("div", { class: "item" });
+      const body = el("div", { class: "body" });
+      body.append(el("div", { class: "text" }, c.text));
+      body.append(el("div", { class: "meta" },
+        `${c.count > 1 ? `Said ${c.count} times · ` : ""}${c.project || "no project"} · ${c.agent || "agent"} · ${ago(c.last_seen)}`));
+      const actions = el("div", { class: "actions" });
+      const act = (action, msg) => async () => {
+        await api(`/slimctx/api/corrections/${c.id}`, { method: "POST", body: JSON.stringify({ action }) });
+        toast(msg);
+        loadLearned();
+      };
+      actions.append(button("Keep as memory", "primary", act("memory", "Saved as a memory")),
+        button("Dismiss", "", act("dismiss", "Dismissed")));
+      row.append(body, actions);
+      return row;
+    }));
+  } catch (e) { list.replaceChildren(emptyNote("Couldn't load: " + e.message)); }
+}
+
+// Settings
+let settingsData = null;
+function renderSettings() {
+  const list = document.getElementById("settings-list");
+  document.getElementById("cfg-path").textContent = settingsData.path;
+  list.replaceChildren(...settingsData.settings.map((st) => {
+    const row = el("div", { class: "setting" });
+    const id = `set-${st.key}`;
+    const text = el("div");
+    text.append(el("label", { class: "name", for: id }, st.label));
+    const def = st.type === "bool" ? (st.default ? "on" : "off") : st.default.toLocaleString();
+    text.append(el("div", { class: "hint" }, `Default: ${def}`));
+    let control;
+    if (st.type === "bool") {
+      control = el("label", { class: "switch" });
+      const input = el("input", { type: "checkbox", id, "data-key": st.key });
+      input.checked = st.value;
+      control.append(input, el("span"));
+    } else {
+      control = el("input", { type: "number", id, min: "0", step: "1", "data-key": st.key });
+      control.value = st.value;
+    }
+    row.append(text, control);
+    return row;
+  }));
+}
+async function loadSettings() {
+  try { settingsData = await api("/slimctx/api/settings"); renderSettings(); }
+  catch (e) { document.getElementById("settings-list").replaceChildren(emptyNote("Couldn't load settings: " + e.message)); }
+}
+function collectSettings(useDefaults) {
+  const out = {};
+  for (const st of settingsData.settings) {
+    if (useDefaults) { out[st.key] = st.default; continue; }
+    const input = document.querySelector(`[data-key="${st.key}"]`);
+    out[st.key] = st.type === "bool" ? input.checked : Number(input.value);
+  }
+  return out;
+}
+async function saveSettings(values) {
+  try {
+    settingsData = await api("/slimctx/api/settings", { method: "POST", body: JSON.stringify(values) });
+    renderSettings();
+    toast("Settings saved. They apply right away.");
+  } catch (err) { toast("Couldn't save: " + err.message); }
+}
+document.getElementById("settings-form").addEventListener("submit", (e) => {
+  e.preventDefault(); saveSettings(collectSettings(false));
+});
+document.getElementById("settings-reset").addEventListener("click", () => {
+  if (confirm("Reset these settings to their defaults?")) saveSettings(collectSettings(true));
+});
+
+// Tabs
+const LOADERS = { memory: loadMemories, learned: loadLearned, settings: loadSettings };
+function showTab() {
+  const name = (location.hash || "#savings").slice(1);
+  const tab = ["savings", "memory", "learned", "settings"].includes(name) ? name : "savings";
+  document.querySelectorAll("[data-tab]").forEach((t) => (t.hidden = t.dataset.tab !== tab));
+  document.querySelectorAll("[data-nav]").forEach((a) => {
+    if (a.dataset.nav === tab) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  if (LOADERS[tab]) LOADERS[tab]();
+  if (tab === "savings") render();
+}
+window.addEventListener("hashchange", showTab);
+showTab();
+loadLearned();
+
+// Has Slimctx ever seen a request? Decides whether to show "Get started".
+fetch("/slimctx/stats").then((r) => r.json()).then((s) => { state.everUsed = s.requests > 0; render(); }).catch(() => {});
 
 load();
 setInterval(() => { if (!document.hidden) load(); }, 5000);

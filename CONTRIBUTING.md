@@ -39,13 +39,24 @@ uv run pytest
 
 | Path | What it is |
 |---|---|
-| `slimctx/compressors.py` | Content-type compressors (logs/lines, JSON, prose) |
-| `slimctx/pipeline.py` | Walks Anthropic, OpenAI Chat and OpenAI Responses requests |
-| `slimctx/proxy.py` | Local proxy, routing, dashboard API |
-| `slimctx/wrap.py` | `slimctx wrap claude / codex / copilot` |
-| `slimctx/mcp_server.py` | The `slimctx_retrieve` MCP tool |
-| `slimctx/store.py` | SQLite store for originals and savings history |
+| `slimctx/pipeline.py` | Walks Anthropic, OpenAI Chat/Responses and Gemini requests; result cache |
+| `slimctx/compressors.py` | Content-type detection; log/line and JSON compressors |
+| `slimctx/code.py` | Source code folding |
+| `slimctx/prose.py` | Long-text compression (ranked sentences, optional LLMLingua-2) |
+| `slimctx/images.py` | Image downscaling |
+| `slimctx/search.py` | Passage search inside stored originals (BM25, optional embeddings) |
+| `slimctx/proxy.py` | Local proxy, routing, steering, dashboard routes |
+| `slimctx/dashboard_api.py` | Dashboard API for memories, corrections and settings |
 | `slimctx/dashboard.html` | The dashboard (plain HTML/JS, no build step) |
+| `slimctx/wrap.py` | `slimctx wrap <agent>` |
+| `slimctx/setup.py` | `slimctx setup` wizard |
+| `slimctx/mcp_server.py`, `mcp_install.py` | MCP tools, and registering them with agents |
+| `slimctx/memory.py`, `learn.py` | Shared memory; correction detection |
+| `slimctx/store.py` | SQLite store: originals, history, memories, corrections |
+| `slimctx/config.py` | `config.toml` loading and saving |
+| `slimctx/doctor.py`, `bench.py`, `service.py`, `tray.py` | Supporting commands |
+| `slimctx/integrations.py` | Anthropic/OpenAI Python SDK wrappers |
+| `sdk/typescript/` | TypeScript client |
 
 ## Debugging a client
 

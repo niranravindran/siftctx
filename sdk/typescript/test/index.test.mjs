@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { compress, isRunning, slimctxBaseURL } from "../dist/index.js";
+
+test("base URLs", () => {
+  const o = { proxyUrl: "http://127.0.0.1:9000/" };
+  assert.equal(slimctxBaseURL("anthropic", o), "http://127.0.0.1:9000");
+  assert.equal(slimctxBaseURL("openai", o), "http://127.0.0.1:9000/v1");
+  assert.equal(slimctxBaseURL("copilot", o), "http://127.0.0.1:9000/copilot");
+});
+
+test("compress posts to the proxy and maps the result", async () => {
+  let seen;
+  const fakeFetch = async (url, init) => {
+    seen = { url, body: JSON.parse(init.body) };
+    return new Response(JSON.stringify({
+      input: [{ type: "x" }], tokens_before: 100, tokens_after: 10, tokens_saved: 90,
+      compression_ratio: 0.1, items: [],
+    }));
+  };
+  const r = await compress([{ type: "y" }], { proxyUrl: "http://p", format: "input", fetch: fakeFetch });
+  assert.equal(seen.url, "http://p/slimctx/api/compress");
+  assert.deepEqual(seen.body, { input: [{ type: "y" }] });
+  assert.equal(r.tokensSaved, 90);
+  assert.deepEqual(r.messages, [{ type: "x" }]);
+});
+
+test("isRunning is false when nothing listens", async () => {
+  assert.equal(await isRunning({ proxyUrl: "http://127.0.0.1:1" }), false);
+});

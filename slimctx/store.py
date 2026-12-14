@@ -20,6 +20,14 @@ def home_dir() -> Path:
     return path
 
 
+def fts_query(text: str) -> str:
+    """Turn free text into a safe FTS5 query: any of the words, each quoted."""
+    import re
+
+    words = [w for w in re.findall(r"[\w-]+", text.lower()) if len(w) > 1]
+    return " OR ".join(f'"{w}"' for w in dict.fromkeys(words))
+
+
 def ref_for(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()[:16]
 
@@ -35,7 +43,26 @@ CREATE TABLE IF NOT EXISTS item_log (
     ts REAL NOT NULL, agent TEXT, tool TEXT, kind TEXT,
     tokens_before INTEGER, tokens_after INTEGER, ref TEXT);
 CREATE INDEX IF NOT EXISTS item_log_ts ON item_log (ts);
+CREATE VIRTUAL TABLE IF NOT EXISTS originals_fts USING fts5(ref UNINDEXED, content);
+CREATE TABLE IF NOT EXISTS memories (
+    id INTEGER PRIMARY KEY, created REAL NOT NULL, updated REAL NOT NULL,
+    project TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'note',
+    agent TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, norm TEXT NOT NULL);
+CREATE UNIQUE INDEX IF NOT EXISTS memories_norm ON memories (project, norm);
+CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(text);
+CREATE TABLE IF NOT EXISTS corrections (
+    id INTEGER PRIMARY KEY, first_seen REAL NOT NULL, last_seen REAL NOT NULL,
+    project TEXT NOT NULL DEFAULT '', agent TEXT NOT NULL DEFAULT '',
+    text TEXT NOT NULL, norm TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1,
+    status TEXT NOT NULL DEFAULT 'new');
+CREATE UNIQUE INDEX IF NOT EXISTS corrections_norm ON corrections (project, norm);
 """
+
+# Columns added after 0.1.0; added in place to older databases.
+_MIGRATIONS = [
+    ("request_log", "latency_ms", "REAL"),
+    ("request_log", "project", "TEXT"),
+]
 
 
 class Store:
@@ -44,19 +71,48 @@ class Store:
         self._lock = threading.Lock()
         self._conn = sqlite3.connect(self.path, check_same_thread=False)
         self._conn.executescript(_SCHEMA)
+        for table, column, kind in _MIGRATIONS:
+            cols = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}
+            if column not in cols:
+                self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
         self._conn.commit()
+
+    def execute(self, sql: str, params=()) -> list[tuple]:
+        """Run one statement under the store's lock and commit; returns all rows."""
+        with self._lock:
+            rows = self._conn.execute(sql, params).fetchall()
+            self._conn.commit()
+        return rows
 
     # ------------------------------------------------------------ originals
 
     def put(self, content: str) -> str:
         ref = ref_for(content)
         with self._lock:
-            self._conn.execute(
+            cur = self._conn.execute(
                 "INSERT OR IGNORE INTO originals (ref, content, created) VALUES (?, ?, ?)",
                 (ref, content, time.time()),
             )
+            if cur.rowcount:
+                self._conn.execute(
+                    "INSERT INTO originals_fts (ref, content) VALUES (?, ?)", (ref, content)
+                )
             self._conn.commit()
         return ref
+
+    def search_originals(self, query: str, limit: int = 5) -> list[dict]:
+        """Full-text search across every stored original."""
+        match = fts_query(query)
+        if not match:
+            return []
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT ref, snippet(originals_fts, 1, '>>', '<<', ' … ', 24)"
+                " FROM originals_fts WHERE originals_fts MATCH ? ORDER BY bm25(originals_fts)"
+                " LIMIT ?",
+                (match, limit),
+            ).fetchall()
+        return [{"ref": r[0], "snippet": r[1]} for r in rows]
 
     def get(self, ref: str) -> str | None:
         with self._lock:
@@ -67,11 +123,20 @@ class Store:
 
     # ------------------------------------------------------------ history
 
-    def record(self, agent: str, upstream: str, model: str, result) -> None:
+    def record(
+        self,
+        agent: str,
+        upstream: str,
+        model: str,
+        result,
+        latency_ms: float | None = None,
+        project: str = "",
+    ) -> None:
         now = time.time()
         with self._lock:
             self._conn.execute(
-                "INSERT INTO request_log VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO request_log (ts, agent, upstream, model, tokens_before,"
+                " tokens_after, items, latency_ms, project) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     now,
                     agent,
@@ -80,6 +145,8 @@ class Store:
                     result.tokens_before,
                     result.tokens_after,
                     len(result.items),
+                    latency_ms,
+                    project,
                 ),
             )
             self._conn.executemany(
@@ -110,6 +177,32 @@ class Store:
             "percent_saved": round(100 * (before - after) / before, 1) if before else 0.0,
             "results_compressed": compressed,
             "originals_stored": originals,
+        }
+
+    def perf(self, since: float = 0.0) -> dict:
+        """Compression latency (time Slimctx adds before forwarding a request)."""
+        with self._lock:
+            rows = [
+                r[0]
+                for r in self._conn.execute(
+                    "SELECT latency_ms FROM request_log WHERE ts >= ? AND latency_ms IS NOT NULL"
+                    " ORDER BY latency_ms",
+                    (since,),
+                )
+            ]
+        if not rows:
+            return {"requests": 0}
+
+        def pct(p: float) -> float:
+            return round(rows[min(len(rows) - 1, int(p * len(rows)))], 2)
+
+        return {
+            "requests": len(rows),
+            "p50_ms": pct(0.5),
+            "p90_ms": pct(0.9),
+            "p99_ms": pct(0.99),
+            "max_ms": round(rows[-1], 2),
+            "mean_ms": round(sum(rows) / len(rows), 2),
         }
 
     def dashboard(self, since: float, bucket_seconds: int) -> dict:
@@ -155,6 +248,7 @@ class Store:
 
         return {
             "summary": self.stats(since),
+            "perf": self.perf(since),
             "bucket_seconds": bucket_seconds,
             "series": [
                 {"t": r[0], "requests": r[1], "before": r[2], "after": r[3], "saved": r[2] - r[3]}

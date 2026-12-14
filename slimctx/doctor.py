@@ -1,0 +1,145 @@
+"""`slimctx doctor`: check that everything Slimctx needs is in place."""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass
+
+import httpx
+
+OK, WARN, FAIL = "ok", "warn", "fail"
+
+
+@dataclass
+class Check:
+    status: str
+    name: str
+    detail: str
+
+
+OPTIONAL = {
+    "mcp": ("retrieval and memory tools for agents", "slimctx[mcp]"),
+    "tiktoken": ("exact token counts (otherwise estimated)", "slimctx[tokens]"),
+    "PIL": ("image compression", "slimctx[images]"),
+    "fastembed": ("semantic search over originals", "slimctx[embeddings]"),
+    "llmlingua": ("model-based prose compression", "slimctx[prose]"),
+    "pystray": ("tray icon", "slimctx[tray]"),
+}
+
+AGENT_BINARIES = {
+    "claude": "Claude Code",
+    "codex": "Codex",
+    "copilot": "Copilot CLI",
+    "gemini": "Gemini CLI",
+    "opencode": "OpenCode",
+}
+
+UPSTREAMS = {
+    "Anthropic": "https://api.anthropic.com",
+    "OpenAI": "https://api.openai.com",
+    "GitHub Copilot": "https://api.githubcopilot.com",
+    "Gemini": "https://generativelanguage.googleapis.com",
+}
+
+
+def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> list[Check]:
+    from slimctx import __version__, config
+    from slimctx.store import Store, home_dir
+
+    checks: list[Check] = []
+    py = sys.version_info
+    checks.append(
+        Check(
+            OK if py >= (3, 10) else FAIL,
+            "Python",
+            f"{py.major}.{py.minor}.{py.micro} ({sys.executable})",
+        )
+    )
+    checks.append(Check(OK, "Slimctx", __version__))
+
+    try:
+        home = home_dir()
+        test = home / ".doctor-write-test"
+        test.write_text("ok")
+        test.unlink()
+        Store(home / "store.db").stats()
+        checks.append(Check(OK, "Data folder", str(home)))
+    except Exception as exc:  # noqa: BLE001 - report anything
+        checks.append(Check(FAIL, "Data folder", f"not writable: {exc}"))
+
+    try:
+        cfg = config.load()
+        detail = str(cfg.path) if cfg.path and cfg.path.exists() else "none (using defaults)"
+        checks.append(Check(OK, "Config", detail))
+    except Exception as exc:  # noqa: BLE001
+        checks.append(Check(FAIL, "Config", f"can't parse: {exc}"))
+
+    for module, (what, extra) in OPTIONAL.items():
+        if importlib.util.find_spec(module):
+            checks.append(Check(OK, f"Optional: {module}", what))
+        else:
+            checks.append(Check(WARN, f"Optional: {module}", f"missing - {what} (install {extra})"))
+
+    try:
+        r = httpx.get(f"http://127.0.0.1:{port}/slimctx/health", timeout=1)
+        info = r.json()
+        version = info.get("version", "?")
+        status = OK if version == __version__ else WARN
+        extra = "" if status == OK else f" (this install is {__version__}; restart the proxy)"
+        checks.append(Check(status, "Proxy", f"running on port {port}, version {version}{extra}"))
+    except (httpx.HTTPError, ValueError):
+        checks.append(
+            Check(
+                WARN,
+                "Proxy",
+                f"not running on port {port} (starts automatically with `slimctx wrap`)",
+            )
+        )
+
+    for binary, label in AGENT_BINARIES.items():
+        path = shutil.which(binary)
+        if not path:
+            checks.append(Check(WARN, label, "not installed"))
+            continue
+        try:
+            out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=15)
+            version = (out.stdout or out.stderr).strip().splitlines()[0][:60]
+        except (subprocess.TimeoutExpired, OSError, IndexError):
+            version = "installed"
+        checks.append(Check(OK, label, version))
+
+    if network and not os.environ.get("SLIMCTX_OFFLINE"):
+        for name, url in UPSTREAMS.items():
+            try:
+                httpx.head(url, timeout=5)
+                checks.append(Check(OK, f"Reach {name}", url))
+            except httpx.HTTPError as exc:
+                checks.append(Check(WARN, f"Reach {name}", f"{url}: {type(exc).__name__}"))
+
+    if mcp:
+        from slimctx.mcp_install import status
+
+        for agent, state in status().items():
+            if state == "not installed":
+                continue
+            checks.append(Check(OK if state == "registered" else WARN, f"MCP in {agent}", state))
+    return checks
+
+
+def print_report(checks: list[Check]) -> int:
+    from slimctx import ui
+
+    marks = {OK: ui.green(ui.OK), WARN: ui.yellow(ui.WARN), FAIL: ui.red(ui.FAIL)}
+    width = max(len(c.name) for c in checks)
+    for c in checks:
+        detail = c.detail if c.status != WARN else ui.dim(c.detail)
+        print(f" {marks[c.status]}  {c.name.ljust(width)}  {detail}")
+    fails = sum(c.status == FAIL for c in checks)
+    warns = sum(c.status == WARN for c in checks)
+    summary = "Everything needed is in place." if not fails else f"{fails} problem(s) to fix."
+    print(f"\n{ui.bold(summary)} {ui.dim(f'{warns} optional item(s) noted.')}")
+    return 1 if fails else 0

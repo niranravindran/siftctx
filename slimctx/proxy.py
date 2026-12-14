@@ -1,14 +1,17 @@
 """Local proxy that compresses requests before forwarding them to the real provider.
 
 Routing (first match wins):
-  /copilot/<path>                       -> GitHub Copilot API   (slimctx wrap copilot)
-  /v1/<path> + chatgpt-account-id header -> ChatGPT Codex backend (Codex signed in with ChatGPT)
+  /copilot/<path>                        -> GitHub Copilot API     (slimctx wrap copilot)
+  /gemini/<path>                         -> Gemini API             (slimctx wrap gemini, API key)
+  /gemini-code-assist/<path>             -> Gemini Code Assist     (Gemini CLI, Google login)
+  /u/<name>/<path>                       -> an upstream from [upstreams] in config.toml
+  /v1/<path> + chatgpt-account-id header -> ChatGPT Codex backend  (Codex signed in with ChatGPT)
   /v1/chat/*, /v1/responses, ...         -> OpenAI API
-  everything else                        -> Anthropic API        (Claude Code)
+  everything else                        -> Anthropic API          (Claude Code)
 
-Requests to .../messages, .../chat/completions and .../responses are compressed;
-everything else passes through untouched. Auth headers are forwarded as-is and
-are never stored or logged.
+Requests to .../messages, .../chat/completions, .../responses and Gemini
+...:generateContent are compressed; everything else passes through untouched.
+Auth headers are forwarded as-is and are never stored or logged.
 """
 
 from __future__ import annotations
@@ -28,7 +31,9 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from slimctx.pipeline import Settings, compress, compress_input
+from slimctx import config as config_mod
+from slimctx import learn, memory
+from slimctx.pipeline import Settings, compress, compress_contents, compress_input
 from slimctx.store import default_store
 
 log = logging.getLogger("slimctx.proxy")
@@ -45,9 +50,24 @@ COPILOT_UPSTREAM = _env(
     "SLIMCTX_COPILOT_UPSTREAM",
     os.environ.get("GITHUB_COPILOT_API_URL", "https://api.githubcopilot.com"),
 )
+GEMINI_UPSTREAM = _env("SLIMCTX_GEMINI_UPSTREAM", "https://generativelanguage.googleapis.com")
+CODE_ASSIST_UPSTREAM = _env("SLIMCTX_CODE_ASSIST_UPSTREAM", "https://cloudcode-pa.googleapis.com")
 
 OPENAI_PREFIXES = ("/v1/chat/", "/v1/completions", "/v1/responses", "/v1/models", "/v1/embeddings")
-COMPRESS_SUFFIXES = ("/messages", "/chat/completions", "/responses")
+COMPRESS_SUFFIXES = (
+    "/messages",
+    "/chat/completions",
+    "/responses",
+    ":generateContent",
+    ":streamGenerateContent",
+)
+PREFIX_ROUTES = (  # path prefix -> (upstream name, base URL)
+    ("/copilot", "copilot", lambda: COPILOT_UPSTREAM),
+    ("/gemini-code-assist", "gemini", lambda: CODE_ASSIST_UPSTREAM),
+    ("/gemini", "gemini", lambda: GEMINI_UPSTREAM),
+)
+AGENT_HEADER = "x-slimctx-agent"
+PROJECT_HEADER = "x-slimctx-project"
 
 HOP_BY_HOP = {
     "host",
@@ -60,6 +80,8 @@ HOP_BY_HOP = {
     "upgrade",
     "proxy-authorization",
     "proxy-authenticate",
+    AGENT_HEADER,
+    PROJECT_HEADER,
 }
 
 RANGES = {  # range -> (seconds back, bucket size)
@@ -70,10 +92,17 @@ RANGES = {  # range -> (seconds back, bucket size)
 }
 
 
-def route_for(path: str, headers) -> tuple[str, str]:
+def route_for(path: str, headers, upstreams: dict[str, str] | None = None) -> tuple[str, str]:
     """Return (upstream name, full upstream URL without query)."""
-    if path == "/copilot" or path.startswith("/copilot/"):
-        return "copilot", COPILOT_UPSTREAM + (path[len("/copilot") :] or "/")
+    for prefix, name, base in PREFIX_ROUTES:
+        if path == prefix or path.startswith(prefix + "/"):
+            return name, base() + (path[len(prefix) :] or "/")
+    if path.startswith("/u/"):
+        _, _, rest = path.partition("/u/")
+        name, _, tail = rest.partition("/")
+        base = (upstreams or {}).get(name)
+        if base:
+            return name, base + "/" + tail
     if path.startswith("/v1/") and "chatgpt-account-id" in headers:
         return "chatgpt", CHATGPT_UPSTREAM + path[len("/v1") :]
     if path.startswith(OPENAI_PREFIXES) and "anthropic-version" not in headers:
@@ -82,10 +111,12 @@ def route_for(path: str, headers) -> tuple[str, str]:
 
 
 def agent_for(upstream: str, headers) -> str:
-    if upstream == "copilot":
-        return "copilot"
+    if headers.get(AGENT_HEADER):
+        return headers[AGENT_HEADER].strip().lower()[:32]
+    if upstream in ("copilot", "gemini"):
+        return upstream
     ua = headers.get("user-agent", "").lower()
-    for name in ("claude", "codex", "copilot"):
+    for name in ("claude", "codex", "copilot", "gemini", "opencode"):
         if name in ua:
             return name
     return "other"
@@ -113,14 +144,39 @@ def build_app(
     settings: Settings | None = None,
     store=None,
     transport: httpx.AsyncBaseTransport | None = None,
+    cfg: config_mod.Config | None = None,
 ) -> Starlette:
-    settings = settings or Settings()
+    fixed = cfg is not None or settings is not None  # tests pass their own; don't reload
+    state = {
+        "cfg": cfg or config_mod.current(),
+        "settings": settings,
+        "mtime": _config_mtime(),
+    }
+    state["settings"] = settings or Settings.from_config(state["cfg"])
     store = store or default_store()
     client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=15.0), transport=transport)
 
+    def reload() -> None:
+        config_mod.current.cache_clear()
+        state["cfg"] = config_mod.current()
+        state["settings"] = Settings.from_config(state["cfg"])
+        state["mtime"] = _config_mtime()
+        log.info("settings reloaded from %s", config_mod.config_path())
+
+    def current() -> tuple:
+        # Pick up hand edits to config.toml without a restart.
+        if not fixed and _config_mtime() != state["mtime"]:
+            try:
+                reload()
+            except Exception:
+                log.exception("config.toml has an error; keeping the previous settings")
+                state["mtime"] = _config_mtime()
+        return state["cfg"], state["settings"]
+
     async def proxy(request: Request) -> Response:
+        cfg, settings = current()
         path = request.url.path
-        upstream_name, url = route_for(path, request.headers)
+        upstream_name, url = route_for(path, request.headers, cfg.upstreams)
         if request.url.query:
             url += "?" + request.url.query
         body = await request.body()
@@ -130,12 +186,14 @@ def build_app(
             encoding = request.headers.get("content-encoding", "").lower()
             plain = _decode_body(body, encoding) if encoding else body
             if plain is not None:
-                new = _maybe_compress(
+                new = process_request(
                     plain,
                     settings,
                     store,
-                    agent_for(upstream_name, request.headers),
-                    upstream_name,
+                    cfg,
+                    agent=agent_for(upstream_name, request.headers),
+                    upstream=upstream_name,
+                    project=request.headers.get(PROJECT_HEADER, ""),
                 )
                 if new is not plain or encoding:
                     body = new
@@ -154,32 +212,81 @@ def build_app(
             background=BackgroundTask(upstream.aclose),
         )
 
+    async def compress_api(request: Request) -> Response:
+        """POST {"messages"|"input"|"contents": [...]} -> the compressed list and stats."""
+        try:
+            payload = await request.json()
+        except ValueError:
+            return JSONResponse({"error": "body must be JSON"}, status_code=400)
+        for key, fn in (
+            ("messages", compress),
+            ("input", compress_input),
+            ("contents", compress_contents),
+        ):
+            if isinstance(payload.get(key), list):
+                result = fn(payload[key], settings=current()[1], store=store)
+                return JSONResponse(
+                    {
+                        key: result.messages,
+                        "tokens_before": result.tokens_before,
+                        "tokens_after": result.tokens_after,
+                        "tokens_saved": result.tokens_saved,
+                        "compression_ratio": result.compression_ratio,
+                        "items": [i.__dict__ for i in result.items],
+                    }
+                )
+        return JSONResponse({"error": "expected messages, input or contents"}, status_code=400)
+
     @contextlib.asynccontextmanager
     async def lifespan(_app):
         yield
         await client.aclose()
 
-    routes = dashboard_routes(store) + [
+    routes = dashboard_routes(store, on_change=None if fixed else reload) + [
+        Route("/slimctx/api/compress", compress_api, methods=["POST"]),
         Route("/{path:path}", proxy, methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]),
     ]
     return Starlette(routes=routes, lifespan=lifespan)
 
 
-def dashboard_routes(store) -> list[Route]:
-    async def health(_: Request) -> Response:
-        return JSONResponse({"ok": True, "service": "slimctx"})
+def _config_mtime() -> float:
+    try:
+        return config_mod.config_path().stat().st_mtime
+    except OSError:
+        return 0.0
 
-    async def stats(_: Request) -> Response:
+
+def dashboard_routes(store, on_change=None) -> list[Route]:
+    from slimctx import dashboard_api
+
+    def forbidden() -> Response:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+
+    async def health(_: Request) -> Response:
+        from slimctx import __version__
+
+        return JSONResponse({"ok": True, "service": "slimctx", "version": __version__})
+
+    async def stats(request: Request) -> Response:
+        if not dashboard_api._host_ok(request):
+            return forbidden()
         return JSONResponse(store.stats())
 
     async def api(request: Request) -> Response:
+        if not dashboard_api._host_ok(request):
+            return forbidden()
         key = request.query_params.get("range", "24h")
         back, bucket = RANGES.get(key, RANGES["24h"])
         since = time.time() - back if back else 0.0
         return JSONResponse({"range": key, **store.dashboard(since, bucket)})
 
-    async def page(_: Request) -> Response:
+    async def page(request: Request) -> Response:
+        # The page carries the write token, so only serve it to localhost names
+        # (a DNS-rebinding site would otherwise be able to read it).
+        if not dashboard_api._host_ok(request):
+            return forbidden()
         html = resources.files("slimctx").joinpath("dashboard.html").read_text("utf-8")
+        html = html.replace("__SLIMCTX_TOKEN__", dashboard_api.dashboard_token())
         return HTMLResponse(html, headers={"cache-control": "no-store"})
 
     return [
@@ -188,42 +295,147 @@ def dashboard_routes(store) -> list[Route]:
         Route("/slimctx/api/dashboard", api),
         Route("/slimctx", page),
         Route("/slimctx/dashboard", page),
+        *dashboard_api.routes(on_change),
     ]
 
 
-def _maybe_compress(body: bytes, settings: Settings, store, agent: str, upstream: str) -> bytes:
+# ---------------------------------------------------------------- request processing
+
+
+def _conversation(payload: dict) -> tuple[dict, str, object] | None:
+    """Find the conversation list: (container, key, compress function)."""
+    if isinstance(payload.get("messages"), list):
+        return payload, "messages", compress
+    if isinstance(payload.get("input"), list):
+        return payload, "input", compress_input
+    if isinstance(payload.get("contents"), list):
+        return payload, "contents", compress_contents
+    inner = payload.get("request")  # Gemini Code Assist wraps the request
+    if isinstance(inner, dict) and isinstance(inner.get("contents"), list):
+        return inner, "contents", compress_contents
+    return None
+
+
+def process_request(
+    body: bytes,
+    settings: Settings,
+    store,
+    cfg: config_mod.Config,
+    agent: str,
+    upstream: str,
+    project: str = "",
+) -> bytes:
+    started = time.perf_counter()
     try:
         payload = json.loads(body)
     except ValueError:
         return body
     if not isinstance(payload, dict):
         return body
+    found = _conversation(payload)
+    if not found:
+        return body
+    container, key, fn = found
     try:
-        if isinstance(payload.get("messages"), list):
-            key, result = "messages", compress(payload["messages"], settings=settings, store=store)
-        elif isinstance(payload.get("input"), list):
-            key, result = "input", compress_input(payload["input"], settings=settings, store=store)
-        else:
-            return body
+        result = fn(container[key], settings=settings, store=store)
     except Exception:  # never break a request because compression failed
         log.exception("compression failed; forwarding original request")
         return body
+
+    changed = bool(result.items)
+    if changed:
+        container[key] = result.messages
+    try:
+        if cfg.get("learning", "detect_corrections", True):
+            text = _latest_user_text(container[key], key)
+            if text:
+                learn.record(text, project=project, agent=agent, store=store)
+        changed |= _steer(payload, container, key, cfg, project, store, upstream)
+    except Exception:
+        log.exception("learning/steering failed; continuing")
+
+    latency = (time.perf_counter() - started) * 1000
     model = str(payload.get("model", ""))
-    store.record(agent, upstream, model, result)
+    store.record(agent, upstream, model, result, latency_ms=latency, project=project)
     _debug_dump(payload, agent)
-    if not result.items:
+    if not changed:
         return body
-    payload[key] = result.messages
-    log.info(
-        "%s/%s %s: %d -> %d tokens (%d results compressed)",
-        agent,
-        upstream,
-        model,
-        result.tokens_before,
-        result.tokens_after,
-        len(result.items),
-    )
+    if result.items:
+        log.info(
+            "%s/%s %s: %d -> %d tokens (%d compressed, %.1f ms)",
+            agent,
+            upstream,
+            model,
+            result.tokens_before,
+            result.tokens_after,
+            len(result.items),
+            latency,
+        )
     return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+
+def _latest_user_text(conv: list, key: str) -> str:
+    """Text the person typed, if the conversation ends with a fresh user turn."""
+    if not conv or not isinstance(conv[-1], dict):
+        return ""
+    last = conv[-1]
+    if last.get("role") != "user":
+        return ""
+    if key == "contents":
+        parts = last.get("parts") or []
+        texts = [p.get("text", "") for p in parts if isinstance(p, dict) and "text" in p]
+    else:
+        content = last.get("content")
+        if isinstance(content, str):
+            texts = [content]
+        elif isinstance(content, list):
+            texts = [
+                p.get("text", "")
+                for p in content
+                if isinstance(p, dict) and p.get("type") in ("text", "input_text")
+            ]
+        else:
+            texts = []
+    return "\n".join(t for t in texts if t and not t.lstrip().startswith("<"))
+
+
+def _steer(
+    payload: dict, container: dict, key: str, cfg, project: str, store, upstream: str = ""
+) -> bool:
+    """Append concise-mode and memory notes to the system prompt, if enabled."""
+    extra = []
+    if cfg.get("steering", "concise", False):
+        extra.append(learn.CONCISE_INSTRUCTION)
+    if cfg.get("steering", "inject_memories", False):
+        notes = memory.as_prompt(project, store=store)
+        if notes:
+            extra.append(notes)
+    if not extra:
+        return False
+    text = "\n\n".join(extra)
+    anthropic_style = "system" in payload or upstream == "anthropic"
+    if key == "messages" and anthropic_style:
+        system = payload.get("system")
+        if isinstance(system, list):
+            system.append({"type": "text", "text": text})
+        else:
+            payload["system"] = (system + "\n\n" if system else "") + text
+    elif key == "messages":
+        msgs = container[key]
+        if (
+            msgs
+            and msgs[0].get("role") in ("system", "developer")
+            and isinstance(msgs[0].get("content"), str)
+        ):
+            msgs[0]["content"] += "\n\n" + text
+        else:
+            msgs.insert(0, {"role": "system", "content": text})
+    elif key == "input":
+        payload["instructions"] = (payload.get("instructions") or "") + "\n\n" + text
+    elif key == "contents":
+        si = container.setdefault("systemInstruction", {"parts": []})
+        si.setdefault("parts", []).append({"text": text})
+    return True
 
 
 def _debug_dump(payload: dict, agent: str) -> None:

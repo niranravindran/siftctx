@@ -27,7 +27,7 @@ def make_client():
         )
 
     app = build_app(store=default_store(), transport=httpx.MockTransport(upstream))
-    return TestClient(app), seen
+    return TestClient(app, base_url="http://127.0.0.1"), seen
 
 
 def test_messages_request_is_compressed_and_forwarded():

@@ -8,6 +8,8 @@ request would miss the cache.
 
 from __future__ import annotations
 
+import bisect
+import functools
 import json
 import re
 from dataclasses import dataclass
@@ -57,13 +59,30 @@ def query_terms(query: str) -> frozenset[str]:
     return frozenset(w.lower() for w in words if w.lower() not in _STOPWORDS)
 
 
+@functools.lru_cache(maxsize=256)
+def matcher(terms: frozenset[str]) -> re.Pattern:
+    """One regex for error keywords plus the user's question words (case-insensitive)."""
+    parts = [IMPORTANT.pattern] + [re.escape(t) for t in sorted(terms)]
+    return re.compile("|".join(f"(?:{p})" for p in parts), re.IGNORECASE)
+
+
 def _matches(text: str, terms: frozenset[str]) -> bool:
-    if IMPORTANT.search(text):
-        return True
-    if terms:
-        low = text.lower()
-        return any(t in low for t in terms)
-    return False
+    return matcher(terms).search(text) is not None
+
+
+def matching_lines(text: str, terms: frozenset[str]) -> list[int]:
+    """Indexes of lines that match, found with one pass over the whole text."""
+    starts = [0]
+    for m in re.finditer("\n", text):
+        starts.append(m.end())
+    found: list[int] = []
+    last = -1
+    for m in matcher(terms).finditer(text):
+        line = bisect.bisect_right(starts, m.start()) - 1
+        if line != last:
+            found.append(line)
+            last = line
+    return found
 
 
 @dataclass(frozen=True)
@@ -87,6 +106,32 @@ _CODE_HINT = re.compile(
 )
 
 
+_LINE_NO = re.compile(r"^\s*\d+(?:\t|: ?|→| \| |\s{2,})")
+_LOGLIKE = re.compile(r"^\s*(\[?\d{4}-\d{2}-\d{2}|\[?\d{2}:\d{2}:\d{2}|(INFO|DEBUG|WARN|ERROR)\b)")
+
+
+def _looks_like_code(sample: list[str], text: str) -> bool:
+    # Brace/semicolon languages: most lines end in ; { } or ).
+    ends = sum(1 for ln in sample if ln.rstrip().endswith((";", "{", "}", ")", ",")))
+    if ends / len(sample) > 0.5 and any(ln.rstrip().endswith("{") for ln in sample):
+        return True
+    # Python: it parses and defines functions or classes.
+    if len(text) > 300_000 or not any(
+        ln.lstrip().startswith(("def ", "class ", "async def ")) for ln in sample
+    ):
+        return False
+    import ast
+
+    body = "\n".join(_LINE_NO.sub("", ln, count=1) for ln in text.splitlines())
+    try:
+        tree = ast.parse(body)
+    except (SyntaxError, ValueError):
+        return False
+    return any(
+        isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) for n in tree.body
+    )
+
+
 def kind_of(text: str) -> str:
     stripped = text.lstrip()
     if stripped[:1] in "[{":
@@ -96,11 +141,20 @@ def kind_of(text: str) -> str:
         except ValueError:
             pass
     lines = text.splitlines()
+    sample = [ln for ln in lines[:300] if ln.strip()]
+    if not sample:
+        return "prose"
+    # Ignore line-number prefixes (cat -n, nl, grep -n) when sniffing for code.
+    unnumbered = [_LINE_NO.sub("", ln, count=1) for ln in sample]
     if len(lines) >= 20:
-        sample = lines[:200]
-        code_like = sum(1 for ln in sample if _CODE_HINT.match(ln))
-        if code_like / len(sample) > 0.25:
+        code_like = sum(1 for ln in unnumbered if _CODE_HINT.match(ln))
+        if code_like / len(sample) > 0.25 or _looks_like_code(unnumbered, text):
             return "code"
+        if sum(1 for ln in sample if _LOGLIKE.match(ln)) / len(sample) > 0.3:
+            return "lines"
+        sentence_like = sum(1 for ln in sample if len(ln.split()) >= 8 and not _LOGLIKE.match(ln))
+        if sentence_like / len(sample) > 0.5:
+            return "prose"
         return "lines"
     return "prose"
 
@@ -133,7 +187,7 @@ def template(line: str) -> str:
 
 def compress_lines(text: str, terms: frozenset[str], limits: Limits = Limits()) -> str:
     """Keep head, tail, and important/relevant lines with context; summarise the rest."""
-    lines = text.splitlines()
+    lines = text.split("\n")  # same line boundaries as matching_lines()
     n = len(lines)
     keep: set[int] = set(range(min(limits.head_lines, n)))
     keep.update(range(max(0, n - limits.tail_lines), n))
@@ -141,9 +195,10 @@ def compress_lines(text: str, terms: frozenset[str], limits: Limits = Limits()) 
     # Important lines, but don't let one repeated error template flood the output.
     seen_templates: dict[str, int] = {}
     important = 0
-    for i, line in enumerate(lines):
-        if not _matches(line, terms):
-            continue
+    for i in matching_lines(text, terms):
+        if i >= n:
+            break
+        line = lines[i]
         t = template(line)
         seen_templates[t] = seen_templates.get(t, 0) + 1
         if seen_templates[t] > 2 or important >= limits.max_important:
@@ -177,14 +232,17 @@ def compress_lines(text: str, terms: frozenset[str], limits: Limits = Limits()) 
 
 def _gap_summary(gap: list[str]) -> str:
     counts: dict[str, int] = {}
-    for line in gap:
+    # A spread-out sample is enough to name the most common pattern.
+    step = max(1, len(gap) // 300)
+    for line in gap[::step]:
         if line.strip():
             t = template(line)
             counts[t] = counts.get(t, 0) + 1
     if not counts:
         return f"[... {len(gap)} blank lines omitted ...]"
     common, c = max(counts.items(), key=lambda kv: (kv[1], kv[0]))
-    return f"[... {len(gap)} lines omitted; most common pattern ({c}×): {common[:160]!r} ...]"
+    share = round(100 * c / sum(counts.values()))
+    return f"[... {len(gap)} lines omitted; {share}% look like: {common[:160]!r} ...]"
 
 
 # ---------------------------------------------------------------- JSON
@@ -254,7 +312,7 @@ def _common_keys(items: list) -> list[str]:
 # ---------------------------------------------------------------- prose
 
 
-def compress_prose(text: str, limits: Limits = Limits()) -> str:
+def truncate_middle(text: str, limits: Limits = Limits()) -> str:
     cap = limits.max_string_chars * 2
     if len(text) <= cap:
         return text
@@ -265,14 +323,27 @@ def compress_prose(text: str, limits: Limits = Limits()) -> str:
 # ---------------------------------------------------------------- dispatcher
 
 
-def compress_text(text: str, terms: frozenset[str], limits: Limits = Limits()) -> tuple[str, str]:
+def compress_text(
+    text: str, terms: frozenset[str], limits: Limits = Limits(), prose_model: str = ""
+) -> tuple[str, str]:
     """Return (compressed_text, kind). The caller decides whether the saving is worth it."""
+    from slimctx.code import compress_code
+    from slimctx.prose import compress_prose
+
     kind = kind_of(text)
     if kind == "json":
         result = compress_json(text, terms, limits)
         if result is not None:
             return result, kind
         kind = "lines"
-    if kind in ("lines", "code"):
+    if kind == "code":
+        folded = compress_code(text, terms)
+        if folded != text:
+            return folded, kind
         return compress_lines(text, terms, limits), kind
-    return compress_prose(text, limits), kind
+    if kind == "lines":
+        return compress_lines(text, terms, limits), kind
+    result = compress_prose(text, terms, model=prose_model)
+    if result == text:
+        result = truncate_middle(text, limits)
+    return result, kind

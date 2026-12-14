@@ -1,0 +1,168 @@
+"""`slimctx setup`: a guided, one-time setup.
+
+Finds the coding agents on this machine and offers, one question at a time, to:
+  1. register Slimctx's tools (retrieve, search, memory) with each agent,
+  2. keep the proxy running in the background,
+  3. turn on concise answers and shared memories,
+  4. add shell aliases so `claude`, `codex`, … always run through Slimctx.
+Every change can be undone (`slimctx setup --undo`).
+"""
+
+from __future__ import annotations
+
+import os
+import shlex
+import shutil
+import sys
+from pathlib import Path
+
+from slimctx import config, mcp_install, service, ui
+
+WRAPPABLE = {
+    "claude": "Claude Code",
+    "codex": "Codex",
+    "copilot": "Copilot CLI",
+    "gemini": "Gemini CLI",
+    "opencode": "OpenCode",
+}
+# MCP-only agents, detected by their config folder.
+MCP_ONLY = {
+    "cursor": ("Cursor", Path.home() / ".cursor"),
+    "vscode": ("VS Code", mcp_install._vscode_user_dir()),
+    "antigravity": ("Antigravity", Path.home() / ".gemini/antigravity"),
+    "windsurf": ("Windsurf", Path.home() / ".codeium/windsurf"),
+}
+
+BLOCK_START = "# >>> slimctx aliases >>>"
+BLOCK_END = "# <<< slimctx aliases <<<"
+
+
+def detect() -> tuple[list[str], list[str]]:
+    wrappable = [a for a in WRAPPABLE if shutil.which(a)]
+    mcp_only = [a for a, (_, folder) in MCP_ONLY.items() if folder.exists()]
+    return wrappable, mcp_only
+
+
+def shell_rc() -> Path | None:
+    shell = os.path.basename(os.environ.get("SHELL", ""))
+    home = Path.home()
+    if shell == "zsh":
+        return home / ".zshrc"
+    if shell == "bash":
+        return home / (".bash_profile" if sys.platform == "darwin" else ".bashrc")
+    if shell == "fish":
+        return home / ".config/fish/conf.d/slimctx.fish"
+    return None
+
+
+def _slimctx_cmd() -> str:
+    exe = shutil.which("slimctx")
+    return shlex.quote(exe) if exe else f"{shlex.quote(sys.executable)} -m slimctx"
+
+
+def alias_block(agents: list[str]) -> str:
+    cmd = _slimctx_cmd()
+    lines = [f"alias {a}='{cmd} wrap {a}'" for a in agents]
+    return "\n".join([BLOCK_START, *lines, BLOCK_END]) + "\n"
+
+
+def write_aliases(rc: Path, agents: list[str]) -> None:
+    text = rc.read_text() if rc.exists() else ""
+    text = remove_block(text)
+    if text and not text.endswith("\n"):
+        text += "\n"
+    rc.parent.mkdir(parents=True, exist_ok=True)
+    rc.write_text(text + alias_block(agents))
+
+
+def remove_block(text: str) -> str:
+    if BLOCK_START not in text:
+        return text
+    head, _, rest = text.partition(BLOCK_START)
+    _, _, tail = rest.partition(BLOCK_END)
+    return head.rstrip("\n") + ("\n" if head.strip() else "") + tail.lstrip("\n")
+
+
+def run(yes: bool = False, port: int = 8787) -> int:
+    assume = True if yes else None
+    print(ui.bold("Slimctx setup") + ui.dim("  (press Enter to accept the suggestion in caps)"))
+
+    wrappable, mcp_only = detect()
+    ui.step("1. Agents on this machine")
+    for a, label in WRAPPABLE.items():
+        (ui.ok if a in wrappable else ui.warn)(
+            f"{label}" + ("" if a in wrappable else ui.dim("  not installed"))
+        )
+    for a in mcp_only:
+        ui.ok(f"{MCP_ONLY[a][0]} " + ui.dim("(tools only; Slimctx can't route its requests)"))
+    if not wrappable and not mcp_only:
+        ui.warn("No supported agents found. Install one, then run `slimctx setup` again.")
+
+    targets = wrappable + mcp_only
+    if targets:
+        ui.step("2. Give agents Slimctx's tools")
+        print(ui.dim("   Lets them fetch compressed-away output and share memory between agents."))
+        if ui.ask("Register the tools with every agent found?", True, assume):
+            for a in targets:
+                try:
+                    msg = mcp_install.install(a)
+                    ui.ok(msg)
+                except SystemExit as exc:
+                    ui.warn(f"{a}: {exc}")
+
+    ui.step("3. Run in the background")
+    print(ui.dim("   Starts the proxy at login, so every agent session uses it."))
+    if ui.ask("Install the background service?", False, False if yes else None):
+        try:
+            ui.ok(service.install(port))
+        except SystemExit as exc:
+            ui.warn(str(exc))
+
+    ui.step("4. Preferences")
+    updates: dict[str, dict] = {"steering": {}}
+    updates["steering"]["concise"] = ui.ask(
+        "Ask agents for shorter answers (saves output tokens)?", False, False if yes else None
+    )
+    updates["steering"]["inject_memories"] = ui.ask(
+        "Give agents your saved memories automatically?", False, False if yes else None
+    )
+    path = config.save(updates)
+    ui.ok(f"Saved preferences to {path}")
+
+    rc = shell_rc()
+    if wrappable and rc:
+        ui.step("5. Shortcuts")
+        names = ", ".join(wrappable)
+        print(
+            ui.dim(
+                f"   Makes `{wrappable[0]}` mean `slimctx wrap {wrappable[0]}` in new terminals."
+            )
+        )
+        if ui.ask(f"Add aliases for {names} to {rc}?", False, False if yes else None):
+            write_aliases(rc, wrappable)
+            ui.ok("Added aliases (open a new terminal to use them; undo: slimctx setup --undo)")
+
+    ui.step("Done")
+    first = wrappable[0] if wrappable else "claude"
+    print(f"   Start an agent:   {ui.command(f'slimctx wrap {first}')}")
+    print(f"   See savings:      {ui.command('slimctx dashboard')}")
+    print(f"   Check setup:      {ui.command('slimctx doctor')}")
+    return 0
+
+
+def undo() -> int:
+    print(ui.bold("Undoing Slimctx setup"))
+    for a in mcp_install.ALL_AGENTS:
+        try:
+            msg = mcp_install.uninstall(a)
+            if not msg.startswith("Not registered"):
+                ui.ok(msg)
+        except SystemExit:
+            pass
+    ui.ok(f"Background service: {service.uninstall()}")
+    rc = shell_rc()
+    if rc and rc.exists() and BLOCK_START in rc.read_text():
+        rc.write_text(remove_block(rc.read_text()))
+        ui.ok(f"Removed aliases from {rc}")
+    print(ui.dim("Your saved memories, history and config were kept (in ~/.slimctx)."))
+    return 0

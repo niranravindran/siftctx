@@ -4,30 +4,99 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
+from pathlib import Path
 
 from slimctx import __version__
 
+AGENT_CHOICES = ["claude", "codex", "copilot", "gemini", "opencode"]
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="slimctx", description="Shrink LLM context.")
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="slimctx",
+        description="Spend fewer tokens on tool output. Start with: slimctx wrap claude",
+    )
     parser.add_argument("--version", action="version", version=f"slimctx {__version__}")
-    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub = parser.add_subparsers(dest="cmd", metavar="command")
+
+    st = sub.add_parser("setup", help="guided one-time setup (recommended first step)")
+    st.add_argument("--yes", action="store_true", help="accept the suggested answers")
+    st.add_argument("--undo", action="store_true", help="remove everything setup added")
+    st.add_argument("--port", type=int, default=8787)
+
+    w = sub.add_parser("wrap", help="launch a coding agent through the proxy")
+    w.add_argument("agent", choices=AGENT_CHOICES)
+    w.add_argument("--port", type=int, default=8787)
+    w.add_argument(
+        "--byok",
+        choices=["anthropic", "openai"],
+        help="copilot only: use your own API key instead of your Copilot seat",
+    )
+    w.add_argument("args", nargs=argparse.REMAINDER, help="arguments passed to the agent")
 
     p = sub.add_parser("proxy", help="run the local compression proxy")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8787)
 
-    w = sub.add_parser("wrap", help="launch a coding agent through the proxy")
-    w.add_argument("agent", choices=["claude", "codex", "copilot"])
-    w.add_argument("--port", type=int, default=8787)
-    w.add_argument("args", nargs=argparse.REMAINDER, help="arguments passed to the agent")
-
-    sub.add_parser("mcp", help="run the retrieval MCP server (stdio)")
-
     d = sub.add_parser("dashboard", help="open the savings dashboard in your browser")
     d.add_argument("--port", type=int, default=8787, help="port of the running proxy")
     d.add_argument("--no-open", action="store_true", help="don't open a browser")
+
+    sub.add_parser("stats", help="totals saved so far, as JSON")
+
+    pf = sub.add_parser("perf", help="how much time compression adds per request")
+    pf.add_argument("--since-hours", type=float, default=0, help="only the last N hours")
+
+    sub.add_parser("bench", help="measure compression on built-in sample outputs").add_argument(
+        "--json", action="store_true"
+    )
+
+    dr = sub.add_parser("doctor", help="check your setup")
+    dr.add_argument("--port", type=int, default=8787)
+    dr.add_argument("--offline", action="store_true", help="skip checks that use the network")
+    dr.add_argument("--mcp", action="store_true", help="also check MCP registration in agents")
+
+    m = sub.add_parser("mcp", help="run the MCP server, or register it with agents")
+    m.add_argument(
+        "action", nargs="?", choices=["serve", "install", "uninstall", "status"], default="serve"
+    )
+    m.add_argument("--agent", help="agent to (un)register with")
+    m.add_argument("--home", help=argparse.SUPPRESS)  # data folder, for agents that drop env vars
+
+    mem = sub.add_parser("memory", help="shared memory across agents")
+    mem_sub = mem.add_subparsers(dest="memory_cmd", required=True)
+    ma = mem_sub.add_parser("add", help="save a memory")
+    ma.add_argument("text")
+    ma.add_argument("--kind", default="note")
+    ma.add_argument("--global", dest="is_global", action="store_true", help="for all projects")
+    ms = mem_sub.add_parser("search", help="search memories")
+    ms.add_argument("query")
+    ml = mem_sub.add_parser("list", help="list memories")
+    ml.add_argument("--all", action="store_true", help="every project, not just this one")
+    mf = mem_sub.add_parser("forget", help="delete a memory")
+    mf.add_argument("id", type=int)
+
+    le = sub.add_parser("learn", help="review corrections you've given your agents")
+    le.add_argument(
+        "--apply",
+        type=Path,
+        metavar="FILE",
+        help="add the chosen corrections to this instructions file (e.g. CLAUDE.md)",
+    )
+    le.add_argument("--to-memory", action="store_true", help="save the chosen ones as memories")
+    le.add_argument("--dismiss", action="store_true", help="dismiss the chosen ones")
+    le.add_argument("--ids", help="comma-separated ids to act on (default: all listed)")
+    le.add_argument("--all-projects", action="store_true")
+
+    sv = sub.add_parser("service", help="keep the proxy running in the background")
+    sv.add_argument("action", choices=["install", "uninstall", "status"])
+    sv.add_argument("--port", type=int, default=8787)
+
+    sub.add_parser("tray", help="show savings in the menu bar / system tray").add_argument(
+        "--port", type=int, default=8787
+    )
 
     c = sub.add_parser("compress", help="compress a JSON message list from a file or stdin")
     c.add_argument("file", nargs="?", help="path to a JSON list of messages (default: stdin)")
@@ -37,85 +106,310 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("ref")
     r.add_argument("--query", default="")
 
-    sub.add_parser("stats", help="show savings recorded by the proxy")
+    se = sub.add_parser("search", help="search every stored original")
+    se.add_argument("query")
 
-    args = parser.parse_args(argv)
+    sub.add_parser("config", help="show the config file location and contents")
+    return parser
 
-    if args.cmd == "proxy":
-        from slimctx.proxy import serve
 
-        serve(args.host, args.port)
-        return 0
-    if args.cmd == "wrap":
-        from slimctx.wrap import wrap
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if not args.cmd:
+        return _home()
+    handler = globals()[f"_cmd_{args.cmd}"]
+    return handler(args) or 0
 
-        extra, port = list(args.args), args.port
-        # Allow `slimctx wrap codex --port N ...` as well as `slimctx wrap --port N codex ...`.
-        while extra[:1] and extra[0].startswith("--port"):
-            opt = extra.pop(0)
-            port = int(opt.split("=", 1)[1] if "=" in opt else extra.pop(0))
-        if extra[:1] == ["--"]:
-            extra = extra[1:]
-        return wrap(args.agent, port, extra)
-    if args.cmd == "dashboard":
-        return _dashboard(args.port, not args.no_open)
-    if args.cmd == "mcp":
-        from slimctx.mcp_server import run
 
-        run()
-        return 0
-    if args.cmd == "compress":
-        from slimctx import compress
+def _home() -> int:
+    """What `slimctx` with no command shows: status and the next useful commands."""
+    import time
 
-        raw = open(args.file).read() if args.file else sys.stdin.read()
-        result = compress(json.loads(raw))
-        summary = {
-            "tokens_before": result.tokens_before,
-            "tokens_after": result.tokens_after,
-            "tokens_saved": result.tokens_saved,
-            "compressed_items": len(result.items),
-        }
-        if args.stats_only:
-            print(json.dumps(summary, indent=2))
+    from slimctx import ui
+    from slimctx.store import default_store
+    from slimctx.wrap import proxy_healthy
+
+    print(f"{ui.bold('Slimctx')} {__version__} - spend fewer tokens on tool output\n")
+    running = proxy_healthy(8787)
+    (ui.ok if running else ui.warn)(
+        "Proxy running on port 8787"
+        if running
+        else "Proxy not running (it starts by itself with `slimctx wrap`)"
+    )
+    s = default_store().stats(time.time() - 86400)
+    if s["requests"]:
+        ui.ok(
+            f"Last 24 hours: {s['tokens_saved']:,} tokens saved "
+            f"({s['percent_saved']}%) over {s['requests']:,} requests"
+        )
+    else:
+        ui.warn("No requests in the last 24 hours")
+    print()
+    rows = [
+        ("slimctx setup", "first time? set everything up"),
+        (
+            "slimctx wrap claude",
+            "run an agent through Slimctx (also codex, copilot, gemini, opencode)",
+        ),
+        ("slimctx dashboard", "savings, memory, learned preferences and settings"),
+        ("slimctx doctor", "check your setup"),
+        ("slimctx --help", "every command"),
+    ]
+    for cmd, what in rows:
+        print(f"  {ui.command(cmd.ljust(22))} {ui.dim(what)}")
+    return 0
+
+
+def _cmd_setup(args) -> int:
+    from slimctx import setup
+
+    return setup.undo() if args.undo else setup.run(yes=args.yes, port=args.port)
+
+
+# ---------------------------------------------------------------- commands
+
+
+def _cmd_wrap(args) -> int:
+    from slimctx import wrap
+
+    extra, port, byok = list(args.args), args.port, args.byok
+    # Slimctx's own options may also come right after the agent name.
+    while extra[:1] and (extra[0].startswith("--port") or extra[0].startswith("--byok")):
+        opt = extra.pop(0)
+        value = opt.split("=", 1)[1] if "=" in opt else extra.pop(0)
+        if opt.startswith("--port"):
+            port = int(value)
         else:
-            print(json.dumps(result.messages, indent=2, ensure_ascii=False))
-            print(json.dumps(summary), file=sys.stderr)
-        return 0
-    if args.cmd == "retrieve":
-        from slimctx.mcp_server import retrieve
-
-        print(retrieve(args.ref, args.query))
-        return 0
-    if args.cmd == "stats":
-        from slimctx.store import default_store
-
-        print(json.dumps(default_store().stats(), indent=2))
-        return 0
-    return 1
+            byok = value
+    if extra[:1] == ["--"]:
+        extra = extra[1:]
+    if byok and args.agent != "copilot":
+        raise SystemExit("--byok only applies to `slimctx wrap copilot`.")
+    return wrap.wrap(args.agent, port, extra, {"byok": byok})
 
 
-def _dashboard(port: int, open_browser: bool) -> int:
+def _cmd_proxy(args) -> int:
+    from slimctx.proxy import serve
+
+    serve(args.host, args.port)
+    return 0
+
+
+def _cmd_dashboard(args) -> int:
     import webbrowser
 
     from slimctx.wrap import proxy_healthy
 
-    if proxy_healthy(port):
-        url = f"http://127.0.0.1:{port}/slimctx"
+    if proxy_healthy(args.port):
+        url = f"http://127.0.0.1:{args.port}/slimctx"
         print(f"Dashboard: {url}")
-        if open_browser:
+        if not args.no_open:
             webbrowser.open(url)
         return 0
     # No proxy running: serve the dashboard on its own so history is still viewable.
     from slimctx.proxy import serve_dashboard
 
-    dash_port = port + 1
+    dash_port = args.port + 1
     url = f"http://127.0.0.1:{dash_port}/slimctx"
     print(f"Dashboard (proxy not running, showing saved history): {url}  - Ctrl-C to stop")
-    if open_browser:
+    if not args.no_open:
         import threading
 
         threading.Timer(0.8, webbrowser.open, args=(url,)).start()
     serve_dashboard(port=dash_port)
+    return 0
+
+
+def _cmd_stats(args) -> int:
+    from slimctx.store import default_store
+
+    print(json.dumps(default_store().stats(), indent=2))
+    return 0
+
+
+def _cmd_perf(args) -> int:
+    import time
+
+    from slimctx.store import default_store
+
+    since = time.time() - args.since_hours * 3600 if args.since_hours else 0
+    report = default_store().perf(since)
+    if not report["requests"]:
+        print("No requests recorded yet.")
+        return 0
+    print(f"Time Slimctx added before forwarding, over {report['requests']} requests:")
+    for key in ("p50_ms", "p90_ms", "p99_ms", "max_ms", "mean_ms"):
+        print(f"  {key.replace('_ms', ''):>5}: {report[key]:.1f} ms")
+    return 0
+
+
+def _cmd_bench(args) -> int:
+    from slimctx import bench
+
+    results = bench.run()
+    if args.json:
+        print(json.dumps(results, indent=2))
+    else:
+        bench.print_table(results)
+    return 0 if all(r["needle_kept"] for r in results) else 1
+
+
+def _cmd_doctor(args) -> int:
+    from slimctx import doctor
+
+    return doctor.print_report(doctor.run_checks(args.port, network=not args.offline, mcp=args.mcp))
+
+
+def _cmd_mcp(args) -> int:
+    if args.action == "serve":
+        if args.home:
+            os.environ["SLIMCTX_HOME"] = args.home
+        from slimctx.mcp_server import run
+
+        run()
+        return 0
+    from slimctx import mcp_install
+
+    if args.action == "status":
+        for agent, state in mcp_install.status().items():
+            print(f"  {agent:12} {state}")
+        return 0
+    if not args.agent:
+        raise SystemExit(f"Pass --agent: one of {', '.join(mcp_install.ALL_AGENTS)}.")
+    if args.agent not in mcp_install.ALL_AGENTS:
+        raise SystemExit(
+            f"Unknown agent {args.agent!r}; one of {', '.join(mcp_install.ALL_AGENTS)}."
+        )
+    fn = mcp_install.install if args.action == "install" else mcp_install.uninstall
+    print(fn(args.agent))
+    return 0
+
+
+def _cmd_memory(args) -> int:
+    from slimctx import memory
+
+    if args.memory_cmd == "add":
+        project = "" if args.is_global else None
+        print(
+            f"Saved memory #{memory.add(args.text, project=project, kind=args.kind, agent='cli')}"
+        )
+    elif args.memory_cmd == "search":
+        _print_memories(memory.search(args.query, memory.current_project()))
+    elif args.memory_cmd == "list":
+        _print_memories(memory.list_memories(None if args.all else memory.current_project()))
+    elif args.memory_cmd == "forget":
+        print("Deleted." if memory.forget(args.id) else f"No memory #{args.id}.")
+    return 0
+
+
+def _print_memories(rows: list[dict]) -> None:
+    if not rows:
+        print("No memories.")
+    for r in rows:
+        scope = r["project"] or "global"
+        print(f"#{r['id']:<4} [{r['kind']}, {scope}] {r['text']}")
+
+
+def _cmd_learn(args) -> int:
+    from slimctx import learn, memory
+
+    project = None if args.all_projects else memory.current_project()
+    rows = learn.pending(project)
+    if args.ids:
+        wanted = {int(i) for i in args.ids.split(",") if i.strip()}
+        rows = [r for r in rows if r["id"] in wanted]
+    if not rows:
+        print("No new corrections found. They're collected as you use wrapped agents.")
+        return 0
+    if not (args.apply or args.to_memory or args.dismiss):
+        print("Corrections you've given your agents (most repeated first):\n")
+        for r in rows:
+            times = f"{r['count']}x" if r["count"] > 1 else "1x"
+            print(f"  #{r['id']:<4} {times:>4}  {r['text']}")
+        print(
+            "\nKeep some:   slimctx learn --ids 3,5 --apply CLAUDE.md   (or AGENTS.md, GEMINI.md)"
+        )
+        print("             slimctx learn --ids 3,5 --to-memory")
+        print("Dismiss:     slimctx learn --ids 4 --dismiss")
+        return 0
+    ids = [r["id"] for r in rows]
+    if args.dismiss:
+        learn.set_status(ids, "dismissed")
+        print(f"Dismissed {len(ids)}.")
+        return 0
+    if args.apply:
+        added = learn.apply_to_file([r["text"] for r in rows], args.apply)
+        print(f"Added {added} preference(s) to {args.apply}.")
+    if args.to_memory:
+        for r in rows:
+            memory.add(r["text"], project=r["project"], kind="preference", agent="learn")
+        print(f"Saved {len(rows)} memories.")
+    learn.set_status(ids, "applied")
+    return 0
+
+
+def _cmd_service(args) -> int:
+    from slimctx import service
+
+    if args.action == "install":
+        print(service.install(args.port))
+    elif args.action == "uninstall":
+        print(service.uninstall())
+    else:
+        print(service.status())
+    return 0
+
+
+def _cmd_tray(args) -> int:
+    from slimctx import tray
+
+    tray.run(args.port)
+    return 0
+
+
+def _cmd_compress(args) -> int:
+    from slimctx import compress
+
+    raw = open(args.file).read() if args.file else sys.stdin.read()
+    result = compress(json.loads(raw))
+    summary = {
+        "tokens_before": result.tokens_before,
+        "tokens_after": result.tokens_after,
+        "tokens_saved": result.tokens_saved,
+        "compressed_items": len(result.items),
+    }
+    if args.stats_only:
+        print(json.dumps(summary, indent=2))
+    else:
+        print(json.dumps(result.messages, indent=2, ensure_ascii=False))
+        print(json.dumps(summary), file=sys.stderr)
+    return 0
+
+
+def _cmd_retrieve(args) -> int:
+    from slimctx.mcp_server import retrieve
+
+    print(retrieve(args.ref, args.query))
+    return 0
+
+
+def _cmd_search(args) -> int:
+    from slimctx.mcp_server import search_all
+
+    print(search_all(args.query))
+    return 0
+
+
+def _cmd_config(args) -> int:
+    from slimctx import config
+
+    path = config.config_path()
+    if path.exists():
+        print(f"# {path}\n")
+        print(path.read_text())
+    else:
+        print(f"No config file yet. Create {path}; every key is optional:\n")
+        print(config.__doc__.split("Example:", 1)[1])
     return 0
 
 

@@ -16,6 +16,15 @@ We aim to reply within 3 working days.
   provider and never written to disk or logs.
 - Original tool output is stored locally in `~/.slimctx/store.db` so the model
   can retrieve it. Delete that file to clear it.
+- Memories and noticed corrections are stored in the same local file. They're
+  added to requests only if you turn on memory injection.
+- The dashboard and its API answer only on `127.0.0.1`/`localhost` (this blocks
+  DNS rebinding), and changes need a per-install token stored in
+  `~/.slimctx/dashboard-token`, so other websites can't change your settings or
+  memories.
+- `slimctx mcp install` and `slimctx setup` change agent config files. JSON
+  files are backed up first (`*.slimctx-backup`), files with comments are left
+  alone, and `slimctx setup --undo` reverses the changes.
 - Request bodies are only written to disk if you set `SLIMCTX_DUMP_DIR`.
 - Slimctx sends no telemetry.
 

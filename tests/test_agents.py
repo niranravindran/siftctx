@@ -89,9 +89,8 @@ def make_client():
         seen["body"] = json.loads(request.content)
         return httpx.Response(200, stream=httpx.ByteStream(b"{}"))
 
-    return TestClient(
-        build_app(store=default_store(), transport=httpx.MockTransport(upstream))
-    ), seen
+    app = build_app(store=default_store(), transport=httpx.MockTransport(upstream))
+    return TestClient(app, base_url="http://127.0.0.1"), seen
 
 
 def test_codex_chatgpt_request_compressed_including_zstd_body():
@@ -221,6 +220,8 @@ def test_cli_wrap_port_parsing(monkeypatch, argv, port, extra):
     from slimctx import cli
 
     calls = []
-    monkeypatch.setattr(wrap, "wrap", lambda agent, p, e: calls.append((agent, p, e)) or 0)
+    monkeypatch.setattr(
+        wrap, "wrap", lambda agent, p, e, opts=None: calls.append((agent, p, e)) or 0
+    )
     assert cli.main(argv) == 0
     assert calls[0][1:] == (port, extra)

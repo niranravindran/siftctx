@@ -39,3 +39,27 @@ jobs:
       - run: uv build
       - name: Dashboard is packaged
         run: unzip -l dist/*.whl | grep -q "slimctx/dashboard.html"
+
+  sdk-typescript:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdk/typescript
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t slimctx:ci .
+      - name: Proxy starts and answers
+        run: |
+          docker run -d --name slimctx -p 127.0.0.1:8787:8787 slimctx:ci
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8787/slimctx/health && exit 0; sleep 1; done
+          docker logs slimctx; exit 1

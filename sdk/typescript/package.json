@@ -1,0 +1,26 @@
+{
+  "name": "slimctx",
+  "version": "0.2.0",
+  "description": "TypeScript client for Slimctx: compress LLM tool output through the local Slimctx proxy.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": ["dist", "README.md"],
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "npm run build && node --test test/index.test.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "@types/node": "^22.0.0"
+  },
+  "keywords": ["llm", "context", "compression", "anthropic", "openai", "tokens"]
+}

@@ -1,6 +1,6 @@
 [project]
 name = "slimctx"
-version = "0.1.0"
+version = "0.2.0"
 description = "Shrink LLM context: compress tool output, logs and JSON before they reach the model, with reversible retrieval."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -26,13 +26,18 @@ dependencies = [
     "starlette>=0.37",
     "uvicorn>=0.29",
     "zstandard>=0.22",
+    "tomli>=2; python_version < '3.11'",
 ]
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.2"]
 tokens = ["tiktoken>=0.7"]
-all = ["mcp>=1.2", "tiktoken>=0.7"]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "mcp>=1.2", "ruff>=0.6"]
+images = ["pillow>=10"]
+embeddings = ["fastembed>=0.3"]
+prose = ["llmlingua>=0.2"]
+tray = ["pystray>=0.19", "pillow>=10"]
+all = ["mcp>=1.2", "tiktoken>=0.7", "pillow>=10"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "mcp>=1.2", "pillow>=10", "ruff>=0.6"]
 
 [project.scripts]
 slimctx = "slimctx.cli:main"

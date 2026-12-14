@@ -1,6 +1,12 @@
 """Slimctx: compress LLM context before it reaches the model."""
 
-from slimctx.pipeline import CompressResult, Settings, compress, compress_input
+from slimctx.pipeline import (
+    CompressResult,
+    Settings,
+    compress,
+    compress_contents,
+    compress_input,
+)
 
-__all__ = ["compress", "compress_input", "CompressResult", "Settings"]
-__version__ = "0.1.0"
+__all__ = ["compress", "compress_input", "compress_contents", "CompressResult", "Settings"]
+__version__ = "0.2.0"

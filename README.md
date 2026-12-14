@@ -1,25 +1,31 @@
 # Slimctx
 
-**Spend fewer tokens on tool output.** Slimctx is a local proxy for Claude Code,
-Codex and GitHub Copilot CLI. It compresses bulky tool output (logs, command
-output, JSON) before it reaches the model. It keeps the lines that matter
-(errors, warnings and anything matching what you asked) and stores the full
-original locally, so the model can fetch it back when it needs it.
+**Spend fewer tokens on tool output.** Slimctx is a local proxy for coding
+agents: Claude Code, Codex, GitHub Copilot CLI, Gemini CLI and OpenCode. It
+compresses bulky tool output (logs, command output, JSON, source files, long
+documents, screenshots) before it reaches the model. It keeps the parts that
+matter (errors, warnings and anything matching what you asked) and stores the
+full original locally, so the model can fetch it back when it needs it.
 
 ```sh
-slimctx wrap claude      # or: codex, copilot
-slimctx dashboard        # see what you saved
+slimctx setup            # once: finds your agents and connects them
+slimctx wrap claude      # or: codex, copilot, gemini, opencode
+slimctx dashboard        # savings, memory, learned preferences, settings
 ```
 
 - **Runs on your machine.** Traffic goes from your agent to the local proxy and
   then to your provider, using your existing login. No telemetry.
-- **Nothing is lost.** Every compressed result has a reference; the model can
-  call the `slimctx_retrieve` tool to get the full text or search it.
-- **Doesn't break prompt caching.** Compression is deterministic, and older tool
-  results compress identically on every turn, so the provider's cache keeps
-  hitting.
-- **Leaves code alone.** File reads and edits (`Read`, `Edit`, `apply_patch`, …)
-  are never compressed, because the model needs that exact text to make edits.
+- **Nothing is lost.** Every compressed result carries a reference. The model
+  can call `slimctx_retrieve` to get the full text back, or search it.
+- **Keeps prompt caching working.** Compression is deterministic, so older tool
+  results compress the same way on every turn and the provider's cache keeps
+  hitting. Results are also cached, so a long session adds very little time
+  (see [Performance](#performance)).
+- **Leaves your edits alone.** Output from file reads and edits (`Read`, `Edit`,
+  `apply_patch`, …) is never compressed, because the model needs that exact
+  text to change files.
+- **Shared memory across agents.** A decision saved from Claude Code is there
+  when you open Codex.
 
 Licensed under Apache-2.0.
 
@@ -30,10 +36,28 @@ Requires Python 3.10+.
 ```sh
 uv tool install "slimctx[all]"          # once published
 uv tool install ".[all]"                # from a clone of this repo
+slimctx setup
 ```
 
-`[all]` adds the MCP retrieval tool and exact token counting. Without it,
-Slimctx still compresses; the model just can't fetch originals.
+`[all]` adds the MCP tools (retrieve, search, memory), exact token counting
+and image compression. Other extras: `embeddings` (semantic search over
+originals), `prose` (model-based text compression with LLMLingua-2, a large
+download), `tray` (menu bar icon). `slimctx doctor` shows what's installed.
+
+### First-time setup
+
+`slimctx setup` walks you through it, one question at a time:
+
+1. Finds the agents installed on this machine.
+2. Registers Slimctx's tools with each one, so they can fetch originals and
+   share memory even outside `slimctx wrap`.
+3. Optionally starts the proxy at login (launchd on macOS, systemd on Linux).
+4. Asks whether agents should give shorter answers, and whether your saved
+   memories should be given to them automatically.
+5. Optionally adds shell aliases, so typing `claude` runs `slimctx wrap claude`.
+
+Undo all of it with `slimctx setup --undo`. Your memories and history are kept.
+Run `slimctx` with no command any time to see status and the next steps.
 
 ## Use it with your agent
 
@@ -42,25 +66,42 @@ Slimctx still compresses; the model just can't fetch originals.
 | Claude Code | `slimctx wrap claude` | `ANTHROPIC_BASE_URL` | Claude login or API key |
 | Codex | `slimctx wrap codex` | `-c model_provider=…` override | ChatGPT login or API key |
 | Copilot CLI | `slimctx wrap copilot` | `COPILOT_API_URL` | GitHub Copilot seat |
+| Copilot CLI, own key | `slimctx wrap copilot --byok anthropic --model …` | `COPILOT_PROVIDER_*` | `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` |
+| Gemini CLI | `slimctx wrap gemini` | `GOOGLE_GEMINI_BASE_URL`, `CODE_ASSIST_ENDPOINT` | Google login or API key |
+| OpenCode | `slimctx wrap opencode` | `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` | its configured providers |
 
 Anything after the agent name is passed to the agent, e.g.
-`slimctx wrap codex exec "fix the failing test"`. Your agent's own config files
-are never modified; the settings apply to that launch only.
+`slimctx wrap codex exec "fix the failing test"`. The wrapper doesn't modify
+your agent's config files; its settings apply to that launch only. Each
+launch also gets Slimctx's MCP tools.
 
 All wrapped sessions share one proxy (port 8787 by default; set it with
 `--port`). It starts with the first session and stops when the last one exits.
 
+**Other agents.** Cursor, VS Code, Windsurf and Antigravity can't be routed
+through the proxy, but they can still use the shared memory and search tools:
+`slimctx mcp install --agent cursor`. (`slimctx setup` does this for every
+agent it finds.)
+
+**Tested so far:** Claude Code and Codex have been run end to end through
+Slimctx. The Copilot CLI, Gemini CLI and OpenCode wrappers follow each tool's
+documented settings and are covered by unit tests, but haven't been run against
+the real CLIs yet. Reports are welcome.
+
 ### Agent notes
 
-- **Codex** normally truncates long tool output to its first and last lines
-  before sending it, which drops errors in the middle. The wrapper raises that
-  limit (`tool_output_token_limit`, default 40,000; set
-  `SLIMCTX_CODEX_TOOL_OUTPUT_LIMIT` to change it) so Slimctx gets the full output
-  and keeps the important lines. Codex's shell tool also caps output itself
-  (around 12,000 tokens), and anything Codex drops never reaches Slimctx.
+- **Claude Code** normally keeps only the first 30,000 characters of command
+  output and saves the rest to a file. The wrapper raises this to Claude Code's
+  maximum (128,000; set `SLIMCTX_CLAUDE_BASH_OUTPUT_CHARS` to change it, or `0`
+  to leave it alone), so Slimctx sees the whole output and keeps the lines
+  that matter instead of a blind cut.
+- **Codex** does the same kind of truncation. The wrapper raises its
+  `tool_output_token_limit` to 40,000 (`SLIMCTX_CODEX_TOOL_OUTPUT_LIMIT`).
+  Codex's shell tool also caps output at around 12,000 tokens on its own, and
+  anything Codex drops never reaches Slimctx. Slimctx's tools are pre-approved
+  in Codex because they only read stored output or save a local note.
 - **Copilot CLI** Business, Enterprise or data-residency seats may use a
-  different API host. Set `SLIMCTX_COPILOT_UPSTREAM` (or
-  `GITHUB_COPILOT_API_URL`) to it.
+  different API host. Set `SLIMCTX_COPILOT_UPSTREAM` to it.
 
 ## Dashboard
 
@@ -68,59 +109,172 @@ All wrapped sessions share one proxy (port 8787 by default; set it with
 slimctx dashboard
 ```
 
-Opens `http://127.0.0.1:8787/slimctx`. It shows tokens saved over time, by
-agent, by content type and by tool, plus recent requests. Every chart has a
-table view. It updates every 5 seconds and works without a proxy running.
+Opens `http://127.0.0.1:8787/slimctx`. It has four tabs:
+
+- **Savings:** tokens saved over time, by agent, by content type and by tool,
+  plus recent requests and the time Slimctx adds per request. Every chart has a
+  table view. It updates every 5 seconds.
+- **Memory:** search, add and delete the notes your agents share.
+- **Learned:** corrections you've given your agents ("don't use mocks here").
+  Keep one as a memory with a click, or dismiss it.
+- **Settings:** shorter answers, memory injection, compression thresholds.
+  Changes apply right away, with no restart.
+
+The dashboard only answers on `127.0.0.1`/`localhost`, and changes need a token
+that's embedded in the page, so other websites can't read or change anything.
+
+## Memory and learning
+
+Agents get two tools: `slimctx_memory_save` and `slimctx_memory_search`.
+Memories are stored per project (the folder name) or for all projects, in
+`~/.slimctx/store.db`, and every agent sees the same ones.
+
+```sh
+slimctx memory add "Migrations need a data-team review" --kind decision
+slimctx memory search migrations
+slimctx memory list
+```
+
+Turn on **Give agents your saved memories automatically** (dashboard Settings,
+or `inject_memories = true`) to add them to every request.
+
+Slimctx also notices when you correct an agent ("don't…", "always…", "stop…",
+"use X instead") and keeps a list. Review it in the dashboard, or:
+
+```sh
+slimctx learn                      # list what's been noticed
+slimctx learn --apply CLAUDE.md    # add them to an instructions file
+slimctx learn --to-memory          # or save them as shared memories
+```
 
 ## Use it as a library
 
 ```python
-from slimctx import compress, compress_input
+from slimctx import compress, compress_input, compress_contents
 
 result = compress(messages)  # Anthropic or OpenAI Chat message lists
 result = compress_input(input_items)  # OpenAI Responses API `input`
+result = compress_contents(contents)  # Gemini `contents`
 print(result.tokens_before, "->", result.tokens_after, result.compression_ratio)
-send(result.messages)
 ```
+
+Or have an existing SDK client compress automatically, in your own process
+(no proxy needed; works with sync and async clients):
+
+```python
+from anthropic import Anthropic
+from slimctx.integrations import wrap_anthropic
+
+client = wrap_anthropic(Anthropic())  # also wrap_openai(OpenAI())
+```
+
+A TypeScript client is in [`sdk/typescript`](sdk/typescript). The proxy also
+runs in Docker: `docker compose up` (it's published on `127.0.0.1:8787` only).
 
 ## Other commands
 
 | Command | What it does |
 |---|---|
-| `slimctx proxy` | Run the proxy yourself (`ANTHROPIC_BASE_URL=http://127.0.0.1:8787`, `OPENAI_BASE_URL=http://127.0.0.1:8787/v1`) |
+| `slimctx doctor` | Check Python, optional extras, the proxy and installed agents |
+| `slimctx perf` | Time Slimctx adds per request (median, p90, p99) |
+| `slimctx bench` | Compression on built-in sample outputs |
 | `slimctx stats` | Totals as JSON |
+| `slimctx search <text>` | Search every stored original |
 | `slimctx retrieve <ref> [--query text]` | Print a stored original |
+| `slimctx mcp install\|uninstall\|status [--agent name]` | Register the MCP tools with agents permanently |
+| `slimctx service install\|uninstall\|status` | Start the proxy at login |
+| `slimctx tray` | Savings in the menu bar / system tray |
+| `slimctx proxy` | Run the proxy yourself (`ANTHROPIC_BASE_URL=http://127.0.0.1:8787`, `OPENAI_BASE_URL=http://127.0.0.1:8787/v1`) |
 | `slimctx compress file.json` | Compress a saved message list |
-| `slimctx mcp` | Run the retrieval MCP server (stdio) |
+| `slimctx config` | Show the config file and its contents |
 
 ## How it works
 
-1. The proxy receives your agent's request. Only requests to `…/messages`,
-   `…/chat/completions` and `…/responses` are looked at; everything else is
-   passed through.
+1. The proxy receives your agent's request. Only model calls (`…/messages`,
+   `…/chat/completions`, `…/responses`, Gemini `…:generateContent`) are looked
+   at; everything else passes straight through.
 2. Each tool result over 400 tokens goes to a compressor for its content type:
-   - **Logs and command output:** first and last lines, error and warning lines
-     with context, and lines matching words from your latest message. Repeated
-     lines are summarized as a pattern with a count.
-   - **JSON:** the first and last items of long arrays, any items that mention
-     errors, and the list of field names.
-   - **Long text:** start and end.
+   - **Logs and command output:** first and last lines, error and warning
+     lines with context, and lines matching words from your latest message.
+     Runs of similar lines become one summary line.
+   - **JSON:** the first and last items of long arrays, items that mention
+     errors or your search words, and the field names.
+   - **Source code** (over 2,500 tokens): every signature, class and docstring
+     is kept, and function bodies are folded unless they mention what you
+     asked about.
+   - **Long text:** the most informative sentences, chosen with a ranking
+     method, or LLMLingua-2 if installed and enabled.
+   - **Images:** screenshots larger than the model will use are scaled down.
 3. If that saves at least 20%, the result is replaced. A header carries a
-   reference the model can pass to `slimctx_retrieve`, and the original goes to
-   `~/.slimctx/store.db`.
-4. The request goes to your provider unchanged otherwise; the response streams
-   straight back.
+   reference the model can pass to `slimctx_retrieve` (optionally with a
+   search query, which returns the best-matching passages), and the original
+   goes to `~/.slimctx/store.db`.
+4. The request goes on to your provider; the response streams straight back.
+
+### Performance
+
+Agents resend the whole conversation on every turn. Slimctx remembers what it
+has already compressed, so only new tool output costs time. In a test with a
+6 MB, 300-message conversation, the first pass took about 700 ms and each
+later turn about 20 ms. `slimctx perf` shows the real numbers for your
+sessions.
+
+`slimctx bench` runs the compressors on generated sample outputs. These are
+repetitive by design, so expect lower savings on real output:
+
+| Sample | Saved | Key line kept |
+|---|---|---|
+| Build log, 5,000 lines | 99% | yes |
+| JSON API response, 800 rows | 99% | yes |
+| grep results, 1,500 matches | 97% | yes |
+| Source file, 120 functions | 68% | yes |
+| Long document, 40 paragraphs | 94% | yes |
 
 ## Configuration
 
+Settings live in `~/.slimctx/config.toml`. The dashboard's Settings tab edits
+it, or you can edit it by hand. Changes are picked up without a restart.
+
+```toml
+[compression]
+min_tokens = 400          # leave smaller tool results alone
+code_min_tokens = 2500    # fold source code only above this size
+min_saving = 0.2          # only replace a result if it shrinks by 20%+
+protect_recent = 0        # leave the N latest tool results untouched
+budget_tokens = 0         # compress harder above this request size (0 = off)
+protected_tools = []      # extra tools whose output is never compressed
+images = true
+prose_model = ""          # "llmlingua" to use LLMLingua-2 for long text
+
+[retrieval]
+embeddings = false        # semantic search over originals (needs [embeddings])
+
+[steering]
+concise = false           # ask agents for shorter answers
+inject_memories = false   # give agents your saved memories
+
+[learning]
+detect_corrections = true
+
+[upstreams]
+# Route http://127.0.0.1:8787/u/local/... to another endpoint:
+local = "http://127.0.0.1:11434"
+```
+
+Environment variables:
+
 | Variable | Default | Meaning |
 |---|---|---|
-| `SLIMCTX_HOME` | `~/.slimctx` | Store, logs and temporary MCP configs |
+| `SLIMCTX_HOME` | `~/.slimctx` | Data folder: store, config, logs |
 | `SLIMCTX_ANTHROPIC_UPSTREAM` | `https://api.anthropic.com` | |
 | `SLIMCTX_OPENAI_UPSTREAM` | `https://api.openai.com` | |
 | `SLIMCTX_CHATGPT_UPSTREAM` | `https://chatgpt.com/backend-api/codex` | Codex signed in with ChatGPT |
 | `SLIMCTX_COPILOT_UPSTREAM` | `https://api.githubcopilot.com` | |
+| `SLIMCTX_GEMINI_UPSTREAM` | `https://generativelanguage.googleapis.com` | Gemini API key |
+| `SLIMCTX_CODE_ASSIST_UPSTREAM` | `https://cloudcode-pa.googleapis.com` | Gemini signed in with Google |
+| `SLIMCTX_CLAUDE_BASH_OUTPUT_CHARS` | `128000` | See Claude Code notes |
 | `SLIMCTX_CODEX_TOOL_OUTPUT_LIMIT` | `40000` | See Codex notes |
+| `SLIMCTX_PROJECT` | current folder name | Project name for memories and the dashboard |
 | `SLIMCTX_DUMP_DIR` | unset | Save incoming requests for debugging (contains your conversation) |
 
 ## Contributing

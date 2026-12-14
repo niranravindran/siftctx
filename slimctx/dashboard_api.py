@@ -1,0 +1,178 @@
+"""Dashboard management API: memories, learned corrections, settings.
+
+Safety: the API only answers requests addressed to localhost (blocks DNS
+rebinding), and every change needs a per-install token that is embedded in the
+dashboard page. Another website open in your browser can't read the token, so
+it can't change anything here.
+"""
+
+from __future__ import annotations
+
+import secrets
+from collections.abc import Callable
+from urllib.parse import urlparse
+
+from starlette.requests import Request
+from starlette.responses import JSONResponse, Response
+from starlette.routing import Route
+
+from slimctx import config, learn, memory
+from slimctx.pipeline import Settings
+from slimctx.store import home_dir
+
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
+
+# Settings the dashboard can change: (section, key, type, description)
+EDITABLE = [
+    ("steering", "concise", bool, "Ask agents for shorter answers"),
+    ("steering", "inject_memories", bool, "Give agents your saved memories automatically"),
+    ("learning", "detect_corrections", bool, "Notice corrections you give agents"),
+    ("compression", "images", bool, "Downscale oversized images"),
+    ("compression", "min_tokens", int, "Leave tool results smaller than this alone (tokens)"),
+    ("compression", "code_min_tokens", int, "Fold source code only above this size (tokens)"),
+    ("compression", "protect_recent", int, "Leave this many latest tool results untouched"),
+    ("compression", "budget_tokens", int, "Compress harder above this request size (0 = off)"),
+]
+
+
+def dashboard_token() -> str:
+    path = home_dir() / "dashboard-token"
+    if not path.exists():
+        path.write_text(secrets.token_hex(16))
+        path.chmod(0o600)
+    return path.read_text().strip()
+
+
+def _host_ok(request: Request) -> bool:
+    host = (request.headers.get("host") or "").rsplit(":", 1)[0]
+    return host in LOCAL_HOSTS
+
+
+def _write_ok(request: Request) -> bool:
+    if not _host_ok(request):
+        return False
+    origin = request.headers.get("origin")
+    if origin and (urlparse(origin).hostname or "") not in LOCAL_HOSTS:
+        return False
+    return secrets.compare_digest(request.headers.get("x-slimctx-token", ""), dashboard_token())
+
+
+def _forbidden() -> Response:
+    return JSONResponse({"error": "forbidden"}, status_code=403)
+
+
+def current_settings() -> dict:
+    cfg = config.load()
+    defaults = Settings()
+    out = []
+    for section, key, kind, label in EDITABLE:
+        if section == "compression":
+            default = getattr(defaults, key)
+        elif key == "detect_corrections":
+            default = True
+        else:
+            default = False
+        value = cfg.get(section, key, default)
+        out.append(
+            {
+                "section": section,
+                "key": key,
+                "type": kind.__name__,
+                "label": label,
+                "value": kind(value),
+                "default": default,
+            }
+        )
+    return {"settings": out, "path": str(config.config_path())}
+
+
+def routes(on_change: Callable[[], None] | None = None) -> list[Route]:
+    def changed() -> None:
+        if on_change:
+            on_change()
+
+    async def get_memories(request: Request) -> Response:
+        if not _host_ok(request):
+            return _forbidden()
+        q = request.query_params.get("q", "")
+        rows = memory.search(q, None, 200) if q.strip() else memory.list_memories(None, 200)
+        return JSONResponse({"memories": rows})
+
+    async def add_memory(request: Request) -> Response:
+        if not _write_ok(request):
+            return _forbidden()
+        data = await request.json()
+        text = str(data.get("text", "")).strip()
+        if not text:
+            return JSONResponse({"error": "text is required"}, status_code=400)
+        mid = memory.add(
+            text,
+            project=str(data.get("project", "")).strip(),
+            kind=str(data.get("kind", "note")),
+            agent="dashboard",
+        )
+        return JSONResponse({"id": mid})
+
+    async def delete_memory(request: Request) -> Response:
+        if not _write_ok(request):
+            return _forbidden()
+        return JSONResponse({"deleted": memory.forget(int(request.path_params["mid"]))})
+
+    async def get_corrections(request: Request) -> Response:
+        if not _host_ok(request):
+            return _forbidden()
+        return JSONResponse({"corrections": learn.pending(None)})
+
+    async def act_correction(request: Request) -> Response:
+        if not _write_ok(request):
+            return _forbidden()
+        cid = int(request.path_params["cid"])
+        action = (await request.json()).get("action")
+        rows = [r for r in learn.pending(None) if r["id"] == cid]
+        if not rows:
+            return JSONResponse({"error": "not found"}, status_code=404)
+        if action == "memory":
+            memory.add(
+                rows[0]["text"], project=rows[0]["project"], kind="preference", agent="learn"
+            )
+            learn.set_status([cid], "applied")
+        elif action == "dismiss":
+            learn.set_status([cid], "dismissed")
+        else:
+            return JSONResponse({"error": "action must be memory or dismiss"}, status_code=400)
+        return JSONResponse({"ok": True})
+
+    async def get_settings(request: Request) -> Response:
+        if not _host_ok(request):
+            return _forbidden()
+        return JSONResponse(current_settings())
+
+    async def save_settings(request: Request) -> Response:
+        if not _write_ok(request):
+            return _forbidden()
+        data = await request.json()
+        updates: dict[str, dict] = {}
+        for section, key, kind, _ in EDITABLE:
+            if key in data:
+                try:
+                    value = kind(data[key])
+                except (TypeError, ValueError):
+                    return JSONResponse(
+                        {"error": f"{key} must be {kind.__name__}"}, status_code=400
+                    )
+                if kind is int and value < 0:
+                    return JSONResponse({"error": f"{key} can't be negative"}, status_code=400)
+                updates.setdefault(section, {})[key] = value
+        config.save(updates)
+        changed()
+        return JSONResponse(current_settings())
+
+    return [
+        Route("/slimctx/api/memories", get_memories, methods=["GET"]),
+        Route("/slimctx/api/memories", add_memory, methods=["POST"]),
+        Route("/slimctx/api/memories/{mid:int}", delete_memory, methods=["DELETE"]),
+        Route("/slimctx/api/corrections", get_corrections, methods=["GET"]),
+        Route("/slimctx/api/corrections/{cid:int}", act_correction, methods=["POST"]),
+        Route("/slimctx/api/settings", get_settings, methods=["GET"]),
+        Route("/slimctx/api/settings", save_settings, methods=["POST"]),
+    ]

@@ -116,6 +116,14 @@ def _mcp_command() -> tuple[str, list[str]]:
     return sys.executable, ["-m", "slimctx", "mcp"]
 
 
+def _mcp_env() -> dict[str, str]:
+    """Environment for the MCP server. Some agents (Codex) start MCP servers with
+    only a few variables, so pass the data folder and project explicitly."""
+    from slimctx.store import home_dir
+
+    return {"SLIMCTX_HOME": str(home_dir()), "SLIMCTX_PROJECT": _project()}
+
+
 def run_agent(port: int, cmd: list[str], env: dict[str, str], label: str) -> int:
     ensure_proxy(port)
     marker = _register(port)
@@ -151,16 +159,39 @@ def _require(binary: str, hint: str) -> str:
 # ---------------------------------------------------------------- Claude Code
 
 
-def claude_command(port: int, extra: list[str]) -> tuple[list[str], dict[str, str]]:
+def _project() -> str:
+    from slimctx.memory import current_project
+
+    return current_project()
+
+
+CLAUDE_BASH_OUTPUT_CHARS = int(os.environ.get("SLIMCTX_CLAUDE_BASH_OUTPUT_CHARS", "128000"))
+
+
+def claude_command(
+    port: int, extra: list[str], options: dict | None = None
+) -> tuple[list[str], dict[str, str]]:
     cmd = [_require("claude", "Install Claude Code: https://claude.com/claude-code")]
     if _mcp_available():
         path = home_dir() / "mcp-claude.json"
         command, args = _mcp_command()
         path.write_text(
-            json.dumps({"mcpServers": {"slimctx": {"command": command, "args": args}}}, indent=2)
+            json.dumps(
+                {"mcpServers": {"slimctx": {"command": command, "args": args, "env": _mcp_env()}}},
+                indent=2,
+            )
         )
         cmd += ["--mcp-config", str(path)]
+    # Claude Code keeps only the first ~30K characters of command output inline
+    # and spills the rest to a file. Let more through so Slimctx can keep the
+    # lines that matter instead (128K is Claude Code's maximum).
+    if CLAUDE_BASH_OUTPUT_CHARS and "--settings" not in extra:
+        cmd += ["--settings", json.dumps({"bashOutputMaxChars": CLAUDE_BASH_OUTPUT_CHARS})]
     env = dict(os.environ, ANTHROPIC_BASE_URL=f"http://127.0.0.1:{port}")
+    # Tag requests with the project, for the dashboard and project memories.
+    headers = [h for h in env.get("ANTHROPIC_CUSTOM_HEADERS", "").splitlines() if h.strip()]
+    headers.append(f"X-Slimctx-Project: {_project()}")
+    env["ANTHROPIC_CUSTOM_HEADERS"] = "\n".join(headers)
     return cmd + extra, env
 
 
@@ -174,7 +205,13 @@ def _toml_str(value: str) -> str:
     return json.dumps(value)  # a JSON string is a valid TOML basic string
 
 
-def codex_command(port: int, extra: list[str]) -> tuple[list[str], dict[str, str]]:
+def _toml_table(values: dict[str, str]) -> str:
+    return "{" + ",".join(f"{k}={_toml_str(v)}" for k, v in values.items()) + "}"
+
+
+def codex_command(
+    port: int, extra: list[str], options: dict | None = None
+) -> tuple[list[str], dict[str, str]]:
     """Codex reads `-c key=value` overrides (TOML values) for one launch.
 
     We add a provider that points at the proxy and select it. With
@@ -189,7 +226,8 @@ def codex_command(port: int, extra: list[str]) -> tuple[list[str], dict[str, str
         auth = "requires_openai_auth=true"
     else:
         auth = 'env_key="OPENAI_API_KEY"'
-    provider = f'{{name="Slimctx",base_url={base},wire_api="responses",{auth}}}'
+    headers = f'http_headers={{"X-Slimctx-Project"={_toml_str(_project())}}}'
+    provider = f'{{name="Slimctx",base_url={base},wire_api="responses",{auth},{headers}}}'
     cmd += ["-c", f"model_providers.slimctx={provider}", "-c", 'model_provider="slimctx"']
     # Codex cuts long tool output to its first and last lines before sending,
     # which drops errors in the middle. Let the full output through so the proxy
@@ -197,7 +235,12 @@ def codex_command(port: int, extra: list[str]) -> tuple[list[str], dict[str, str
     cmd += ["-c", f"tool_output_token_limit={CODEX_TOOL_OUTPUT_LIMIT}"]
     if _mcp_available():
         command, args = _mcp_command()
-        server = f"{{command={_toml_str(command)},args={json.dumps(args)}}}"
+        # Slimctx's tools only read stored output or save a local note, so they
+        # don't need a confirmation prompt (which non-interactive `codex exec` can't show).
+        server = (
+            f"{{command={_toml_str(command)},args={json.dumps(args)},"
+            f'default_tools_approval_mode="approve",env={_toml_table(_mcp_env())}}}'
+        )
         cmd += ["-c", f"mcp_servers.slimctx={server}"]
     return cmd + extra, dict(os.environ)
 
@@ -213,13 +256,21 @@ COPILOT_BYOK_VARS = (
 )
 
 
-def copilot_command(port: int, extra: list[str]) -> tuple[list[str], dict[str, str]]:
-    """Copilot CLI reads COPILOT_API_URL as the base for its own hosted API.
+def copilot_command(
+    port: int, extra: list[str], options: dict | None = None
+) -> tuple[list[str], dict[str, str]]:
+    """Two modes.
 
-    It keeps using your GitHub sign-in and Copilot seat; the proxy forwards to
-    https://api.githubcopilot.com (override with SLIMCTX_COPILOT_UPSTREAM, e.g.
-    for an Enterprise or data-residency host).
+    Default (your Copilot seat): Copilot CLI reads COPILOT_API_URL as the base for
+    its own hosted API and keeps using your GitHub sign-in; the proxy forwards to
+    https://api.githubcopilot.com (override with SLIMCTX_COPILOT_UPSTREAM for an
+    Enterprise or data-residency host).
+
+    --byok anthropic|openai (your own API key): uses Copilot's bring-your-own-key
+    provider settings, pointed at the proxy, with ANTHROPIC_API_KEY or
+    OPENAI_API_KEY. Copilot then needs an explicit --model.
     """
+    options = options or {}
     cmd = [_require("copilot", "Install GitHub Copilot CLI: npm install -g @github/copilot")]
     if _mcp_available():
         path = home_dir() / "mcp-copilot.json"
@@ -232,6 +283,7 @@ def copilot_command(port: int, extra: list[str]) -> tuple[list[str], dict[str, s
                             "type": "local",
                             "command": command,
                             "args": args,
+                            "env": _mcp_env(),
                             "tools": ["*"],
                         }
                     }
@@ -241,7 +293,68 @@ def copilot_command(port: int, extra: list[str]) -> tuple[list[str], dict[str, s
         )
         cmd += ["--additional-mcp-config", f"@{path}"]
     env = {k: v for k, v in os.environ.items() if k not in COPILOT_BYOK_VARS}
-    env["COPILOT_API_URL"] = f"http://127.0.0.1:{port}/copilot"
+    byok = options.get("byok")
+    if byok:
+        key_var = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}[byok]
+        if not os.environ.get(key_var):
+            raise SystemExit(f"--byok {byok} needs {key_var} set in your environment.")
+        if "--model" not in extra and not any(a.startswith("--model=") for a in extra):
+            raise SystemExit("Copilot's own-key mode needs a model, e.g. -- --model <name>.")
+        env["COPILOT_PROVIDER_TYPE"] = byok
+        env["COPILOT_PROVIDER_API_KEY"] = os.environ[key_var]
+        env["COPILOT_PROVIDER_BASE_URL"] = (
+            f"http://127.0.0.1:{port}" if byok == "anthropic" else f"http://127.0.0.1:{port}/v1"
+        )
+    else:
+        env["COPILOT_API_URL"] = f"http://127.0.0.1:{port}/copilot"
+    return cmd + extra, env
+
+
+# ---------------------------------------------------------------- Gemini CLI
+
+
+def gemini_command(
+    port: int, extra: list[str], options: dict | None = None
+) -> tuple[list[str], dict[str, str]]:
+    """Gemini CLI: API-key requests use GOOGLE_GEMINI_BASE_URL, Google-login
+    (Code Assist) requests use CODE_ASSIST_ENDPOINT. Both point at the proxy.
+
+    Gemini CLI has no per-launch MCP option; register the retrieval tool once
+    with `slimctx mcp install --agent gemini`.
+    """
+    cmd = [_require("gemini", "Install Gemini CLI: npm install -g @google/gemini-cli")]
+    env = dict(os.environ)
+    env["GOOGLE_GEMINI_BASE_URL"] = f"http://127.0.0.1:{port}/gemini"
+    env["CODE_ASSIST_ENDPOINT"] = f"http://127.0.0.1:{port}/gemini-code-assist"
+    return cmd + extra, env
+
+
+# ---------------------------------------------------------------- OpenCode
+
+
+def opencode_command(
+    port: int, extra: list[str], options: dict | None = None
+) -> tuple[list[str], dict[str, str]]:
+    """OpenCode's Anthropic and OpenAI providers read *_BASE_URL from the environment;
+    extra config (the MCP server) is passed with OPENCODE_CONFIG_CONTENT."""
+    cmd = [_require("opencode", "Install OpenCode: npm install -g opencode-ai")]
+    env = dict(os.environ)
+    env["ANTHROPIC_BASE_URL"] = f"http://127.0.0.1:{port}/v1"
+    env["OPENAI_BASE_URL"] = f"http://127.0.0.1:{port}/v1"
+    if _mcp_available():
+        command, args = _mcp_command()
+        env["OPENCODE_CONFIG_CONTENT"] = json.dumps(
+            {
+                "mcp": {
+                    "slimctx": {
+                        "type": "local",
+                        "command": [command, *args],
+                        "enabled": True,
+                        "environment": _mcp_env(),
+                    }
+                }
+            }
+        )
     return cmd + extra, env
 
 
@@ -249,10 +362,13 @@ AGENTS = {
     "claude": ("Claude Code", claude_command),
     "codex": ("Codex", codex_command),
     "copilot": ("Copilot CLI", copilot_command),
+    "gemini": ("Gemini CLI", gemini_command),
+    "opencode": ("OpenCode", opencode_command),
 }
 
 
-def wrap(agent: str, port: int, extra: list[str]) -> int:
+def wrap(agent: str, port: int, extra: list[str], options: dict | None = None) -> int:
     label, build = AGENTS[agent]
-    cmd, env = build(port, extra)
+    cmd, env = build(port, extra, options or {})
+    env.setdefault("SLIMCTX_PROJECT", _project())
     return run_agent(port, cmd, env, label)

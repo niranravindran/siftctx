@@ -1,23 +1,27 @@
-"""Walk a request's conversation and compress tool output.
+"""Walk a request's conversation and compress tool output and images.
 
-Three wire formats are understood:
-  * Anthropic Messages  (`messages`, `tool_result` blocks)       - Claude Code
-  * OpenAI Chat         (`messages`, `role: "tool"` messages)     - Copilot, SDKs
-  * OpenAI Responses    (`input`, `function_call_output` items)   - Codex
+Wire formats understood:
+  * Anthropic Messages  (`messages`, `tool_result` blocks)          - Claude Code, OpenCode
+  * OpenAI Chat         (`messages`, `role: "tool"` messages)        - Copilot, SDKs
+  * OpenAI Responses    (`input`, `function_call_output` items)      - Codex
+  * Gemini              (`contents`, `functionResponse` parts)       - Gemini CLI
 
-What gets compressed: tool results above a size threshold.
+What gets compressed: tool results above a size threshold, and oversized images.
 
-What is never touched: system prompts, user and assistant text, tool calls,
-images, and results from protected tools (by default, Claude Code's file
-read/edit tools, whose exact text the model needs to make edits).
+What is never touched: system prompts, user and assistant text, tool calls, and
+results from protected tools (by default the file read/edit tools of each agent,
+whose exact text the model needs to make edits).
 """
 
 from __future__ import annotations
 
 import copy
-from dataclasses import dataclass, field
+import threading
+from collections import OrderedDict
+from dataclasses import dataclass, field, replace
 from typing import Any
 
+from slimctx import images
 from slimctx.compressors import Limits, compress_text, query_terms
 from slimctx.store import Store, default_store, ref_for
 from slimctx.tokens import count_messages, count_text
@@ -31,26 +35,75 @@ DEFAULT_PROTECTED_TOOLS = frozenset(
         "Write",
         "NotebookEdit",
         "NotebookRead",
-        # Codex and Copilot equivalents.
+        # Codex, Copilot, OpenCode and Gemini CLI equivalents.
         "apply_patch",
         "view",
+        "read",
         "read_file",
+        "read_many_files",
         "edit",
+        "write",
+        "write_file",
         "create",
+        "replace",
         "str_replace_editor",
     }
 )
 RETRIEVE_TOOL = "slimctx_retrieve"
+MEMORY_TOOLS = ("slimctx_memory", "slimctx_search")
 
 
 @dataclass
 class Settings:
     min_tokens: int = 400  # leave tool results smaller than this alone
-    code_min_tokens: int = 4000  # source code is only cut when very large
+    code_min_tokens: int = 2500  # source code is folded only above this size
     min_saving: float = 0.2  # keep the original unless we save at least 20%
     reversible: bool = True  # store originals and add a retrieval reference
     protected_tools: frozenset[str] = DEFAULT_PROTECTED_TOOLS
+    protect_recent: int = 0  # leave the N most recent tool results untouched
+    budget_tokens: int = 0  # >0: compress harder when the request is larger than this
+    prose_model: str = ""  # "" (extractive) or "llmlingua"
+    images: bool = True
+    image_max_edge: int = 1568
     limits: Limits = field(default_factory=Limits)
+
+    @classmethod
+    def from_config(cls, cfg=None) -> Settings:
+        from slimctx import config
+
+        cfg = cfg or config.current()
+        c = cfg.compression
+        base = cls()
+        return cls(
+            min_tokens=int(c.get("min_tokens", base.min_tokens)),
+            code_min_tokens=int(c.get("code_min_tokens", base.code_min_tokens)),
+            min_saving=float(c.get("min_saving", base.min_saving)),
+            protected_tools=base.protected_tools | frozenset(c.get("protected_tools", [])),
+            protect_recent=int(c.get("protect_recent", 0)),
+            budget_tokens=int(c.get("budget_tokens", 0)),
+            prose_model=str(c.get("prose_model", "")),
+            images=bool(c.get("images", True)),
+            image_max_edge=int(c.get("image_max_edge", base.image_max_edge)),
+        )
+
+    def cache_key(self) -> tuple:
+        return (
+            self.min_tokens,
+            self.code_min_tokens,
+            self.min_saving,
+            self.reversible,
+            self.prose_model,
+            self.limits,
+        )
+
+    def aggressive(self) -> Settings:
+        """Settings used once a request is over its token budget."""
+        return replace(
+            self,
+            min_tokens=max(100, self.min_tokens // 3),
+            code_min_tokens=max(400, self.code_min_tokens // 3),
+            min_saving=min(self.min_saving, 0.1),
+        )
 
 
 @dataclass
@@ -83,14 +136,8 @@ def compress(
     settings: Settings | None = None,
     store: Store | None = None,
 ) -> CompressResult:
-    """Return a compressed copy of `messages`. The input is not modified."""
-    settings = settings or Settings()
-    if settings.reversible and store is None:
-        store = default_store()
-    out = copy.deepcopy(messages)
-    walker = _Walker(settings, store if settings.reversible else None)
-    walker.walk(out)
-    return _result(messages, out, walker)
+    """Return a compressed copy of `messages` (Anthropic or OpenAI Chat). Input is unchanged."""
+    return _run(messages, "walk", settings, store)
 
 
 def compress_input(
@@ -99,31 +146,79 @@ def compress_input(
     store: Store | None = None,
 ) -> CompressResult:
     """Like `compress`, for an OpenAI Responses API `input` list (used by Codex)."""
+    return _run(items, "walk_responses", settings, store)
+
+
+def compress_contents(
+    contents: list[dict[str, Any]],
+    settings: Settings | None = None,
+    store: Store | None = None,
+) -> CompressResult:
+    """Like `compress`, for a Gemini `contents` list (used by Gemini CLI)."""
+    return _run(contents, "walk_gemini", settings, store)
+
+
+def _run(messages, method: str, settings: Settings | None, store: Store | None) -> CompressResult:
     settings = settings or Settings()
     if settings.reversible and store is None:
         store = default_store()
-    out = copy.deepcopy(items)
-    walker = _Walker(settings, store if settings.reversible else None)
-    walker.walk_responses(out)
-    return _result(items, out, walker)
-
-
-def _result(messages, out, walker) -> CompressResult:
     before = count_messages(messages)
+    if settings.budget_tokens and before > settings.budget_tokens:
+        settings = settings.aggressive()
+    out = copy.deepcopy(messages)
+
+    # First pass counts tool results so the most recent N can be protected.
+    counter = _Walker(settings, None, counting=True)
+    getattr(counter, method)(copy.deepcopy(messages))
+    walker = _Walker(settings, store if settings.reversible else None)
+    walker.skip_from = counter.seen - settings.protect_recent if settings.protect_recent else None
+    getattr(walker, method)(out)
+
     after = count_messages(out) if walker.items else before
     return CompressResult(out, before, after, walker.items)
 
 
+class _LRU:
+    """Small bounded cache of compression results, keyed by content hash."""
+
+    def __init__(self, max_entries: int = 4096):
+        self.max = max_entries
+        self.data: OrderedDict = OrderedDict()
+        self.lock = threading.Lock()
+
+    def get(self, key):
+        with self.lock:
+            if key in self.data:
+                self.data.move_to_end(key)
+                return self.data[key]
+        return None
+
+    def put(self, key, value) -> None:
+        with self.lock:
+            self.data[key] = value
+            self.data.move_to_end(key)
+            while len(self.data) > self.max:
+                self.data.popitem(last=False)
+
+
+_CACHE = _LRU()
+
+
 class _Walker:
-    def __init__(self, settings: Settings, store: Store | None):
+    def __init__(self, settings: Settings, store: Store | None, counting: bool = False):
         self.s = settings
         self.store = store
+        self.counting = counting
+        self.seen = 0  # tool results visited
+        self.skip_from: int | None = None
         self.items: list[CompressedItem] = []
         self.tool_names: dict[str, str] = {}
         # The last thing the user actually typed before a tool result. It only
         # depends on earlier history, so older results compress the same way on
         # every turn and the provider's prompt cache keeps hitting.
         self.last_user_text = ""
+
+    # ------------------------------------------------------------ formats
 
     def walk(self, messages: list[dict[str, Any]]) -> None:
         for msg in messages:
@@ -143,7 +238,7 @@ class _Walker:
 
             if role == "tool":  # OpenAI tool result
                 name = self.tool_names.get(msg.get("tool_call_id", ""))
-                msg["content"] = self._compress_content(content, name)
+                msg["content"] = self._tool_result(content, name)
                 continue
 
             if role == "user":
@@ -152,14 +247,17 @@ class _Walker:
                     continue
                 if isinstance(content, list):
                     texts = []
-                    for block in content:
+                    for i, block in enumerate(content):
                         if not isinstance(block, dict):
                             continue
-                        if block.get("type") == "text":
+                        btype = block.get("type")
+                        if btype == "text":
                             texts.append(block.get("text", ""))
-                        elif block.get("type") == "tool_result":
+                        elif btype == "tool_result":
                             name = self.tool_names.get(block.get("tool_use_id", ""))
-                            block["content"] = self._compress_content(block.get("content"), name)
+                            block["content"] = self._tool_result(block.get("content"), name)
+                        elif btype in ("image", "image_url"):
+                            content[i] = self._image(block)
                     self._note_user_text(texts)
 
     def walk_responses(self, items: list[dict[str, Any]]) -> None:
@@ -174,19 +272,41 @@ class _Walker:
                 if isinstance(content, str):
                     self._note_user_text([content])
                 elif isinstance(content, list):
-                    self._note_user_text(
-                        [
-                            p.get("text", "")
-                            for p in content
-                            if isinstance(p, dict) and p.get("type") in ("input_text", "text")
-                        ]
-                    )
+                    texts = []
+                    for i, p in enumerate(content):
+                        if not isinstance(p, dict):
+                            continue
+                        if p.get("type") in ("input_text", "text"):
+                            texts.append(p.get("text", ""))
+                        elif p.get("type") == "input_image":
+                            content[i] = self._image(p)
+                    self._note_user_text(texts)
             elif kind.endswith("_call") and item.get("call_id"):
                 name = item.get("name") or kind.removesuffix("_call")
                 self.tool_names[item["call_id"]] = name
             elif kind.endswith("_call_output") and "output" in item:
                 name = self.tool_names.get(item.get("call_id", ""))
-                item["output"] = self._compress_content(item["output"], name)
+                item["output"] = self._tool_result(item["output"], name)
+
+    def walk_gemini(self, contents: list[dict[str, Any]]) -> None:
+        for turn in contents:
+            if not isinstance(turn, dict):
+                continue
+            texts = []
+            for part in turn.get("parts") or []:
+                if not isinstance(part, dict):
+                    continue
+                if "text" in part and turn.get("role") == "user":
+                    texts.append(part.get("text") or "")
+                fr = part.get("functionResponse")
+                if isinstance(fr, dict) and "response" in fr:
+                    fr["response"] = self._tool_result(fr["response"], fr.get("name"))
+                blob = part.get("inlineData")
+                if isinstance(blob, dict):
+                    part["inlineData"] = self._image(blob)
+            self._note_user_text(texts)
+
+    # ------------------------------------------------------------ helpers
 
     def _note_user_text(self, texts: list[str]) -> None:
         # Skip text the client injects (<system-reminder>, <environment_context>...):
@@ -198,31 +318,72 @@ class _Walker:
     def _protected(self, tool: str | None) -> bool:
         if not tool:
             return False
-        return tool in self.s.protected_tools or RETRIEVE_TOOL in tool
+        short = tool.rsplit("__", 1)[-1]  # mcp__server__tool -> tool
+        return (
+            tool in self.s.protected_tools
+            or short in self.s.protected_tools
+            or RETRIEVE_TOOL in tool
+            or any(m in tool for m in MEMORY_TOOLS)
+        )
 
-    def _compress_content(self, content: Any, tool: str | None) -> Any:
-        if self._protected(tool):
+    def _tool_result(self, content: Any, tool: str | None) -> Any:
+        index = self.seen
+        self.seen += 1
+        if self.counting or self._protected(tool):
             return content
+        if self.skip_from is not None and index >= self.skip_from:
+            return content
+        return self._content(content, tool)
+
+    def _content(self, content: Any, tool: str | None) -> Any:
         if isinstance(content, str):
             return self._compress_str(content, tool)
         if isinstance(content, list):
-            for part in content:
-                if (
-                    isinstance(part, dict)
-                    and part.get("type") in ("text", "input_text")
-                    and isinstance(part.get("text"), str)
-                ):
-                    part["text"] = self._compress_str(part["text"], tool)
+            for i, part in enumerate(content):
+                if isinstance(part, str):
+                    content[i] = self._compress_str(part, tool)
+                elif isinstance(part, dict):
+                    if part.get("type") in ("text", "input_text") and isinstance(
+                        part.get("text"), str
+                    ):
+                        part["text"] = self._compress_str(part["text"], tool)
+                    elif part.get("type") in ("image", "image_url", "input_image"):
+                        content[i] = self._image(part)
+        elif isinstance(content, dict):  # Gemini functionResponse.response, JSON outputs
+            for key, value in content.items():
+                content[key] = self._content(value, tool)
         return content
 
     def _compress_str(self, text: str, tool: str | None) -> str:
         if text.startswith("[slimctx"):
             return text  # already compressed by an earlier pass
+        if len(text) < self.s.min_tokens * 2:  # cheap pre-check: far too small to bother
+            return text
+        terms = query_terms(self.last_user_text)
+        # Agents resend the whole conversation every turn. Compression is
+        # deterministic, so reuse earlier results instead of redoing them.
+        key = (
+            ref_for(text),
+            terms,
+            self.s.cache_key(),
+            str(self.store.path) if self.store else None,
+        )
+        cached = _CACHE.get(key)
+        if cached is not None:
+            result, item = cached
+            if item:
+                self.items.append(item)
+            return result if result is not None else text
+        result = self._compress_uncached(text, tool, terms)
+        item = self.items[-1] if result is not text else None
+        _CACHE.put(key, (None if result is text else result, item))
+        return result
+
+    def _compress_uncached(self, text: str, tool: str | None, terms: frozenset[str]) -> str:
         before = count_text(text)
         if before < self.s.min_tokens:
             return text
-        terms = query_terms(self.last_user_text)
-        compressed, kind = compress_text(text, terms, self.s.limits)
+        compressed, kind = compress_text(text, terms, self.s.limits, self.s.prose_model)
         if kind == "code" and before < self.s.code_min_tokens:
             return text
         ref = ref_for(text) if self.store else None
@@ -242,3 +403,42 @@ class _Walker:
             self.store.put(text)
         self.items.append(CompressedItem(ref, tool, kind, before, after))
         return result
+
+    def _image(self, block: dict[str, Any]) -> dict[str, Any]:
+        """Downscale an image block in any of the supported formats."""
+        if self.counting or not self.s.images:
+            return block
+        # Anthropic: {"type":"image","source":{"type":"base64","media_type","data"}}
+        src = block.get("source")
+        if isinstance(src, dict) and src.get("type") == "base64":
+            res = images.shrink(
+                src.get("data", ""), src.get("media_type", ""), self.s.image_max_edge
+            )
+            if res:
+                block["source"] = dict(src, data=res.data, media_type=res.media_type)
+                self._record_image(res)
+            return block
+        # Gemini inlineData: {"mimeType","data"}
+        if "mimeType" in block and "data" in block:
+            res = images.shrink(block["data"], block["mimeType"], self.s.image_max_edge)
+            if res:
+                block = dict(block, data=res.data, mimeType=res.media_type)
+                self._record_image(res)
+            return block
+        # OpenAI Chat {"type":"image_url","image_url":{"url":"data:..."}} / Responses input_image
+        url_holder = block.get("image_url")
+        url = url_holder.get("url") if isinstance(url_holder, dict) else url_holder
+        parsed = images.parse_data_url(url) if isinstance(url, str) else None
+        if parsed:
+            res = images.shrink(parsed[1], parsed[0], self.s.image_max_edge)
+            if res:
+                new_url = f"data:{res.media_type};base64,{res.data}"
+                if isinstance(url_holder, dict):
+                    block["image_url"] = dict(url_holder, url=new_url)
+                else:
+                    block["image_url"] = new_url
+                self._record_image(res)
+        return block
+
+    def _record_image(self, res: images.ImageResult) -> None:
+        self.items.append(CompressedItem(None, None, "image", res.tokens_before, res.tokens_after))
