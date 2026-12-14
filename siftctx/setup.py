@@ -117,14 +117,14 @@ def run(yes: bool = False, port: int = 8787) -> int:
         ui.dim("   so the VS Code / JetBrains extensions and plain `claude` / `codex` use it too.")
     )
     print(ui.dim("   Without this, only sessions started with `siftctx wrap` are compressed."))
-    if routable and ui.ask(
-        f"Connect {', '.join(routable)} permanently?", False, False if yes else None
-    ):
+    always_on = False
+    if routable and ui.ask(f"Connect {', '.join(routable)} permanently?", True, assume):
         from siftctx import connect
 
         try:
             for msg in connect.connect(routable, port):
                 ui.ok(msg)
+            always_on = True
         except SystemExit as exc:
             ui.warn(str(exc))
     elif not routable and ui.ask("Install the background service?", False, False if yes else None):
@@ -159,7 +159,10 @@ def run(yes: bool = False, port: int = 8787) -> int:
 
     ui.step("Done")
     first = wrappable[0] if wrappable else "claude"
-    print(f"   Start an agent:   {ui.command(f'siftctx wrap {first}')}")
+    if always_on:
+        print(f"   Start an agent:   {ui.command(first)}  (Siftctx is always on; open a new terminal)")
+    else:
+        print(f"   Start an agent:   {ui.command(f'siftctx wrap {first}')}")
     print(f"   See savings:      {ui.command('siftctx dashboard')}")
     print(f"   Check setup:      {ui.command('siftctx doctor')}")
     return 0

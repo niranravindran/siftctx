@@ -124,6 +124,44 @@ def disconnect_claude() -> str:
     return f"Claude Code no longer uses Siftctx ({path})."
 
 
+def _statusline_command() -> str:
+    return f"{sys.executable} -m siftctx statusline"
+
+
+def install_statusline() -> str:
+    """Add only the status line to Claude Code (no traffic routing)."""
+    path = claude_settings_path()
+    data = json.loads(path.read_text()) if path.exists() else {}
+    existing = data.get("statusLine")
+    if existing and "siftctx" not in json.dumps(existing):
+        raise SystemExit(
+            f"Claude Code already has a status line in {path}; Siftctx won't replace it. "
+            "Add `siftctx statusline --today` to your own status line command instead."
+        )
+    _backup(path)
+    data["statusLine"] = {"type": "command", "command": _statusline_command()}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + "\n")
+    return f"Claude Code's status bar now shows Siftctx savings ({path}). New sessions pick it up."
+
+
+def uninstall_statusline() -> str:
+    path = claude_settings_path()
+    if not path.exists():
+        return "No Siftctx status line found."
+    data = json.loads(path.read_text())
+    if "siftctx" not in json.dumps(data.get("statusLine", "")):
+        return "No Siftctx status line found."
+    _backup(path)
+    data.pop("statusLine")
+    path.write_text(json.dumps(data, indent=2) + "\n")
+    state = _state()
+    if "claude" in state and "statusLine" in state["claude"].get("added", []):
+        state["claude"]["added"].remove("statusLine")
+        _save_state(state)
+    return f"Removed the Siftctx status line from {path}."
+
+
 # ---------------------------------------------------------------- Codex
 
 

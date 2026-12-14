@@ -108,9 +108,17 @@ def build_parser() -> argparse.ArgumentParser:
 
     sl = sub.add_parser("statusline", help="one-line savings summary for status bars")
     sl.add_argument("--today", action="store_true", help="today only, not this session")
-    sub.add_parser("tray", help="show savings in the menu bar / system tray").add_argument(
-        "--port", type=int, default=8787
+    sl.add_argument("--port", type=int, default=8787, help="port of the proxy to check")
+    sl.add_argument(
+        "--install",
+        action="store_true",
+        help="show it in Claude Code's status bar in every session",
     )
+    sl.add_argument("--uninstall", action="store_true", help="remove it from Claude Code")
+    tr = sub.add_parser("tray", help="show today's savings in the menu bar")
+    tr.add_argument("--port", type=int, default=8787)
+    tr.add_argument("--install", action="store_true", help="start it at login, and now")
+    tr.add_argument("--uninstall", action="store_true", help="stop it and remove from login")
 
     c = sub.add_parser("compress", help="compress a JSON message list from a file or stdin")
     c.add_argument("file", nargs="?", help="path to a JSON list of messages (default: stdin)")
@@ -415,11 +423,23 @@ def _cmd_disconnect(args) -> int:
 
 def _cmd_statusline(args) -> int:
     """Fast, quiet, one line: used by Claude Code's status bar, tmux, shell prompts."""
+    if args.install or args.uninstall:
+        from siftctx import connect, ui
+
+        try:
+            msg = connect.install_statusline() if args.install else connect.uninstall_statusline()
+        except SystemExit as exc:
+            ui.fail(str(exc))
+            return 1
+        ui.ok(msg)
+        return 0
     import time
 
     from siftctx import pricing
     from siftctx.store import default_store
+    from siftctx.wrap import proxy_healthy
 
+    state = "● on" if proxy_healthy(args.port) else "○ off"
     try:
         store = default_store()
         now = time.time()
@@ -437,9 +457,9 @@ def _cmd_statusline(args) -> int:
             session = store.stats(float(start), os.environ.get("SIFTCTX_PROJECT") or None)
             parts.append(f"{amount(session)} saved this session")
         parts.append(f"{amount(today)} today")
-        print("siftctx ↓ " + " | ".join(parts))
+        print(f"siftctx {state} ↓ " + " | ".join(parts))
     except Exception:
-        print("siftctx")
+        print(f"siftctx {state}")
     return 0
 
 
@@ -451,8 +471,14 @@ def _compact(n: float) -> str:
 
 
 def _cmd_tray(args) -> int:
-    from siftctx import tray
+    from siftctx import tray, ui
 
+    if args.install:
+        ui.ok(tray.install_login_item(args.port))
+        return 0
+    if args.uninstall:
+        ui.ok(tray.uninstall_login_item())
+        return 0
     tray.run(args.port)
     return 0
 

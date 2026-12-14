@@ -9,7 +9,8 @@ full original locally, so the model can fetch it back when it needs it.
 
 ```sh
 siftctx setup            # once: finds your agents and connects them
-siftctx wrap claude      # or: codex, copilot, gemini, opencode
+claude                   # Claude Code and Codex then use Siftctx on their own
+siftctx wrap copilot     # other agents: gemini, opencode
 siftctx dashboard        # dollars and tokens saved, memory, settings
 ```
 
@@ -51,8 +52,9 @@ download), `tray` (menu bar icon). `siftctx doctor` shows what's installed.
 1. Finds the agents installed on this machine.
 2. Registers Siftctx's tools with each one, so they can fetch originals and
    share memory even outside `siftctx wrap`.
-3. Optionally connects Claude Code and Codex permanently (`siftctx connect`),
-   so their IDE extensions use Siftctx too. This also starts the proxy at login.
+3. Connects Claude Code and Codex permanently (`siftctx connect`; the default
+   answer is yes), so plain `claude` / `codex` and their IDE extensions use
+   Siftctx with no `siftctx wrap`. This also starts the proxy at login.
 4. Asks whether agents should give shorter answers, and whether your saved
    memories should be given to them automatically.
 5. Optionally adds shell aliases, so typing `claude` runs `siftctx wrap claude`.
