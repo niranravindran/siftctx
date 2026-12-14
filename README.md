@@ -35,7 +35,7 @@ Licensed under Apache-2.0.
 Requires Python 3.10+.
 
 ```sh
-uv tool install "siftctx[all]"          # once published
+uv tool install "siftctx[all]"          # from PyPI
 uv tool install ".[all]"                # from a clone of this repo
 siftctx setup
 ```
