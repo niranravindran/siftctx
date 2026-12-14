@@ -1,35 +1,36 @@
 # Security policy
 
-Slimctx sits between your coding agent and your model provider, so it sees your
+Siftctx sits between your coding agent and your model provider, so it sees your
 prompts, tool output and auth headers. Security reports are taken seriously.
 
 ## Reporting a vulnerability
 
 Please **don't open a public issue**. Use GitHub's private
-[security advisory](../../security/advisories/new) form on this repository.
+[security advisory](../../security/advisories/new) form on this repository, or
+email **siftctx@gmail.com**.
 We aim to reply within 3 working days.
 
-## What Slimctx does with your data
+## What Siftctx does with your data
 
 - The proxy listens on `127.0.0.1` only, by default.
 - Auth headers (API keys, OAuth and Copilot tokens) are forwarded to the
   provider and never written to disk or logs.
-- Original tool output is stored locally in `~/.slimctx/store.db` so the model
+- Original tool output is stored locally in `~/.siftctx/store.db` so the model
   can retrieve it. Delete that file to clear it.
 - Memories and noticed corrections are stored in the same local file. They're
   added to requests only if you turn on memory injection.
 - The dashboard and its API answer only on `127.0.0.1`/`localhost` (this blocks
   DNS rebinding), and changes need a per-install token stored in
-  `~/.slimctx/dashboard-token`, so other websites can't change your settings or
+  `~/.siftctx/dashboard-token`, so other websites can't change your settings or
   memories.
-- `slimctx mcp install` and `slimctx setup` change agent config files. JSON
-  files are backed up first (`*.slimctx-backup`), files with comments are left
-  alone, and `slimctx setup --undo` reverses the changes.
-- `slimctx connect` edits `~/.claude/settings.json` and `~/.codex/config.toml`.
-  It records each change in `~/.slimctx/connected.json`, keeps a backup, and
-  `slimctx disconnect` restores the previous values.
-- Request bodies are only written to disk if you set `SLIMCTX_DUMP_DIR`.
-- Slimctx sends no telemetry.
+- `siftctx mcp install` and `siftctx setup` change agent config files. JSON
+  files are backed up first (`*.siftctx-backup`), files with comments are left
+  alone, and `siftctx setup --undo` reverses the changes.
+- `siftctx connect` edits `~/.claude/settings.json` and `~/.codex/config.toml`.
+  It records each change in `~/.siftctx/connected.json`, keeps a backup, and
+  `siftctx disconnect` restores the previous values.
+- Request bodies are only written to disk if you set `SIFTCTX_DUMP_DIR`.
+- Siftctx sends no telemetry.
 
 ## Supported versions
 

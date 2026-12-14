@@ -3,8 +3,8 @@ import json
 import httpx
 from starlette.testclient import TestClient
 
-from slimctx.proxy import build_app
-from slimctx.store import default_store
+from siftctx.proxy import build_app
+from siftctx.store import default_store
 from tests.test_compress import anthropic_msgs, big_log
 
 
@@ -49,7 +49,7 @@ def test_messages_request_is_compressed_and_forwarded():
     forwarded = seen["body"]
     assert forwarded["system"] == "sys" and forwarded["max_tokens"] == 100
     result = forwarded["messages"][-1]["content"][0]["content"]
-    assert result.startswith("[slimctx ref=") and "FATAL" in result
+    assert result.startswith("[siftctx ref=") and "FATAL" in result
     assert default_store().stats()["requests"] == 1
 
 
@@ -73,4 +73,4 @@ def test_other_paths_pass_through_and_bad_json_untouched():
 
 def test_health():
     client, _ = make_client()
-    assert client.get("/slimctx/health").json()["service"] == "slimctx"
+    assert client.get("/siftctx/health").json()["service"] == "siftctx"

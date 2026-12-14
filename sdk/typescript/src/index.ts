@@ -1,14 +1,14 @@
 /**
- * Slimctx TypeScript client.
+ * Siftctx TypeScript client.
  *
- * Compression runs in the local Slimctx proxy (`slimctx proxy`, or any
- * `slimctx wrap ...` session). This package talks to it over HTTP, so JS/TS
+ * Compression runs in the local Siftctx proxy (`siftctx proxy`, or any
+ * `siftctx wrap ...` session). This package talks to it over HTTP, so JS/TS
  * apps get exactly the same compression as the Python library.
  *
  * Two ways to use it:
  *  1. Route an SDK through the proxy (compression happens automatically):
- *       new Anthropic({ baseURL: slimctxBaseURL("anthropic") })
- *       new OpenAI({ baseURL: slimctxBaseURL("openai") })
+ *       new Anthropic({ baseURL: siftctxBaseURL("anthropic") })
+ *       new OpenAI({ baseURL: siftctxBaseURL("openai") })
  *  2. Compress messages yourself, then send them anywhere:
  *       const { messages } = await compress(myMessages)
  */
@@ -35,7 +35,7 @@ export interface CompressResult<T = unknown> {
 }
 
 export interface Options {
-  /** Proxy address. Defaults to SLIMCTX_URL or http://127.0.0.1:8787. */
+  /** Proxy address. Defaults to SIFTCTX_URL or http://127.0.0.1:8787. */
   proxyUrl?: string;
   /** Request format: Anthropic/OpenAI Chat `messages` (default), Responses `input`, Gemini `contents`. */
   format?: "messages" | "input" | "contents";
@@ -43,12 +43,12 @@ export interface Options {
 }
 
 function proxyUrl(opts?: Options): string {
-  const env = typeof process !== "undefined" ? process.env?.SLIMCTX_URL : undefined;
+  const env = typeof process !== "undefined" ? process.env?.SIFTCTX_URL : undefined;
   return (opts?.proxyUrl ?? env ?? DEFAULT_PROXY).replace(/\/+$/, "");
 }
 
-/** Base URL to give an SDK client so its requests go through Slimctx. */
-export function slimctxBaseURL(provider: Provider, opts?: Options): string {
+/** Base URL to give an SDK client so its requests go through Siftctx. */
+export function siftctxBaseURL(provider: Provider, opts?: Options): string {
   const base = proxyUrl(opts);
   switch (provider) {
     case "anthropic":
@@ -69,13 +69,13 @@ export async function compress<T = unknown>(
 ): Promise<CompressResult<T>> {
   const key = opts?.format ?? "messages";
   const doFetch = opts?.fetch ?? fetch;
-  const res = await doFetch(`${proxyUrl(opts)}/slimctx/api/compress`, {
+  const res = await doFetch(`${proxyUrl(opts)}/siftctx/api/compress`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ [key]: conversation }),
   });
   if (!res.ok) {
-    throw new Error(`Slimctx compress failed: HTTP ${res.status} ${await res.text()}`);
+    throw new Error(`Siftctx compress failed: HTTP ${res.status} ${await res.text()}`);
   }
   const data = (await res.json()) as Record<string, unknown>;
   return {
@@ -88,11 +88,11 @@ export async function compress<T = unknown>(
   };
 }
 
-/** True if a Slimctx proxy is answering at the configured address. */
+/** True if a Siftctx proxy is answering at the configured address. */
 export async function isRunning(opts?: Options): Promise<boolean> {
   try {
-    const res = await (opts?.fetch ?? fetch)(`${proxyUrl(opts)}/slimctx/health`);
-    return res.ok && ((await res.json()) as { service?: string }).service === "slimctx";
+    const res = await (opts?.fetch ?? fetch)(`${proxyUrl(opts)}/siftctx/health`);
+    return res.ok && ((await res.json()) as { service?: string }).service === "siftctx";
   } catch {
     return false;
   }

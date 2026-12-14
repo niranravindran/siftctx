@@ -8,17 +8,17 @@ import os
 import sys
 from pathlib import Path
 
-from slimctx import __version__
+from siftctx import __version__
 
 AGENT_CHOICES = ["claude", "codex", "copilot", "gemini", "opencode"]
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="slimctx",
-        description="Spend fewer tokens on tool output. Start with: slimctx wrap claude",
+        prog="siftctx",
+        description="Spend fewer tokens on tool output. Start with: siftctx wrap claude",
     )
-    parser.add_argument("--version", action="version", version=f"slimctx {__version__}")
+    parser.add_argument("--version", action="version", version=f"siftctx {__version__}")
     sub = parser.add_subparsers(dest="cmd", metavar="command")
 
     st = sub.add_parser("setup", help="guided one-time setup (recommended first step)")
@@ -94,7 +94,7 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("action", choices=["install", "uninstall", "status"])
     sv.add_argument("--port", type=int, default=8787)
 
-    cn = sub.add_parser("connect", help="use Slimctx in every session, including IDE extensions")
+    cn = sub.add_parser("connect", help="use Siftctx in every session, including IDE extensions")
     cn.add_argument(
         "agents",
         nargs="*",
@@ -103,7 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="claude and/or codex (default: both that are installed)",
     )
     cn.add_argument("--port", type=int, default=8787)
-    dc = sub.add_parser("disconnect", help="undo `slimctx connect`")
+    dc = sub.add_parser("disconnect", help="undo `siftctx connect`")
     dc.add_argument("agents", nargs="*", choices=["claude", "codex"], metavar="agent")
 
     sl = sub.add_parser("statusline", help="one-line savings summary for status bars")
@@ -136,19 +136,19 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _home() -> int:
-    """What `slimctx` with no command shows: status and the next useful commands."""
+    """What `siftctx` with no command shows: status and the next useful commands."""
     import time
 
-    from slimctx import ui
-    from slimctx.store import default_store
-    from slimctx.wrap import proxy_healthy
+    from siftctx import ui
+    from siftctx.store import default_store
+    from siftctx.wrap import proxy_healthy
 
-    print(f"{ui.bold('Slimctx')} {__version__} - spend fewer tokens on tool output\n")
+    print(f"{ui.bold('Siftctx')} {__version__} - spend fewer tokens on tool output\n")
     running = proxy_healthy(8787)
     (ui.ok if running else ui.warn)(
         "Proxy running on port 8787"
         if running
-        else "Proxy not running (it starts by itself with `slimctx wrap`)"
+        else "Proxy not running (it starts by itself with `siftctx wrap`)"
     )
     s = default_store().stats(time.time() - 86400)
     if s["requests"]:
@@ -160,14 +160,14 @@ def _home() -> int:
         ui.warn("No requests in the last 24 hours")
     print()
     rows = [
-        ("slimctx setup", "first time? set everything up"),
+        ("siftctx setup", "first time? set everything up"),
         (
-            "slimctx wrap claude",
-            "run an agent through Slimctx (also codex, copilot, gemini, opencode)",
+            "siftctx wrap claude",
+            "run an agent through Siftctx (also codex, copilot, gemini, opencode)",
         ),
-        ("slimctx dashboard", "savings, memory, learned preferences and settings"),
-        ("slimctx doctor", "check your setup"),
-        ("slimctx --help", "every command"),
+        ("siftctx dashboard", "savings, memory, learned preferences and settings"),
+        ("siftctx doctor", "check your setup"),
+        ("siftctx --help", "every command"),
     ]
     for cmd, what in rows:
         print(f"  {ui.command(cmd.ljust(22))} {ui.dim(what)}")
@@ -175,7 +175,7 @@ def _home() -> int:
 
 
 def _cmd_setup(args) -> int:
-    from slimctx import setup
+    from siftctx import setup
 
     return setup.undo() if args.undo else setup.run(yes=args.yes, port=args.port)
 
@@ -184,10 +184,10 @@ def _cmd_setup(args) -> int:
 
 
 def _cmd_wrap(args) -> int:
-    from slimctx import wrap
+    from siftctx import wrap
 
     extra, port, byok = list(args.args), args.port, args.byok
-    # Slimctx's own options may also come right after the agent name.
+    # Siftctx's own options may also come right after the agent name.
     while extra[:1] and (extra[0].startswith("--port") or extra[0].startswith("--byok")):
         opt = extra.pop(0)
         value = opt.split("=", 1)[1] if "=" in opt else extra.pop(0)
@@ -198,12 +198,12 @@ def _cmd_wrap(args) -> int:
     if extra[:1] == ["--"]:
         extra = extra[1:]
     if byok and args.agent != "copilot":
-        raise SystemExit("--byok only applies to `slimctx wrap copilot`.")
+        raise SystemExit("--byok only applies to `siftctx wrap copilot`.")
     return wrap.wrap(args.agent, port, extra, {"byok": byok})
 
 
 def _cmd_proxy(args) -> int:
-    from slimctx.proxy import serve
+    from siftctx.proxy import serve
 
     serve(args.host, args.port)
     return 0
@@ -212,19 +212,19 @@ def _cmd_proxy(args) -> int:
 def _cmd_dashboard(args) -> int:
     import webbrowser
 
-    from slimctx.wrap import proxy_healthy
+    from siftctx.wrap import proxy_healthy
 
     if proxy_healthy(args.port):
-        url = f"http://127.0.0.1:{args.port}/slimctx"
+        url = f"http://127.0.0.1:{args.port}/siftctx"
         print(f"Dashboard: {url}")
         if not args.no_open:
             webbrowser.open(url)
         return 0
     # No proxy running: serve the dashboard on its own so history is still viewable.
-    from slimctx.proxy import serve_dashboard
+    from siftctx.proxy import serve_dashboard
 
     dash_port = args.port + 1
-    url = f"http://127.0.0.1:{dash_port}/slimctx"
+    url = f"http://127.0.0.1:{dash_port}/siftctx"
     print(f"Dashboard (proxy not running, showing saved history): {url}  - Ctrl-C to stop")
     if not args.no_open:
         import threading
@@ -235,7 +235,7 @@ def _cmd_dashboard(args) -> int:
 
 
 def _cmd_stats(args) -> int:
-    from slimctx.store import default_store
+    from siftctx.store import default_store
 
     print(json.dumps(default_store().stats(), indent=2))
     return 0
@@ -244,21 +244,21 @@ def _cmd_stats(args) -> int:
 def _cmd_perf(args) -> int:
     import time
 
-    from slimctx.store import default_store
+    from siftctx.store import default_store
 
     since = time.time() - args.since_hours * 3600 if args.since_hours else 0
     report = default_store().perf(since)
     if not report["requests"]:
         print("No requests recorded yet.")
         return 0
-    print(f"Time Slimctx added before forwarding, over {report['requests']} requests:")
+    print(f"Time Siftctx added before forwarding, over {report['requests']} requests:")
     for key in ("p50_ms", "p90_ms", "p99_ms", "max_ms", "mean_ms"):
         print(f"  {key.replace('_ms', ''):>5}: {report[key]:.1f} ms")
     return 0
 
 
 def _cmd_bench(args) -> int:
-    from slimctx import bench
+    from siftctx import bench
 
     results = bench.run()
     if args.json:
@@ -269,7 +269,7 @@ def _cmd_bench(args) -> int:
 
 
 def _cmd_doctor(args) -> int:
-    from slimctx import doctor
+    from siftctx import doctor
 
     return doctor.print_report(doctor.run_checks(args.port, network=not args.offline, mcp=args.mcp))
 
@@ -277,12 +277,12 @@ def _cmd_doctor(args) -> int:
 def _cmd_mcp(args) -> int:
     if args.action == "serve":
         if args.home:
-            os.environ["SLIMCTX_HOME"] = args.home
-        from slimctx.mcp_server import run
+            os.environ["SIFTCTX_HOME"] = args.home
+        from siftctx.mcp_server import run
 
         run()
         return 0
-    from slimctx import mcp_install
+    from siftctx import mcp_install
 
     if args.action == "status":
         for agent, state in mcp_install.status().items():
@@ -300,7 +300,7 @@ def _cmd_mcp(args) -> int:
 
 
 def _cmd_memory(args) -> int:
-    from slimctx import memory
+    from siftctx import memory
 
     if args.memory_cmd == "add":
         project = "" if args.is_global else None
@@ -325,7 +325,7 @@ def _print_memories(rows: list[dict]) -> None:
 
 
 def _cmd_learn(args) -> int:
-    from slimctx import learn, memory
+    from siftctx import learn, memory
 
     project = None if args.all_projects else memory.current_project()
     rows = learn.pending(project)
@@ -341,10 +341,10 @@ def _cmd_learn(args) -> int:
             times = f"{r['count']}x" if r["count"] > 1 else "1x"
             print(f"  #{r['id']:<4} {times:>4}  {r['text']}")
         print(
-            "\nKeep some:   slimctx learn --ids 3,5 --apply CLAUDE.md   (or AGENTS.md, GEMINI.md)"
+            "\nKeep some:   siftctx learn --ids 3,5 --apply CLAUDE.md   (or AGENTS.md, GEMINI.md)"
         )
-        print("             slimctx learn --ids 3,5 --to-memory")
-        print("Dismiss:     slimctx learn --ids 4 --dismiss")
+        print("             siftctx learn --ids 3,5 --to-memory")
+        print("Dismiss:     siftctx learn --ids 4 --dismiss")
         return 0
     ids = [r["id"] for r in rows]
     if args.dismiss:
@@ -363,7 +363,7 @@ def _cmd_learn(args) -> int:
 
 
 def _cmd_service(args) -> int:
-    from slimctx import service
+    from siftctx import service
 
     if args.action == "install":
         print(service.install(args.port))
@@ -377,8 +377,8 @@ def _cmd_service(args) -> int:
 def _cmd_connect(args) -> int:
     import shutil
 
-    from slimctx import connect, ui
-    from slimctx.wrap import proxy_healthy
+    from siftctx import connect, ui
+    from siftctx.wrap import proxy_healthy
 
     agents = args.agents or [a for a in connect.AGENTS if shutil.which(a)]
     if not agents:
@@ -400,13 +400,13 @@ def _cmd_connect(args) -> int:
         f"Proxy on port {args.port}: "
         + ("running" if proxy_healthy(args.port) else "not answering yet")
     )
-    print(ui.dim("New sessions use Slimctx. Restart open IDE windows and terminals to pick it up."))
-    print(ui.dim("Undo any time with `slimctx disconnect`."))
+    print(ui.dim("New sessions use Siftctx. Restart open IDE windows and terminals to pick it up."))
+    print(ui.dim("Undo any time with `siftctx disconnect`."))
     return 0
 
 
 def _cmd_disconnect(args) -> int:
-    from slimctx import connect, ui
+    from siftctx import connect, ui
 
     for msg in connect.disconnect(args.agents or None):
         ui.ok(msg)
@@ -417,8 +417,8 @@ def _cmd_statusline(args) -> int:
     """Fast, quiet, one line: used by Claude Code's status bar, tmux, shell prompts."""
     import time
 
-    from slimctx import pricing
-    from slimctx.store import default_store
+    from siftctx import pricing
+    from siftctx.store import default_store
 
     try:
         store = default_store()
@@ -432,14 +432,14 @@ def _cmd_statusline(args) -> int:
             return f"{_compact(st['tokens_saved'])} tokens"  # no price known
 
         parts = []
-        start = os.environ.get("SLIMCTX_SESSION_START")
+        start = os.environ.get("SIFTCTX_SESSION_START")
         if start and not args.today:
-            session = store.stats(float(start), os.environ.get("SLIMCTX_PROJECT") or None)
+            session = store.stats(float(start), os.environ.get("SIFTCTX_PROJECT") or None)
             parts.append(f"{amount(session)} saved this session")
         parts.append(f"{amount(today)} today")
-        print("slimctx ↓ " + " | ".join(parts))
+        print("siftctx ↓ " + " | ".join(parts))
     except Exception:
-        print("slimctx")
+        print("siftctx")
     return 0
 
 
@@ -451,14 +451,14 @@ def _compact(n: float) -> str:
 
 
 def _cmd_tray(args) -> int:
-    from slimctx import tray
+    from siftctx import tray
 
     tray.run(args.port)
     return 0
 
 
 def _cmd_compress(args) -> int:
-    from slimctx import compress
+    from siftctx import compress
 
     raw = open(args.file).read() if args.file else sys.stdin.read()
     result = compress(json.loads(raw))
@@ -477,21 +477,21 @@ def _cmd_compress(args) -> int:
 
 
 def _cmd_retrieve(args) -> int:
-    from slimctx.mcp_server import retrieve
+    from siftctx.mcp_server import retrieve
 
     print(retrieve(args.ref, args.query))
     return 0
 
 
 def _cmd_search(args) -> int:
-    from slimctx.mcp_server import search_all
+    from siftctx.mcp_server import search_all
 
     print(search_all(args.query))
     return 0
 
 
 def _cmd_config(args) -> int:
-    from slimctx import config
+    from siftctx import config
 
     path = config.config_path()
     if path.exists():

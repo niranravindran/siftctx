@@ -22,10 +22,10 @@ from collections import OrderedDict
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from slimctx import images
-from slimctx.compressors import Limits, compress_text, query_terms
-from slimctx.store import Store, default_store, ref_for
-from slimctx.tokens import count_messages, count_text
+from siftctx import images
+from siftctx.compressors import Limits, compress_text, query_terms
+from siftctx.store import Store, default_store, ref_for
+from siftctx.tokens import count_messages, count_text
 
 DEFAULT_PROTECTED_TOOLS = frozenset(
     {
@@ -50,8 +50,8 @@ DEFAULT_PROTECTED_TOOLS = frozenset(
         "str_replace_editor",
     }
 )
-RETRIEVE_TOOL = "slimctx_retrieve"
-MEMORY_TOOLS = ("slimctx_memory", "slimctx_search")
+RETRIEVE_TOOL = "siftctx_retrieve"
+MEMORY_TOOLS = ("siftctx_memory", "siftctx_search")
 
 
 @dataclass
@@ -70,7 +70,7 @@ class Settings:
 
     @classmethod
     def from_config(cls, cfg=None) -> Settings:
-        from slimctx import config
+        from siftctx import config
 
         cfg = cfg or config.current()
         c = cfg.compression
@@ -366,7 +366,7 @@ class _Walker:
         return content
 
     def _compress_str(self, text: str, tool: str | None) -> str:
-        if text.startswith("[slimctx"):
+        if text.startswith("[siftctx"):
             return text  # already compressed by an earlier pass
         if len(text) < self.s.min_tokens * 2:  # cheap pre-check: far too small to bother
             return text
@@ -400,12 +400,12 @@ class _Walker:
         ref = ref_for(text) if self.store else None
         if ref:
             header = (
-                f"[slimctx ref={ref} | {kind} output compressed, {before} tokens originally. "
-                f'Omitted parts can be fetched with the slimctx_retrieve tool: ref="{ref}", '
+                f"[siftctx ref={ref} | {kind} output compressed, {before} tokens originally. "
+                f'Omitted parts can be fetched with the siftctx_retrieve tool: ref="{ref}", '
                 f"optionally with a query to search them.]\n"
             )
         else:
-            header = f"[slimctx | {kind} output compressed, {before} tokens originally]\n"
+            header = f"[siftctx | {kind} output compressed, {before} tokens originally]\n"
         result = header + compressed
         after = count_text(result)
         if after > before * (1 - self.s.min_saving):

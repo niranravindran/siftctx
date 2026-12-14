@@ -1,4 +1,4 @@
-"""`slimctx tray`: a menu-bar / system-tray icon showing today's savings.
+"""`siftctx tray`: a menu-bar / system-tray icon showing today's savings.
 
 Needs the `tray` extra (pystray and Pillow). The menu shows tokens saved in the
 last 24 hours and opens the dashboard.
@@ -12,7 +12,7 @@ import webbrowser
 
 import httpx
 
-from slimctx.pricing import money
+from siftctx.pricing import money
 
 
 def _icon_image():
@@ -40,11 +40,11 @@ def run(port: int = 8787) -> None:
         import pystray
     except ImportError as exc:
         raise SystemExit(
-            "The tray icon needs the 'tray' extra: pip install 'slimctx[tray]'"
+            "The tray icon needs the 'tray' extra: pip install 'siftctx[tray]'"
         ) from exc
 
-    state = {"label": "Slimctx: starting…"}
-    url = f"http://127.0.0.1:{port}/slimctx"
+    state = {"label": "Siftctx: starting…"}
+    url = f"http://127.0.0.1:{port}/siftctx"
 
     def refresh(icon):
         while icon.visible or state["label"].endswith("starting…"):
@@ -56,7 +56,7 @@ def run(port: int = 8787) -> None:
                     f"{_compact(s['tokens_saved'])} tokens ({s['percent_saved']}%)"
                 )
             except (httpx.HTTPError, ValueError, KeyError):
-                state["label"] = "Slimctx proxy not running"
+                state["label"] = "Siftctx proxy not running"
             icon.update_menu()
             time.sleep(10)
 
@@ -65,7 +65,7 @@ def run(port: int = 8787) -> None:
         pystray.MenuItem("Open dashboard", lambda: webbrowser.open(url)),
         pystray.MenuItem("Quit", lambda icon: icon.stop()),
     )
-    icon = pystray.Icon("slimctx", _icon_image(), "Slimctx", menu)
+    icon = pystray.Icon("siftctx", _icon_image(), "Siftctx", menu)
 
     def setup(ic):
         ic.visible = True

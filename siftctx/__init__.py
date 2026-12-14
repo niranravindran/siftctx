@@ -1,6 +1,6 @@
-"""Slimctx: compress LLM context before it reaches the model."""
+"""Siftctx: compress LLM context before it reaches the model."""
 
-from slimctx.pipeline import (
+from siftctx.pipeline import (
     CompressResult,
     Settings,
     compress,

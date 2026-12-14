@@ -16,9 +16,9 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from slimctx import config, learn, memory
-from slimctx.pipeline import Settings
-from slimctx.store import home_dir
+from siftctx import config, learn, memory
+from siftctx.pipeline import Settings
+from siftctx.store import home_dir
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 
@@ -54,7 +54,7 @@ def _write_ok(request: Request) -> bool:
     origin = request.headers.get("origin")
     if origin and (urlparse(origin).hostname or "") not in LOCAL_HOSTS:
         return False
-    return secrets.compare_digest(request.headers.get("x-slimctx-token", ""), dashboard_token())
+    return secrets.compare_digest(request.headers.get("x-siftctx-token", ""), dashboard_token())
 
 
 def _forbidden() -> Response:
@@ -168,11 +168,11 @@ def routes(on_change: Callable[[], None] | None = None) -> list[Route]:
         return JSONResponse(current_settings())
 
     return [
-        Route("/slimctx/api/memories", get_memories, methods=["GET"]),
-        Route("/slimctx/api/memories", add_memory, methods=["POST"]),
-        Route("/slimctx/api/memories/{mid:int}", delete_memory, methods=["DELETE"]),
-        Route("/slimctx/api/corrections", get_corrections, methods=["GET"]),
-        Route("/slimctx/api/corrections/{cid:int}", act_correction, methods=["POST"]),
-        Route("/slimctx/api/settings", get_settings, methods=["GET"]),
-        Route("/slimctx/api/settings", save_settings, methods=["POST"]),
+        Route("/siftctx/api/memories", get_memories, methods=["GET"]),
+        Route("/siftctx/api/memories", add_memory, methods=["POST"]),
+        Route("/siftctx/api/memories/{mid:int}", delete_memory, methods=["DELETE"]),
+        Route("/siftctx/api/corrections", get_corrections, methods=["GET"]),
+        Route("/siftctx/api/corrections/{cid:int}", act_correction, methods=["POST"]),
+        Route("/siftctx/api/settings", get_settings, methods=["GET"]),
+        Route("/siftctx/api/settings", save_settings, methods=["POST"]),
     ]

@@ -1,7 +1,7 @@
-"""`slimctx service install|uninstall|status`: keep the proxy running in the background.
+"""`siftctx service install|uninstall|status`: keep the proxy running in the background.
 
 macOS uses a launchd user agent, Linux a systemd user service. A proxy started
-this way is shared by every `slimctx wrap` session and is never stopped by one.
+this way is shared by every `siftctx wrap` session and is never stopped by one.
 """
 
 from __future__ import annotations
@@ -11,9 +11,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from slimctx.store import home_dir
+from siftctx.store import home_dir
 
-LABEL = "dev.slimctx.proxy"
+LABEL = "dev.siftctx.proxy"
 
 
 def _launchd_path() -> Path:
@@ -21,11 +21,11 @@ def _launchd_path() -> Path:
 
 
 def _systemd_path() -> Path:
-    return Path.home() / ".config/systemd/user/slimctx.service"
+    return Path.home() / ".config/systemd/user/siftctx.service"
 
 
 def _command(port: int) -> list[str]:
-    return [sys.executable, "-m", "slimctx", "proxy", "--port", str(port)]
+    return [sys.executable, "-m", "siftctx", "proxy", "--port", str(port)]
 
 
 def launchd_plist(port: int) -> str:
@@ -52,7 +52,7 @@ def launchd_plist(port: int) -> str:
 def systemd_unit(port: int) -> str:
     cmd = " ".join(_command(port))
     return f"""[Unit]
-Description=Slimctx context-compression proxy
+Description=Siftctx context-compression proxy
 After=network-online.target
 
 [Service]
@@ -78,12 +78,12 @@ def install(port: int = 8787) -> str:
         return f"Installed and started ({path})."
     if sys.platform.startswith("linux"):
         if not shutil.which("systemctl"):
-            raise SystemExit("systemd isn't available; run `slimctx proxy` some other way.")
+            raise SystemExit("systemd isn't available; run `siftctx proxy` some other way.")
         path = _systemd_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(systemd_unit(port))
         _run(["systemctl", "--user", "daemon-reload"])
-        _run(["systemctl", "--user", "enable", "--now", "slimctx.service"])
+        _run(["systemctl", "--user", "enable", "--now", "siftctx.service"])
         return f"Installed and started ({path})."
     raise SystemExit("Background service install supports macOS and Linux.")
 
@@ -100,7 +100,7 @@ def uninstall() -> str:
         path = _systemd_path()
         if not path.exists():
             return "Not installed."
-        _run(["systemctl", "--user", "disable", "--now", "slimctx.service"])
+        _run(["systemctl", "--user", "disable", "--now", "siftctx.service"])
         path.unlink()
         _run(["systemctl", "--user", "daemon-reload"])
         return "Stopped and removed."

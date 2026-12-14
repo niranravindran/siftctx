@@ -1,7 +1,7 @@
 """Shared memory across agents and sessions.
 
-Notes saved by any agent (through the `slimctx_memory` MCP tool) or by you
-(`slimctx memory add`) live in the local store and can be searched by every
+Notes saved by any agent (through the `siftctx_memory` MCP tool) or by you
+(`siftctx memory add`) live in the local store and can be searched by every
 other agent. Memories can belong to a project (by default, the name of the
 folder the agent runs in) or be global (project "").
 """
@@ -12,13 +12,13 @@ import os
 import re
 import time
 
-from slimctx.store import Store, default_store, fts_query
+from siftctx.store import Store, default_store, fts_query
 
 KINDS = ("note", "decision", "preference", "fact", "todo")
 
 
 def current_project() -> str:
-    return os.environ.get("SLIMCTX_PROJECT") or os.path.basename(os.getcwd())
+    return os.environ.get("SIFTCTX_PROJECT") or os.path.basename(os.getcwd())
 
 
 def _norm(text: str) -> str:
@@ -129,4 +129,4 @@ def as_prompt(project: str, limit: int = 15, store: Store | None = None) -> str:
     if not rows:
         return ""
     lines = "\n".join(f"- ({kind}) {text}" for kind, text in rows)
-    return f"Notes saved from earlier sessions (via Slimctx memory):\n{lines}"
+    return f"Notes saved from earlier sessions (via Siftctx memory):\n{lines}"

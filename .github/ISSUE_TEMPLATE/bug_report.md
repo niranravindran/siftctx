@@ -9,13 +9,13 @@ labels: bug
 **What you expected**
 
 **How to reproduce**
-Exact commands, e.g. `slimctx wrap codex exec "..."`.
+Exact commands, e.g. `siftctx wrap codex exec "..."`.
 
 **Environment**
-- Slimctx version (`slimctx --version`):
+- Siftctx version (`siftctx --version`):
 - Agent and version (`claude --version`, `codex --version`, `copilot --version`):
 - OS:
 - Python:
 
 **Proxy log**
-Relevant lines from `~/.slimctx/proxy.log`. Remove anything private.
+Relevant lines from `~/.siftctx/proxy.log`. Remove anything private.

@@ -1,4 +1,4 @@
-"""`slimctx bench`: measure compression on built-in, synthetic tool outputs.
+"""`siftctx bench`: measure compression on built-in, synthetic tool outputs.
 
 Each scenario is generated deterministically and contains one "needle" - the
 line or fact a model would need. The benchmark reports the token saving and
@@ -14,7 +14,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from slimctx.pipeline import Settings, compress
+from siftctx.pipeline import Settings, compress
 
 
 @dataclass

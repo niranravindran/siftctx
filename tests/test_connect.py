@@ -1,10 +1,10 @@
-"""`slimctx connect` / `disconnect` edit agent settings reversibly."""
+"""`siftctx connect` / `disconnect` edit agent settings reversibly."""
 
 import json
 
 import pytest
 
-from slimctx import config, connect
+from siftctx import config, connect
 
 
 @pytest.fixture
@@ -51,9 +51,9 @@ def test_codex_connect_keeps_valid_toml_and_undoes(homes):
     path.write_text(original)
     connect.connect(["codex"])
     data = config.tomllib.loads(path.read_text())
-    assert data["model_provider"] == "slimctx"
+    assert data["model_provider"] == "siftctx"
     assert data["model"] == "gpt-5"
-    assert data["model_providers"]["slimctx"]["base_url"] == "http://127.0.0.1:8787/v1"
+    assert data["model_providers"]["siftctx"]["base_url"] == "http://127.0.0.1:8787/v1"
     assert data["mcp_servers"]["other"]["command"] == "x"
     assert "connected" in connect.connect_codex(8787)  # second run is a no-op
     connect.disconnect(["codex"])
@@ -70,13 +70,13 @@ def test_codex_refuses_existing_provider(homes):
 def test_codex_connect_on_empty_config(homes):
     connect.connect(["codex"])
     data = config.tomllib.loads((homes / "codex" / "config.toml").read_text())
-    assert data["model_provider"] == "slimctx"
+    assert data["model_provider"] == "siftctx"
     connect.disconnect(["codex"])
     assert (homes / "codex" / "config.toml").read_text() == ""
 
 
 def test_doctor_fails_when_connected_proxy_is_down(homes):
-    from slimctx import doctor
+    from siftctx import doctor
 
     connect.connect(["claude"])
     checks = {c.name: c for c in doctor.run_checks(port=1, network=False)}

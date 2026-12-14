@@ -223,7 +223,7 @@ def compress_lines(text: str, terms: frozenset[str], limits: Limits = Limits()) 
     if repeats:
         top = sorted(repeats.items(), key=lambda kv: (-kv[1], kv[0]))[:5]
         out.append(
-            "[slimctx: repeated important lines → "
+            "[siftctx: repeated important lines → "
             + "; ".join(f"{c}× {t[:120]!r}" for t, c in top)
             + "]"
         )
@@ -284,17 +284,17 @@ def _shrink(value, terms, limits):
     for i, item in enumerate(value):
         if i in keep:
             if omitted:
-                out.append(f"[slimctx: {omitted} items omitted]")
+                out.append(f"[siftctx: {omitted} items omitted]")
                 omitted = 0
             out.append(_shrink(item, terms, limits))
         else:
             omitted += 1
     if omitted:
-        out.append(f"[slimctx: {omitted} items omitted]")
+        out.append(f"[siftctx: {omitted} items omitted]")
 
     keys = _common_keys(value)
     if keys:
-        out.append(f"[slimctx: {n} items total; item keys: {', '.join(keys[:20])}]")
+        out.append(f"[siftctx: {n} items total; item keys: {', '.join(keys[:20])}]")
     return out
 
 
@@ -327,8 +327,8 @@ def compress_text(
     text: str, terms: frozenset[str], limits: Limits = Limits(), prose_model: str = ""
 ) -> tuple[str, str]:
     """Return (compressed_text, kind). The caller decides whether the saving is worth it."""
-    from slimctx.code import compress_code
-    from slimctx.prose import compress_prose
+    from siftctx.code import compress_code
+    from siftctx.prose import compress_prose
 
     kind = kind_of(text)
     if kind == "json":

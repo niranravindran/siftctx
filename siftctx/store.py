@@ -13,9 +13,19 @@ import threading
 import time
 from pathlib import Path
 
+OLD_HOME_NAME = ".slim" + "ctx"  # the project's previous name
+
 
 def home_dir() -> Path:
-    path = Path(os.environ.get("SLIMCTX_HOME", Path.home() / ".slimctx"))
+    custom = os.environ.get("SIFTCTX_HOME")
+    path = Path(custom) if custom else Path.home() / ".siftctx"
+    if not custom and not path.exists():
+        old = Path.home() / OLD_HOME_NAME
+        if old.is_dir():  # keep history, memories and settings from before the rename
+            try:
+                old.rename(path)
+            except OSError:
+                pass
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -196,7 +206,7 @@ class Store:
         }
 
     def perf(self, since: float = 0.0) -> dict:
-        """Compression latency (time Slimctx adds before forwarding a request)."""
+        """Compression latency (time Siftctx adds before forwarding a request)."""
         with self._lock:
             rows = [
                 r[0]

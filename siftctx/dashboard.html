@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Slimctx dashboard</title>
+<title>Siftctx dashboard</title>
 <style>
   :root {
     color-scheme: light;
@@ -192,7 +192,7 @@
 <body>
 <main id="app">
   <header>
-    <h1>Slimctx</h1>
+    <h1>Siftctx</h1>
     <span class="status"><span class="dot" id="dot"></span><span id="status">Connecting…</span></span>
   </header>
 
@@ -206,10 +206,10 @@
 <div data-tab="savings">
   <section class="card full" id="get-started" hidden>
     <h2>Get started</h2>
-    <p class="tab-intro" style="margin:6px 0 0">Slimctx hasn't seen any requests yet. Three steps:</p>
+    <p class="tab-intro" style="margin:6px 0 0">Siftctx hasn't seen any requests yet. Three steps:</p>
     <ol class="steps">
-      <li>Set it up once (finds your agents and connects them):<br><span class="cmd" data-cmd="slimctx setup"></span></li>
-      <li>Start an agent through Slimctx:<br><span class="cmd" data-cmd="slimctx wrap claude"></span>
+      <li>Set it up once (finds your agents and connects them):<br><span class="cmd" data-cmd="siftctx setup"></span></li>
+      <li>Start an agent through Siftctx:<br><span class="cmd" data-cmd="siftctx wrap claude"></span>
         <span class="label">&nbsp;or codex, copilot, gemini, opencode</span></li>
       <li>Work as usual. Savings appear here within seconds.</li>
     </ol>
@@ -278,7 +278,7 @@
 </div>
 
 <div data-tab="memory" hidden>
-  <p class="tab-intro">Notes every agent can read and write through the <code>slimctx_memory_*</code> tools:
+  <p class="tab-intro">Notes every agent can read and write through the <code>siftctx_memory_*</code> tools:
     decisions, conventions, gotchas. Turn on “Give agents your saved memories automatically” in Settings
     to add them to every conversation.</p>
   <section class="card">
@@ -309,7 +309,7 @@
   <p class="tab-intro">Things you've told your agents, like “don't use mocks here” or “always run the
     linter first”. Keep the ones that should always apply, and every agent will follow them.
     To add them to a project's instructions file instead, run
-    <span class="cmd" data-cmd="slimctx learn --apply CLAUDE.md"></span></p>
+    <span class="cmd" data-cmd="siftctx learn --apply CLAUDE.md"></span></p>
   <section class="card">
     <div class="list" id="learned-list"></div>
   </section>
@@ -336,7 +336,7 @@
 "use strict";
 const SVG = "http://www.w3.org/2000/svg";
 const state = { range: "24h", data: null, tables: new Set(), everUsed: true };
-const TOKEN = "__SLIMCTX_TOKEN__";
+const TOKEN = "__SIFTCTX_TOKEN__";
 const theme = new URLSearchParams(location.search).get("theme");
 if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
 
@@ -561,7 +561,7 @@ function render() {
   document.getElementById("time-sub").textContent =
     d.bucket_seconds < 86400 ? `Per ${d.bucket_seconds / 3600 === 1 ? "hour" : d.bucket_seconds / 3600 + " hours"}` : "Per day";
 
-  const noData = "No requests in this range. Start an agent with  slimctx wrap claude | codex | copilot | gemini | opencode";
+  const noData = "No requests in this range. Start an agent with  siftctx wrap claude | codex | copilot | gemini | opencode";
   renderChart("c-time", (c) => (d.series.length ? columnChart(c, d) : null), noData);
   renderChart("c-agent", (c) => (d.by_agent.length ? barChart(c, d.by_agent, (g) => AGENT_NAMES[g.name] || g.name) : null), noData);
   renderChart("c-kind", (c) => (d.by_kind.length ? barChart(c, d.by_kind, (g) => KIND_NAMES[g.name] || g.name) : null),
@@ -589,7 +589,7 @@ async function load(dim = false) {
   // Range changes dim the old render while loading; the 5-second refresh doesn't.
   if (dim) document.getElementById("app").classList.add("loading");
   try {
-    const r = await fetch(`/slimctx/api/dashboard?range=${encodeURIComponent(state.range)}`, { cache: "no-store" });
+    const r = await fetch(`/siftctx/api/dashboard?range=${encodeURIComponent(state.range)}`, { cache: "no-store" });
     if (!r.ok) throw new Error(r.status);
     state.data = await r.json();
     lastOk = Date.now();
@@ -605,7 +605,7 @@ function setStatus(ok) {
   document.getElementById("dot").classList.toggle("live", ok);
   document.getElementById("status").textContent = ok
     ? "Live · updates every 5 seconds"
-    : (lastOk ? "Can't reach Slimctx · showing last data" : "Can't reach Slimctx");
+    : (lastOk ? "Can't reach Siftctx · showing last data" : "Can't reach Siftctx");
 }
 
 document.getElementById("ranges").addEventListener("click", (e) => {
@@ -628,7 +628,7 @@ window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer
 async function api(path, opts = {}) {
   const r = await fetch(path, {
     ...opts,
-    headers: { "content-type": "application/json", "x-slimctx-token": TOKEN, ...(opts.headers || {}) },
+    headers: { "content-type": "application/json", "x-siftctx-token": TOKEN, ...(opts.headers || {}) },
   });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
@@ -672,11 +672,11 @@ async function loadMemories() {
   const q = document.getElementById("mem-search").value.trim();
   const list = document.getElementById("mem-list");
   try {
-    const { memories } = await api(`/slimctx/api/memories${q ? "?q=" + encodeURIComponent(q) : ""}`);
+    const { memories } = await api(`/siftctx/api/memories${q ? "?q=" + encodeURIComponent(q) : ""}`);
     document.getElementById("mem-sub").textContent =
       memories.length ? `${memories.length} ${q ? "matching" : "saved"}` : "";
     if (!memories.length) {
-      list.replaceChildren(emptyNote(q ? "No memories match." : "No memories yet. Agents save them with the slimctx_memory_save tool, or add one above."));
+      list.replaceChildren(emptyNote(q ? "No memories match." : "No memories yet. Agents save them with the siftctx_memory_save tool, or add one above."));
       return;
     }
     list.replaceChildren(...memories.map((m) => {
@@ -690,7 +690,7 @@ async function loadMemories() {
       const actions = el("div", { class: "actions" });
       actions.append(button("Delete", "", async () => {
         if (!confirm("Delete this memory?")) return;
-        await api(`/slimctx/api/memories/${m.id}`, { method: "DELETE" });
+        await api(`/siftctx/api/memories/${m.id}`, { method: "DELETE" });
         toast("Memory deleted");
         loadMemories();
       }));
@@ -706,7 +706,7 @@ document.getElementById("mem-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const text = document.getElementById("mem-text");
   try {
-    await api("/slimctx/api/memories", { method: "POST", body: JSON.stringify({
+    await api("/siftctx/api/memories", { method: "POST", body: JSON.stringify({
       text: text.value, kind: document.getElementById("mem-kind").value,
       project: document.getElementById("mem-project").value,
     }) });
@@ -720,7 +720,7 @@ document.getElementById("mem-form").addEventListener("submit", async (e) => {
 async function loadLearned() {
   const list = document.getElementById("learned-list");
   try {
-    const { corrections } = await api("/slimctx/api/corrections");
+    const { corrections } = await api("/siftctx/api/corrections");
     const count = document.getElementById("learned-count");
     count.hidden = !corrections.length;
     count.textContent = corrections.length;
@@ -736,7 +736,7 @@ async function loadLearned() {
         `${c.count > 1 ? `Said ${c.count} times · ` : ""}${c.project || "no project"} · ${c.agent || "agent"} · ${ago(c.last_seen)}`));
       const actions = el("div", { class: "actions" });
       const act = (action, msg) => async () => {
-        await api(`/slimctx/api/corrections/${c.id}`, { method: "POST", body: JSON.stringify({ action }) });
+        await api(`/siftctx/api/corrections/${c.id}`, { method: "POST", body: JSON.stringify({ action }) });
         toast(msg);
         loadLearned();
       };
@@ -775,7 +775,7 @@ function renderSettings() {
   }));
 }
 async function loadSettings() {
-  try { settingsData = await api("/slimctx/api/settings"); renderSettings(); }
+  try { settingsData = await api("/siftctx/api/settings"); renderSettings(); }
   catch (e) { document.getElementById("settings-list").replaceChildren(emptyNote("Couldn't load settings: " + e.message)); }
 }
 function collectSettings(useDefaults) {
@@ -789,7 +789,7 @@ function collectSettings(useDefaults) {
 }
 async function saveSettings(values) {
   try {
-    settingsData = await api("/slimctx/api/settings", { method: "POST", body: JSON.stringify(values) });
+    settingsData = await api("/siftctx/api/settings", { method: "POST", body: JSON.stringify(values) });
     renderSettings();
     toast("Settings saved. They apply right away.");
   } catch (err) { toast("Couldn't save: " + err.message); }
@@ -818,8 +818,8 @@ window.addEventListener("hashchange", showTab);
 showTab();
 loadLearned();
 
-// Has Slimctx ever seen a request? Decides whether to show "Get started".
-fetch("/slimctx/stats").then((r) => r.json()).then((s) => { state.everUsed = s.requests > 0; render(); }).catch(() => {});
+// Has Siftctx ever seen a request? Decides whether to show "Get started".
+fetch("/siftctx/stats").then((r) => r.json()).then((s) => { state.everUsed = s.requests > 0; render(); }).catch(() => {});
 
 load();
 setInterval(() => { if (!document.hidden) load(); }, 5000);

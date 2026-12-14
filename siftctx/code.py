@@ -142,7 +142,7 @@ def compress_code(text: str, terms: frozenset[str]) -> str:
                 indent = re.match(r"\s*", next((b for b in body if b.strip()), "")).group(0)
                 marker = "# " if lang == "python" else "// "
                 out.append(
-                    f"{indent}{marker}[slimctx: {end - start + 1} lines of body omitted "
+                    f"{indent}{marker}[siftctx: {end - start + 1} lines of body omitted "
                     f"(lines {start + 1}-{end + 1})]"
                 )
                 if lang == "python":

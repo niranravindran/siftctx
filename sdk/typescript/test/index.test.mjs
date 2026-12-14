@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compress, isRunning, slimctxBaseURL } from "../dist/index.js";
+import { compress, isRunning, siftctxBaseURL } from "../dist/index.js";
 
 test("base URLs", () => {
   const o = { proxyUrl: "http://127.0.0.1:9000/" };
-  assert.equal(slimctxBaseURL("anthropic", o), "http://127.0.0.1:9000");
-  assert.equal(slimctxBaseURL("openai", o), "http://127.0.0.1:9000/v1");
-  assert.equal(slimctxBaseURL("copilot", o), "http://127.0.0.1:9000/copilot");
+  assert.equal(siftctxBaseURL("anthropic", o), "http://127.0.0.1:9000");
+  assert.equal(siftctxBaseURL("openai", o), "http://127.0.0.1:9000/v1");
+  assert.equal(siftctxBaseURL("copilot", o), "http://127.0.0.1:9000/copilot");
 });
 
 test("compress posts to the proxy and maps the result", async () => {
@@ -19,7 +19,7 @@ test("compress posts to the proxy and maps the result", async () => {
     }));
   };
   const r = await compress([{ type: "y" }], { proxyUrl: "http://p", format: "input", fetch: fakeFetch });
-  assert.equal(seen.url, "http://p/slimctx/api/compress");
+  assert.equal(seen.url, "http://p/siftctx/api/compress");
   assert.deepEqual(seen.body, { input: [{ type: "y" }] });
   assert.equal(r.tokensSaved, 90);
   assert.deepEqual(r.messages, [{ type: "x" }]);

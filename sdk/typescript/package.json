@@ -1,7 +1,7 @@
 {
-  "name": "slimctx",
+  "name": "siftctx",
   "version": "0.2.0",
-  "description": "TypeScript client for Slimctx: compress LLM tool output through the local Slimctx proxy.",
+  "description": "TypeScript client for Siftctx: compress LLM tool output through the local Siftctx proxy.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "dist/index.js",

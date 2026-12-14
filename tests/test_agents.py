@@ -5,10 +5,10 @@ import pytest
 import zstandard
 from starlette.testclient import TestClient
 
-import slimctx.wrap as wrap
-from slimctx import compress_input
-from slimctx.proxy import build_app, route_for
-from slimctx.store import default_store
+import siftctx.wrap as wrap
+from siftctx import compress_input
+from siftctx.proxy import build_app, route_for
+from siftctx.store import default_store
 from tests.test_compress import big_log
 
 
@@ -37,7 +37,7 @@ def responses_input(output, tool="shell"):
 def test_codex_function_output_compressed():
     r = compress_input(responses_input(big_log()))
     out = r.messages[-1]["output"]
-    assert out.startswith("[slimctx ref=") and "FATAL disk full" in out
+    assert out.startswith("[siftctx ref=") and "FATAL disk full" in out
     assert r.items[0].tool == "shell"
 
 
@@ -128,7 +128,7 @@ def test_copilot_request_compressed():
     ]
     client.post("/copilot/chat/completions", json={"model": "gpt-4.1", "messages": msgs})
     assert seen["url"] == "https://api.githubcopilot.com/chat/completions"
-    assert seen["body"]["messages"][-1]["content"].startswith("[slimctx ref=")
+    assert seen["body"]["messages"][-1]["content"].startswith("[siftctx ref=")
     agents = default_store().dashboard(0, 3600)["by_agent"]
     assert agents[0]["name"] == "copilot" and agents[0]["saved"] > 0
 
@@ -145,8 +145,8 @@ def test_dashboard_page_and_api():
             "messages": [{"role": "tool", "tool_call_id": "x", "content": big_log()}],
         },
     )
-    assert "Slimctx dashboard" in client.get("/slimctx").text
-    data = client.get("/slimctx/api/dashboard?range=7d").json()
+    assert "Siftctx dashboard" in client.get("/siftctx").text
+    data = client.get("/siftctx/api/dashboard?range=7d").json()
     assert data["range"] == "7d" and data["bucket_seconds"] == 6 * 3600
     assert data["summary"]["requests"] == 1 and data["summary"]["tokens_saved"] > 0
     assert data["by_kind"][0]["name"] == "lines"
@@ -169,7 +169,7 @@ def test_codex_command_selects_proxy_provider(fake_bins):
     cmd, _ = wrap.codex_command(9000, ["exec", "hi"])
     joined = " ".join(cmd)
     assert 'base_url="http://127.0.0.1:9000/v1"' in joined
-    assert "requires_openai_auth=true" in joined and 'model_provider="slimctx"' in cmd
+    assert "requires_openai_auth=true" in joined and 'model_provider="siftctx"' in cmd
     assert cmd[-2:] == ["exec", "hi"]
 
 
@@ -217,7 +217,7 @@ def test_shared_proxy_stopped_only_by_last_session(monkeypatch):
     ],
 )
 def test_cli_wrap_port_parsing(monkeypatch, argv, port, extra):
-    from slimctx import cli
+    from siftctx import cli
 
     calls = []
     monkeypatch.setattr(

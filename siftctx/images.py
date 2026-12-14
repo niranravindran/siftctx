@@ -3,11 +3,11 @@
 Providers bill images by pixel count (Anthropic: about width × height / 750
 tokens, after scaling the long edge to at most 1568 px). Sending a 4K
 screenshot costs the same as sending it already downscaled, but uses more
-bandwidth, and some providers bill the full size. Slimctx resizes images whose
+bandwidth, and some providers bill the full size. Siftctx resizes images whose
 long edge is over `max_edge` and re-encodes them, keeping whichever of PNG or
 JPEG is smaller (PNG for transparency).
 
-Needs Pillow (`pip install "slimctx[images]"`); without it images are left alone.
+Needs Pillow (`pip install "siftctx[images]"`); without it images are left alone.
 Image compression is not reversible: the model only sees the smaller image.
 """
 

@@ -1,4 +1,4 @@
-"""`slimctx doctor`: check that everything Slimctx needs is in place."""
+"""`siftctx doctor`: check that everything Siftctx needs is in place."""
 
 from __future__ import annotations
 
@@ -22,12 +22,12 @@ class Check:
 
 
 OPTIONAL = {
-    "mcp": ("retrieval and memory tools for agents", "slimctx[mcp]"),
-    "tiktoken": ("exact token counts (otherwise estimated)", "slimctx[tokens]"),
-    "PIL": ("image compression", "slimctx[images]"),
-    "fastembed": ("semantic search over originals", "slimctx[embeddings]"),
-    "llmlingua": ("model-based prose compression", "slimctx[prose]"),
-    "pystray": ("tray icon", "slimctx[tray]"),
+    "mcp": ("retrieval and memory tools for agents", "siftctx[mcp]"),
+    "tiktoken": ("exact token counts (otherwise estimated)", "siftctx[tokens]"),
+    "PIL": ("image compression", "siftctx[images]"),
+    "fastembed": ("semantic search over originals", "siftctx[embeddings]"),
+    "llmlingua": ("model-based prose compression", "siftctx[prose]"),
+    "pystray": ("tray icon", "siftctx[tray]"),
 }
 
 AGENT_BINARIES = {
@@ -47,8 +47,8 @@ UPSTREAMS = {
 
 
 def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> list[Check]:
-    from slimctx import __version__, config
-    from slimctx.store import Store, home_dir
+    from siftctx import __version__, config
+    from siftctx.store import Store, home_dir
 
     checks: list[Check] = []
     py = sys.version_info
@@ -59,7 +59,7 @@ def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> lis
             f"{py.major}.{py.minor}.{py.micro} ({sys.executable})",
         )
     )
-    checks.append(Check(OK, "Slimctx", __version__))
+    checks.append(Check(OK, "Siftctx", __version__))
 
     try:
         home = home_dir()
@@ -85,14 +85,14 @@ def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> lis
             checks.append(Check(WARN, f"Optional: {module}", f"missing - {what} (install {extra})"))
 
     try:
-        r = httpx.get(f"http://127.0.0.1:{port}/slimctx/health", timeout=1)
+        r = httpx.get(f"http://127.0.0.1:{port}/siftctx/health", timeout=1)
         info = r.json()
         version = info.get("version", "?")
         status = OK if version == __version__ else WARN
         extra = "" if status == OK else f" (this install is {__version__}; restart the proxy)"
         checks.append(Check(status, "Proxy", f"running on port {port}, version {version}{extra}"))
     except (httpx.HTTPError, ValueError):
-        from slimctx import connect
+        from siftctx import connect
 
         linked = connect.connected()
         if linked:
@@ -102,7 +102,7 @@ def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> lis
                     FAIL,
                     "Proxy",
                     f"not running, but {', '.join(linked)} are connected to it. Start it with "
-                    "`slimctx service install`, or undo with `slimctx disconnect`",
+                    "`siftctx service install`, or undo with `siftctx disconnect`",
                 )
             )
         else:
@@ -110,10 +110,10 @@ def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> lis
                 Check(
                     WARN,
                     "Proxy",
-                    f"not running on port {port} (starts automatically with `slimctx wrap`)",
+                    f"not running on port {port} (starts automatically with `siftctx wrap`)",
                 )
             )
-    from slimctx import connect as _connect
+    from siftctx import connect as _connect
 
     if _connect.connected():
         checks.append(
@@ -132,7 +132,7 @@ def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> lis
             version = "installed"
         checks.append(Check(OK, label, version))
 
-    if network and not os.environ.get("SLIMCTX_OFFLINE"):
+    if network and not os.environ.get("SIFTCTX_OFFLINE"):
         for name, url in UPSTREAMS.items():
             try:
                 httpx.head(url, timeout=5)
@@ -141,7 +141,7 @@ def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> lis
                 checks.append(Check(WARN, f"Reach {name}", f"{url}: {type(exc).__name__}"))
 
     if mcp:
-        from slimctx.mcp_install import status
+        from siftctx.mcp_install import status
 
         for agent, state in status().items():
             if state == "not installed":
@@ -151,7 +151,7 @@ def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> lis
 
 
 def print_report(checks: list[Check]) -> int:
-    from slimctx import ui
+    from siftctx import ui
 
     marks = {OK: ui.green(ui.OK), WARN: ui.yellow(ui.WARN), FAIL: ui.red(ui.FAIL)}
     width = max(len(c.name) for c in checks)

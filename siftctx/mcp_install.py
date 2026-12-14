@@ -1,7 +1,7 @@
-"""`slimctx mcp install|uninstall|status`: register the Slimctx MCP server with agents.
+"""`siftctx mcp install|uninstall|status`: register the Siftctx MCP server with agents.
 
-This is the permanent alternative to `slimctx wrap`'s per-launch setup, and the
-only way for agents Slimctx can't wrap (Cursor, VS Code, Antigravity). It uses
+This is the permanent alternative to `siftctx wrap`'s per-launch setup, and the
+only way for agents Siftctx can't wrap (Cursor, VS Code, Antigravity). It uses
 each agent's own `mcp add` command where there is one, and otherwise edits the
 agent's MCP JSON file (a backup is written next to it first).
 """
@@ -16,15 +16,15 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-NAME = "slimctx"
+NAME = "siftctx"
 
 
 def _server() -> tuple[str, list[str]]:
-    args = ["-m", "slimctx", "mcp"]
+    args = ["-m", "siftctx", "mcp"]
     # Agents such as Codex start MCP servers with only a few environment
     # variables, so a custom data folder has to travel on the command line.
-    if os.environ.get("SLIMCTX_HOME"):
-        args += ["--home", os.environ["SLIMCTX_HOME"]]
+    if os.environ.get("SIFTCTX_HOME"):
+        args += ["--home", os.environ["SIFTCTX_HOME"]]
     return sys.executable, args
 
 
@@ -102,7 +102,7 @@ def _load(path: Path) -> dict:
         data = json.loads(text)
     except ValueError as exc:
         raise SystemExit(
-            f"{path} isn't plain JSON (it may contain comments), so Slimctx won't edit it. "
+            f"{path} isn't plain JSON (it may contain comments), so Siftctx won't edit it. "
             f"Add this server by hand: {json.dumps({NAME: JsonTarget(path, '', '').entry()})}"
         ) from exc
     if not isinstance(data, dict):
@@ -113,7 +113,7 @@ def _load(path: Path) -> dict:
 def _save(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
-        shutil.copy2(path, path.with_name(path.name + ".slimctx-backup"))
+        shutil.copy2(path, path.with_name(path.name + ".siftctx-backup"))
     path.write_text(json.dumps(data, indent=2) + "\n")
 
 

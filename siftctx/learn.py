@@ -2,7 +2,7 @@
 
 Corrections: when you tell an agent things like "don't use mocks here" or
 "always run the linter first", the proxy notices and saves the sentence.
-`slimctx learn` lists what it found; you choose which ones to keep, and they're
+`siftctx learn` lists what it found; you choose which ones to keep, and they're
 added to your project's instructions file (CLAUDE.md, AGENTS.md, GEMINI.md…) or
 to shared memory so every agent follows them from then on. Nothing is written
 to your files without that command.
@@ -17,7 +17,7 @@ import re
 import time
 from pathlib import Path
 
-from slimctx.store import Store, default_store
+from siftctx.store import Store, default_store
 
 CONCISE_INSTRUCTION = (
     "Be concise: answer directly, skip preamble and recaps, and don't repeat code or "
@@ -87,11 +87,11 @@ def set_status(ids: list[int], status: str, store: Store | None = None) -> None:
         store.execute("UPDATE corrections SET status = ? WHERE id = ?", (status, i))
 
 
-SECTION = "## Preferences learned by Slimctx"
+SECTION = "## Preferences learned by Siftctx"
 
 
 def apply_to_file(texts: list[str], path: Path) -> int:
-    """Append preferences under a Slimctx section in an instructions file. Returns lines added."""
+    """Append preferences under a Siftctx section in an instructions file. Returns lines added."""
     existing = path.read_text() if path.exists() else ""
     new = [t for t in texts if t not in existing]
     if not new:

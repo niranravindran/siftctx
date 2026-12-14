@@ -1,12 +1,12 @@
 [project]
-name = "slimctx"
+name = "siftctx"
 version = "0.2.0"
 description = "Shrink LLM context: compress tool output, logs and JSON before they reach the model, with reversible retrieval."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
-authors = [{ name = "The Slimctx Authors" }]
+authors = [{ name = "The Siftctx Authors" }]
 keywords = ["llm", "context", "compression", "tokens", "proxy", "mcp", "claude-code", "codex", "copilot"]
 classifiers = [
     "Development Status :: 3 - Alpha",
@@ -40,14 +40,14 @@ all = ["mcp>=1.2", "tiktoken>=0.7", "pillow>=10"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "mcp>=1.2", "pillow>=10", "ruff>=0.6"]
 
 [project.scripts]
-slimctx = "slimctx.cli:main"
+siftctx = "siftctx.cli:main"
 
 [build-system]
 requires = ["hatchling>=1.26"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["slimctx"]
+packages = ["siftctx"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

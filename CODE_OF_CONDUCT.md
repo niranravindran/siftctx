@@ -9,7 +9,8 @@ tolerated.
 
 ## Reporting
 
-Report unacceptable behavior privately to the maintainers through GitHub's
-[private reporting form](https://github.com/niranravindran/slimctx/security/advisories/new)
+Report unacceptable behavior privately to the maintainers at
+**siftctx@gmail.com**, or through GitHub's
+[private reporting form](https://github.com/niranravindran/siftctx/security/advisories/new)
 (start the title with "Conduct:"). Only maintainers can see these reports.
 All reports are reviewed and kept confidential.

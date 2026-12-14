@@ -1,6 +1,6 @@
-# Slimctx
+# Siftctx
 
-**Spend fewer tokens on tool output.** Slimctx is a local proxy for coding
+**Spend fewer tokens on tool output.** Siftctx is a local proxy for coding
 agents: Claude Code, Codex, GitHub Copilot CLI, Gemini CLI and OpenCode. It
 compresses bulky tool output (logs, command output, JSON, source files, long
 documents, screenshots) before it reaches the model. It keeps the parts that
@@ -8,15 +8,15 @@ matter (errors, warnings and anything matching what you asked) and stores the
 full original locally, so the model can fetch it back when it needs it.
 
 ```sh
-slimctx setup            # once: finds your agents and connects them
-slimctx wrap claude      # or: codex, copilot, gemini, opencode
-slimctx dashboard        # dollars and tokens saved, memory, settings
+siftctx setup            # once: finds your agents and connects them
+siftctx wrap claude      # or: codex, copilot, gemini, opencode
+siftctx dashboard        # dollars and tokens saved, memory, settings
 ```
 
 - **Runs on your machine.** Traffic goes from your agent to the local proxy and
   then to your provider, using your existing login. No telemetry.
 - **Nothing is lost.** Every compressed result carries a reference. The model
-  can call `slimctx_retrieve` to get the full text back, or search it.
+  can call `siftctx_retrieve` to get the full text back, or search it.
 - **Keeps prompt caching working.** Compression is deterministic, so older tool
   results compress the same way on every turn and the provider's cache keeps
   hitting. Results are also cached, so a long session adds very little time
@@ -34,81 +34,81 @@ Licensed under Apache-2.0.
 Requires Python 3.10+.
 
 ```sh
-uv tool install "slimctx[all]"          # once published
+uv tool install "siftctx[all]"          # once published
 uv tool install ".[all]"                # from a clone of this repo
-slimctx setup
+siftctx setup
 ```
 
 `[all]` adds the MCP tools (retrieve, search, memory), exact token counting
 and image compression. Other extras: `embeddings` (semantic search over
 originals), `prose` (model-based text compression with LLMLingua-2, a large
-download), `tray` (menu bar icon). `slimctx doctor` shows what's installed.
+download), `tray` (menu bar icon). `siftctx doctor` shows what's installed.
 
 ### First-time setup
 
-`slimctx setup` walks you through it, one question at a time:
+`siftctx setup` walks you through it, one question at a time:
 
 1. Finds the agents installed on this machine.
-2. Registers Slimctx's tools with each one, so they can fetch originals and
-   share memory even outside `slimctx wrap`.
-3. Optionally connects Claude Code and Codex permanently (`slimctx connect`),
-   so their IDE extensions use Slimctx too. This also starts the proxy at login.
+2. Registers Siftctx's tools with each one, so they can fetch originals and
+   share memory even outside `siftctx wrap`.
+3. Optionally connects Claude Code and Codex permanently (`siftctx connect`),
+   so their IDE extensions use Siftctx too. This also starts the proxy at login.
 4. Asks whether agents should give shorter answers, and whether your saved
    memories should be given to them automatically.
-5. Optionally adds shell aliases, so typing `claude` runs `slimctx wrap claude`.
+5. Optionally adds shell aliases, so typing `claude` runs `siftctx wrap claude`.
 
-Undo all of it with `slimctx setup --undo`. Your memories and history are kept.
-Run `slimctx` with no command any time to see status and the next steps.
+Undo all of it with `siftctx setup --undo`. Your memories and history are kept.
+Run `siftctx` with no command any time to see status and the next steps.
 
 ## Use it with your agent
 
 | Agent | Command | How it's routed | Uses your |
 |---|---|---|---|
-| Claude Code | `slimctx wrap claude` | `ANTHROPIC_BASE_URL` | Claude login or API key |
-| Codex | `slimctx wrap codex` | `-c model_provider=…` override | ChatGPT login or API key |
-| Copilot CLI | `slimctx wrap copilot` | `COPILOT_API_URL` | GitHub Copilot seat |
-| Copilot CLI, own key | `slimctx wrap copilot --byok anthropic --model …` | `COPILOT_PROVIDER_*` | `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` |
-| Gemini CLI | `slimctx wrap gemini` | `GOOGLE_GEMINI_BASE_URL`, `CODE_ASSIST_ENDPOINT` | Google login or API key |
-| OpenCode | `slimctx wrap opencode` | `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` | its configured providers |
+| Claude Code | `siftctx wrap claude` | `ANTHROPIC_BASE_URL` | Claude login or API key |
+| Codex | `siftctx wrap codex` | `-c model_provider=…` override | ChatGPT login or API key |
+| Copilot CLI | `siftctx wrap copilot` | `COPILOT_API_URL` | GitHub Copilot seat |
+| Copilot CLI, own key | `siftctx wrap copilot --byok anthropic --model …` | `COPILOT_PROVIDER_*` | `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` |
+| Gemini CLI | `siftctx wrap gemini` | `GOOGLE_GEMINI_BASE_URL`, `CODE_ASSIST_ENDPOINT` | Google login or API key |
+| OpenCode | `siftctx wrap opencode` | `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` | its configured providers |
 
 Anything after the agent name is passed to the agent, e.g.
-`slimctx wrap codex exec "fix the failing test"`. The wrapper doesn't modify
+`siftctx wrap codex exec "fix the failing test"`. The wrapper doesn't modify
 your agent's config files; its settings apply to that launch only. Each
-launch also gets Slimctx's MCP tools.
+launch also gets Siftctx's MCP tools.
 
 All wrapped sessions share one proxy (port 8787 by default; set it with
 `--port`). It starts with the first session and stops when the last one exits.
 
-### Terminal and IDE: `slimctx connect`
+### Terminal and IDE: `siftctx connect`
 
-`slimctx wrap` covers one launch. To use Slimctx in **every** session,
+`siftctx wrap` covers one launch. To use Siftctx in **every** session,
 including the IDE extensions, run:
 
 ```sh
-slimctx connect            # Claude Code and Codex, whichever are installed
-slimctx disconnect         # put everything back
+siftctx connect            # Claude Code and Codex, whichever are installed
+siftctx disconnect         # put everything back
 ```
 
 This starts the proxy at login and points the agents' own settings at it.
 The Claude Code extension for VS Code and JetBrains uses the same
 `~/.claude/settings.json` as the CLI, and the Codex IDE extension uses the same
 `~/.codex/config.toml`, so the IDE and terminal are both covered. Restart open
-IDE windows afterwards. Slimctx records exactly what it changed and keeps a
+IDE windows afterwards. Siftctx records exactly what it changed and keeps a
 backup, and it won't replace a gateway or model provider you've already set.
-While connected, those agents need the proxy running; `slimctx doctor` checks.
+While connected, those agents need the proxy running; `siftctx doctor` checks.
 
-| IDE agent | What Slimctx can do |
+| IDE agent | What Siftctx can do |
 |---|---|
-| Claude Code (VS Code, JetBrains) | Full compression with `slimctx connect`, plus tools |
-| Codex (VS Code, Cursor, Windsurf extension) | Full compression with `slimctx connect`, plus tools |
+| Claude Code (VS Code, JetBrains) | Full compression with `siftctx connect`, plus tools |
+| Codex (VS Code, Cursor, Windsurf extension) | Full compression with `siftctx connect`, plus tools |
 | Cline, Roo Code, Continue, Kilo Code | Full compression: set the provider's base URL to `http://127.0.0.1:8787` (Anthropic) or `http://127.0.0.1:8787/v1` (OpenAI), with the service running |
 | GitHub Copilot in VS Code, Cursor's own models, Antigravity | Tools only (memory, search, retrieve): their model requests don't go through a configurable endpoint |
 
-`slimctx mcp install --agent cursor` (or `vscode`, `windsurf`, `antigravity`)
-adds the tools; `slimctx setup` does this for every agent it finds.
+`siftctx mcp install --agent cursor` (or `vscode`, `windsurf`, `antigravity`)
+adds the tools; `siftctx setup` does this for every agent it finds.
 
 **Tested so far:** Claude Code and Codex have been run end to end through
-Slimctx, both with `slimctx wrap` and with `slimctx connect`'s settings (which
+Siftctx, both with `siftctx wrap` and with `siftctx connect`'s settings (which
 the IDE extensions share). The IDE extensions themselves and Cline/Continue
 haven't been tried yet. The Copilot CLI, Gemini CLI and OpenCode wrappers follow each tool's
 documented settings and are covered by unit tests, but haven't been run against
@@ -118,27 +118,27 @@ the real CLIs yet. Reports are welcome.
 
 - **Claude Code** normally keeps only the first 30,000 characters of command
   output and saves the rest to a file. The wrapper raises this to Claude Code's
-  maximum (128,000; set `SLIMCTX_CLAUDE_BASH_OUTPUT_CHARS` to change it, or `0`
-  to leave it alone), so Slimctx sees the whole output and keeps the lines
+  maximum (128,000; set `SIFTCTX_CLAUDE_BASH_OUTPUT_CHARS` to change it, or `0`
+  to leave it alone), so Siftctx sees the whole output and keeps the lines
   that matter instead of a blind cut.
 - **Codex** does the same kind of truncation. The wrapper raises its
-  `tool_output_token_limit` to 40,000 (`SLIMCTX_CODEX_TOOL_OUTPUT_LIMIT`).
+  `tool_output_token_limit` to 40,000 (`SIFTCTX_CODEX_TOOL_OUTPUT_LIMIT`).
   Codex's shell tool also caps output at around 12,000 tokens on its own, and
-  anything Codex drops never reaches Slimctx. Slimctx's tools are pre-approved
+  anything Codex drops never reaches Siftctx. Siftctx's tools are pre-approved
   in Codex because they only read stored output or save a local note.
 - **Copilot CLI** Business, Enterprise or data-residency seats may use a
-  different API host. Set `SLIMCTX_COPILOT_UPSTREAM` to it.
+  different API host. Set `SIFTCTX_COPILOT_UPSTREAM` to it.
 
 ## Dashboard
 
 ```sh
-slimctx dashboard
+siftctx dashboard
 ```
 
-Opens `http://127.0.0.1:8787/slimctx`. It has four tabs:
+Opens `http://127.0.0.1:8787/siftctx`. It has four tabs:
 
 - **Savings:** tokens saved over time, by agent, by content type and by tool,
-  plus recent requests and the time Slimctx adds per request. Every chart has a
+  plus recent requests and the time Siftctx adds per request. Every chart has a
   table view. It updates every 5 seconds.
 - **Memory:** search, add and delete the notes your agents share.
 - **Learned:** corrections you've given your agents ("don't use mocks here").
@@ -151,7 +151,7 @@ that's embedded in the page, so other websites can't read or change anything.
 
 ## Dollars saved and the status bar
 
-The dashboard, `slimctx stats`, the tray icon and the status bar estimate what
+The dashboard, `siftctx stats`, the tray icon and the status bar estimate what
 the removed tokens would have cost at API list prices. Output that's resent on
 later turns is usually a prompt-cache hit, so those repeats are counted at the
 cheaper cache-read price, not the full input price. On a subscription plan
@@ -166,40 +166,40 @@ tokens, `[input, cache read]`); the dashboard lists models without a price:
 "gpt-5" = [1.25, 0.125]   # applies to any model name containing "gpt-5"
 ```
 
-`slimctx wrap claude` shows savings in Claude Code's status bar
-(`slimctx ↓ $0.38 saved this session | $4.10 today`), unless you already have
+`siftctx wrap claude` shows savings in Claude Code's status bar
+(`siftctx ↓ $0.38 saved this session | $4.10 today`), unless you already have
 a status line of your own. Anything else can show the same line with
-`slimctx statusline`, e.g. in tmux:
-`set -g status-right '#(slimctx statusline --today)'`.
+`siftctx statusline`, e.g. in tmux:
+`set -g status-right '#(siftctx statusline --today)'`.
 
 ## Memory and learning
 
-Agents get two tools: `slimctx_memory_save` and `slimctx_memory_search`.
+Agents get two tools: `siftctx_memory_save` and `siftctx_memory_search`.
 Memories are stored per project (the folder name) or for all projects, in
-`~/.slimctx/store.db`, and every agent sees the same ones.
+`~/.siftctx/store.db`, and every agent sees the same ones.
 
 ```sh
-slimctx memory add "Migrations need a data-team review" --kind decision
-slimctx memory search migrations
-slimctx memory list
+siftctx memory add "Migrations need a data-team review" --kind decision
+siftctx memory search migrations
+siftctx memory list
 ```
 
 Turn on **Give agents your saved memories automatically** (dashboard Settings,
 or `inject_memories = true`) to add them to every request.
 
-Slimctx also notices when you correct an agent ("don't…", "always…", "stop…",
+Siftctx also notices when you correct an agent ("don't…", "always…", "stop…",
 "use X instead") and keeps a list. Review it in the dashboard, or:
 
 ```sh
-slimctx learn                      # list what's been noticed
-slimctx learn --apply CLAUDE.md    # add them to an instructions file
-slimctx learn --to-memory          # or save them as shared memories
+siftctx learn                      # list what's been noticed
+siftctx learn --apply CLAUDE.md    # add them to an instructions file
+siftctx learn --to-memory          # or save them as shared memories
 ```
 
 ## Use it as a library
 
 ```python
-from slimctx import compress, compress_input, compress_contents
+from siftctx import compress, compress_input, compress_contents
 
 result = compress(messages)  # Anthropic or OpenAI Chat message lists
 result = compress_input(input_items)  # OpenAI Responses API `input`
@@ -212,7 +212,7 @@ Or have an existing SDK client compress automatically, in your own process
 
 ```python
 from anthropic import Anthropic
-from slimctx.integrations import wrap_anthropic
+from siftctx.integrations import wrap_anthropic
 
 client = wrap_anthropic(Anthropic())  # also wrap_openai(OpenAI())
 ```
@@ -224,20 +224,20 @@ runs in Docker: `docker compose up` (it's published on `127.0.0.1:8787` only).
 
 | Command | What it does |
 |---|---|
-| `slimctx connect` / `disconnect` | Use Slimctx in every Claude Code / Codex session, including IDE extensions |
-| `slimctx doctor` | Check Python, optional extras, the proxy and installed agents |
-| `slimctx perf` | Time Slimctx adds per request (median, p90, p99) |
-| `slimctx bench` | Compression on built-in sample outputs |
-| `slimctx stats` | Totals as JSON, including estimated dollars saved |
-| `slimctx statusline` | One-line savings summary for status bars |
-| `slimctx search <text>` | Search every stored original |
-| `slimctx retrieve <ref> [--query text]` | Print a stored original |
-| `slimctx mcp install\|uninstall\|status [--agent name]` | Register the MCP tools with agents permanently |
-| `slimctx service install\|uninstall\|status` | Start the proxy at login |
-| `slimctx tray` | Savings in the menu bar / system tray |
-| `slimctx proxy` | Run the proxy yourself (`ANTHROPIC_BASE_URL=http://127.0.0.1:8787`, `OPENAI_BASE_URL=http://127.0.0.1:8787/v1`) |
-| `slimctx compress file.json` | Compress a saved message list |
-| `slimctx config` | Show the config file and its contents |
+| `siftctx connect` / `disconnect` | Use Siftctx in every Claude Code / Codex session, including IDE extensions |
+| `siftctx doctor` | Check Python, optional extras, the proxy and installed agents |
+| `siftctx perf` | Time Siftctx adds per request (median, p90, p99) |
+| `siftctx bench` | Compression on built-in sample outputs |
+| `siftctx stats` | Totals as JSON, including estimated dollars saved |
+| `siftctx statusline` | One-line savings summary for status bars |
+| `siftctx search <text>` | Search every stored original |
+| `siftctx retrieve <ref> [--query text]` | Print a stored original |
+| `siftctx mcp install\|uninstall\|status [--agent name]` | Register the MCP tools with agents permanently |
+| `siftctx service install\|uninstall\|status` | Start the proxy at login |
+| `siftctx tray` | Savings in the menu bar / system tray |
+| `siftctx proxy` | Run the proxy yourself (`ANTHROPIC_BASE_URL=http://127.0.0.1:8787`, `OPENAI_BASE_URL=http://127.0.0.1:8787/v1`) |
+| `siftctx compress file.json` | Compress a saved message list |
+| `siftctx config` | Show the config file and its contents |
 
 ## How it works
 
@@ -257,20 +257,20 @@ runs in Docker: `docker compose up` (it's published on `127.0.0.1:8787` only).
      method, or LLMLingua-2 if installed and enabled.
    - **Images:** screenshots larger than the model will use are scaled down.
 3. If that saves at least 20%, the result is replaced. A header carries a
-   reference the model can pass to `slimctx_retrieve` (optionally with a
+   reference the model can pass to `siftctx_retrieve` (optionally with a
    search query, which returns the best-matching passages), and the original
-   goes to `~/.slimctx/store.db`.
+   goes to `~/.siftctx/store.db`.
 4. The request goes on to your provider; the response streams straight back.
 
 ### Performance
 
-Agents resend the whole conversation on every turn. Slimctx remembers what it
+Agents resend the whole conversation on every turn. Siftctx remembers what it
 has already compressed, so only new tool output costs time. In a test with a
 6 MB, 300-message conversation, the first pass took about 700 ms and each
-later turn about 20 ms. `slimctx perf` shows the real numbers for your
+later turn about 20 ms. `siftctx perf` shows the real numbers for your
 sessions.
 
-`slimctx bench` runs the compressors on generated sample outputs. These are
+`siftctx bench` runs the compressors on generated sample outputs. These are
 repetitive by design, so expect lower savings on real output:
 
 | Sample | Saved | Key line kept |
@@ -283,7 +283,7 @@ repetitive by design, so expect lower savings on real output:
 
 ## Configuration
 
-Settings live in `~/.slimctx/config.toml`. The dashboard's Settings tab edits
+Settings live in `~/.siftctx/config.toml`. The dashboard's Settings tab edits
 it, or you can edit it by hand. Changes are picked up without a restart.
 
 ```toml
@@ -316,17 +316,17 @@ Environment variables:
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SLIMCTX_HOME` | `~/.slimctx` | Data folder: store, config, logs |
-| `SLIMCTX_ANTHROPIC_UPSTREAM` | `https://api.anthropic.com` | |
-| `SLIMCTX_OPENAI_UPSTREAM` | `https://api.openai.com` | |
-| `SLIMCTX_CHATGPT_UPSTREAM` | `https://chatgpt.com/backend-api/codex` | Codex signed in with ChatGPT |
-| `SLIMCTX_COPILOT_UPSTREAM` | `https://api.githubcopilot.com` | |
-| `SLIMCTX_GEMINI_UPSTREAM` | `https://generativelanguage.googleapis.com` | Gemini API key |
-| `SLIMCTX_CODE_ASSIST_UPSTREAM` | `https://cloudcode-pa.googleapis.com` | Gemini signed in with Google |
-| `SLIMCTX_CLAUDE_BASH_OUTPUT_CHARS` | `128000` | See Claude Code notes |
-| `SLIMCTX_CODEX_TOOL_OUTPUT_LIMIT` | `40000` | See Codex notes |
-| `SLIMCTX_PROJECT` | current folder name | Project name for memories and the dashboard |
-| `SLIMCTX_DUMP_DIR` | unset | Save incoming requests for debugging (contains your conversation) |
+| `SIFTCTX_HOME` | `~/.siftctx` | Data folder: store, config, logs |
+| `SIFTCTX_ANTHROPIC_UPSTREAM` | `https://api.anthropic.com` | |
+| `SIFTCTX_OPENAI_UPSTREAM` | `https://api.openai.com` | |
+| `SIFTCTX_CHATGPT_UPSTREAM` | `https://chatgpt.com/backend-api/codex` | Codex signed in with ChatGPT |
+| `SIFTCTX_COPILOT_UPSTREAM` | `https://api.githubcopilot.com` | |
+| `SIFTCTX_GEMINI_UPSTREAM` | `https://generativelanguage.googleapis.com` | Gemini API key |
+| `SIFTCTX_CODE_ASSIST_UPSTREAM` | `https://cloudcode-pa.googleapis.com` | Gemini signed in with Google |
+| `SIFTCTX_CLAUDE_BASH_OUTPUT_CHARS` | `128000` | See Claude Code notes |
+| `SIFTCTX_CODEX_TOOL_OUTPUT_LIMIT` | `40000` | See Codex notes |
+| `SIFTCTX_PROJECT` | current folder name | Project name for memories and the dashboard |
+| `SIFTCTX_DUMP_DIR` | unset | Save incoming requests for debugging (contains your conversation) |
 
 ## Contributing
 

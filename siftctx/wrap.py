@@ -1,12 +1,12 @@
-"""`slimctx wrap <agent>`: run a coding agent through the local proxy.
+"""`siftctx wrap <agent>`: run a coding agent through the local proxy.
 
 Nothing in the agent's own config files is changed: the proxy address and the
 retrieval MCP server are passed as environment variables and command-line
 options for that one launch only.
 
 One proxy is shared by every wrapped session. It is started by the first
-`slimctx wrap` and stopped when the last wrapped session exits. A proxy you
-started yourself with `slimctx proxy` is never stopped by a wrapper.
+`siftctx wrap` and stopped when the last wrapped session exits. A proxy you
+started yourself with `siftctx proxy` is never stopped by a wrapper.
 """
 
 from __future__ import annotations
@@ -24,15 +24,15 @@ from pathlib import Path
 
 import httpx
 
-from slimctx.store import home_dir
+from siftctx.store import home_dir
 
 # ---------------------------------------------------------------- shared proxy
 
 
 def proxy_healthy(port: int) -> bool:
     try:
-        r = httpx.get(f"http://127.0.0.1:{port}/slimctx/health", timeout=0.5)
-        return r.status_code == 200 and r.json().get("service") == "slimctx"
+        r = httpx.get(f"http://127.0.0.1:{port}/siftctx/health", timeout=0.5)
+        return r.status_code == 200 and r.json().get("service") == "siftctx"
     except (httpx.HTTPError, ValueError):
         return False
 
@@ -63,7 +63,7 @@ def ensure_proxy(port: int) -> None:
         return
     log = open(home_dir() / "proxy.log", "ab")
     proc = subprocess.Popen(
-        [sys.executable, "-m", "slimctx", "proxy", "--port", str(port)],
+        [sys.executable, "-m", "siftctx", "proxy", "--port", str(port)],
         stdout=log,
         stderr=log,
         stdin=subprocess.DEVNULL,
@@ -78,7 +78,7 @@ def ensure_proxy(port: int) -> None:
         time.sleep(0.1)
     proc.terminate()
     _pidfile(port).unlink(missing_ok=True)
-    raise SystemExit(f"slimctx proxy did not start; see {home_dir() / 'proxy.log'}")
+    raise SystemExit(f"siftctx proxy did not start; see {home_dir() / 'proxy.log'}")
 
 
 def _register(port: int) -> Path:
@@ -114,26 +114,26 @@ def _mcp_available() -> bool:
 
 
 def _mcp_command() -> tuple[str, list[str]]:
-    return sys.executable, ["-m", "slimctx", "mcp"]
+    return sys.executable, ["-m", "siftctx", "mcp"]
 
 
 def _mcp_env() -> dict[str, str]:
     """Environment for the MCP server. Some agents (Codex) start MCP servers with
     only a few variables, so pass the data folder and project explicitly."""
-    from slimctx.store import home_dir
+    from siftctx.store import home_dir
 
-    return {"SLIMCTX_HOME": str(home_dir()), "SLIMCTX_PROJECT": _project()}
+    return {"SIFTCTX_HOME": str(home_dir()), "SIFTCTX_PROJECT": _project()}
 
 
 def run_agent(port: int, cmd: list[str], env: dict[str, str], label: str) -> int:
     ensure_proxy(port)
     marker = _register(port)
     print(
-        f"slimctx: {label} -> proxy on port {port} (dashboard: http://127.0.0.1:{port}/slimctx)",
+        f"siftctx: {label} -> proxy on port {port} (dashboard: http://127.0.0.1:{port}/siftctx)",
         file=sys.stderr,
     )
     if not _mcp_available():
-        print("slimctx: 'mcp' not installed, so retrieval of originals is off.", file=sys.stderr)
+        print("siftctx: 'mcp' not installed, so retrieval of originals is off.", file=sys.stderr)
 
     # Turn SIGTERM/SIGHUP (terminal closed, `kill`) into a normal exit so the
     # finally block runs and a managed proxy isn't left behind.
@@ -161,7 +161,7 @@ def _require(binary: str, hint: str) -> str:
 
 
 def _project() -> str:
-    from slimctx.memory import current_project
+    from siftctx.memory import current_project
 
     return current_project()
 
@@ -181,7 +181,7 @@ def _claude_has_statusline() -> bool:
     return False
 
 
-CLAUDE_BASH_OUTPUT_CHARS = int(os.environ.get("SLIMCTX_CLAUDE_BASH_OUTPUT_CHARS", "128000"))
+CLAUDE_BASH_OUTPUT_CHARS = int(os.environ.get("SIFTCTX_CLAUDE_BASH_OUTPUT_CHARS", "128000"))
 
 
 def claude_command(
@@ -193,13 +193,13 @@ def claude_command(
         command, args = _mcp_command()
         path.write_text(
             json.dumps(
-                {"mcpServers": {"slimctx": {"command": command, "args": args, "env": _mcp_env()}}},
+                {"mcpServers": {"siftctx": {"command": command, "args": args, "env": _mcp_env()}}},
                 indent=2,
             )
         )
         cmd += ["--mcp-config", str(path)]
     # Claude Code keeps only the first ~30K characters of command output inline
-    # and spills the rest to a file. Let more through so Slimctx can keep the
+    # and spills the rest to a file. Let more through so Siftctx can keep the
     # lines that matter instead (128K is Claude Code's maximum).
     if "--settings" not in extra:
         settings: dict = {}
@@ -211,7 +211,7 @@ def claude_command(
             settings["statusLine"] = {
                 "type": "command",
                 "command": " ".join(
-                    shlex.quote(a) for a in [command, "-m", "slimctx", "statusline"]
+                    shlex.quote(a) for a in [command, "-m", "siftctx", "statusline"]
                 ),
             }
         if settings:
@@ -219,7 +219,7 @@ def claude_command(
     env = dict(os.environ, ANTHROPIC_BASE_URL=f"http://127.0.0.1:{port}")
     # Tag requests with the project, for the dashboard and project memories.
     headers = [h for h in env.get("ANTHROPIC_CUSTOM_HEADERS", "").splitlines() if h.strip()]
-    headers.append(f"X-Slimctx-Project: {_project()}")
+    headers.append(f"X-Siftctx-Project: {_project()}")
     env["ANTHROPIC_CUSTOM_HEADERS"] = "\n".join(headers)
     return cmd + extra, env
 
@@ -227,7 +227,7 @@ def claude_command(
 # ---------------------------------------------------------------- Codex
 
 
-CODEX_TOOL_OUTPUT_LIMIT = int(os.environ.get("SLIMCTX_CODEX_TOOL_OUTPUT_LIMIT", "40000"))
+CODEX_TOOL_OUTPUT_LIMIT = int(os.environ.get("SIFTCTX_CODEX_TOOL_OUTPUT_LIMIT", "40000"))
 
 
 def _toml_str(value: str) -> str:
@@ -255,22 +255,22 @@ def codex_command(
         auth = "requires_openai_auth=true"
     else:
         auth = 'env_key="OPENAI_API_KEY"'
-    headers = f'http_headers={{"X-Slimctx-Project"={_toml_str(_project())}}}'
-    provider = f'{{name="Slimctx",base_url={base},wire_api="responses",{auth},{headers}}}'
-    cmd += ["-c", f"model_providers.slimctx={provider}", "-c", 'model_provider="slimctx"']
+    headers = f'http_headers={{"X-Siftctx-Project"={_toml_str(_project())}}}'
+    provider = f'{{name="Siftctx",base_url={base},wire_api="responses",{auth},{headers}}}'
+    cmd += ["-c", f"model_providers.siftctx={provider}", "-c", 'model_provider="siftctx"']
     # Codex cuts long tool output to its first and last lines before sending,
     # which drops errors in the middle. Let the full output through so the proxy
     # can keep the important lines (and store the rest for retrieval).
     cmd += ["-c", f"tool_output_token_limit={CODEX_TOOL_OUTPUT_LIMIT}"]
     if _mcp_available():
         command, args = _mcp_command()
-        # Slimctx's tools only read stored output or save a local note, so they
+        # Siftctx's tools only read stored output or save a local note, so they
         # don't need a confirmation prompt (which non-interactive `codex exec` can't show).
         server = (
             f"{{command={_toml_str(command)},args={json.dumps(args)},"
             f'default_tools_approval_mode="approve",env={_toml_table(_mcp_env())}}}'
         )
-        cmd += ["-c", f"mcp_servers.slimctx={server}"]
+        cmd += ["-c", f"mcp_servers.siftctx={server}"]
     return cmd + extra, dict(os.environ)
 
 
@@ -292,7 +292,7 @@ def copilot_command(
 
     Default (your Copilot seat): Copilot CLI reads COPILOT_API_URL as the base for
     its own hosted API and keeps using your GitHub sign-in; the proxy forwards to
-    https://api.githubcopilot.com (override with SLIMCTX_COPILOT_UPSTREAM for an
+    https://api.githubcopilot.com (override with SIFTCTX_COPILOT_UPSTREAM for an
     Enterprise or data-residency host).
 
     --byok anthropic|openai (your own API key): uses Copilot's bring-your-own-key
@@ -308,7 +308,7 @@ def copilot_command(
             json.dumps(
                 {
                     "mcpServers": {
-                        "slimctx": {
+                        "siftctx": {
                             "type": "local",
                             "command": command,
                             "args": args,
@@ -349,7 +349,7 @@ def gemini_command(
     (Code Assist) requests use CODE_ASSIST_ENDPOINT. Both point at the proxy.
 
     Gemini CLI has no per-launch MCP option; register the retrieval tool once
-    with `slimctx mcp install --agent gemini`.
+    with `siftctx mcp install --agent gemini`.
     """
     cmd = [_require("gemini", "Install Gemini CLI: npm install -g @google/gemini-cli")]
     env = dict(os.environ)
@@ -375,7 +375,7 @@ def opencode_command(
         env["OPENCODE_CONFIG_CONTENT"] = json.dumps(
             {
                 "mcp": {
-                    "slimctx": {
+                    "siftctx": {
                         "type": "local",
                         "command": [command, *args],
                         "enabled": True,
@@ -399,6 +399,6 @@ AGENTS = {
 def wrap(agent: str, port: int, extra: list[str], options: dict | None = None) -> int:
     label, build = AGENTS[agent]
     cmd, env = build(port, extra, options or {})
-    env.setdefault("SLIMCTX_PROJECT", _project())
-    env["SLIMCTX_SESSION_START"] = str(time.time())  # for `slimctx statusline`
+    env.setdefault("SIFTCTX_PROJECT", _project())
+    env["SIFTCTX_SESSION_START"] = str(time.time())  # for `siftctx statusline`
     return run_agent(port, cmd, env, label)

@@ -1,6 +1,6 @@
-"""Estimate the dollars Slimctx saved, at API list prices.
+"""Estimate the dollars Siftctx saved, at API list prices.
 
-Most of what Slimctx removes is resent on every turn, and on later turns the
+Most of what Siftctx removes is resent on every turn, and on later turns the
 provider usually serves it from its prompt cache at a fraction of the input
 price. So a saving is priced at the full input rate only the first time a
 result is compressed, and at the cache-read rate when it repeats.
@@ -17,7 +17,7 @@ same tokens would cost on the API, not money you were billed.
 
 from __future__ import annotations
 
-from slimctx import config
+from siftctx import config
 
 # substring of the model id -> (input $/1M, cache read $/1M)
 CLAUDE_PRICES: dict[str, tuple[float, float]] = {

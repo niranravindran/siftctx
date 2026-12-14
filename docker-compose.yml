@@ -1,13 +1,13 @@
 services:
-  slimctx:
+  siftctx:
     build: .
-    image: slimctx:latest
+    image: siftctx:latest
     restart: unless-stopped
     ports:
       - "127.0.0.1:8787:8787"   # local machine only
     volumes:
-      - slimctx-data:/data      # stored originals, savings history, memory
+      - siftctx-data:/data      # stored originals, savings history, memory
       # - ./config.toml:/data/config.toml:ro
 
 volumes:
-  slimctx-data:
+  siftctx-data:

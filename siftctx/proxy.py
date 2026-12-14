@@ -1,8 +1,8 @@
 """Local proxy that compresses requests before forwarding them to the real provider.
 
 Routing (first match wins):
-  /copilot/<path>                        -> GitHub Copilot API     (slimctx wrap copilot)
-  /gemini/<path>                         -> Gemini API             (slimctx wrap gemini, API key)
+  /copilot/<path>                        -> GitHub Copilot API     (siftctx wrap copilot)
+  /gemini/<path>                         -> Gemini API             (siftctx wrap gemini, API key)
   /gemini-code-assist/<path>             -> Gemini Code Assist     (Gemini CLI, Google login)
   /u/<name>/<path>                       -> an upstream from [upstreams] in config.toml
   /v1/<path> + chatgpt-account-id header -> ChatGPT Codex backend  (Codex signed in with ChatGPT)
@@ -31,27 +31,27 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
-from slimctx import config as config_mod
-from slimctx import learn, memory
-from slimctx.pipeline import Settings, compress, compress_contents, compress_input
-from slimctx.store import default_store
+from siftctx import config as config_mod
+from siftctx import learn, memory
+from siftctx.pipeline import Settings, compress, compress_contents, compress_input
+from siftctx.store import default_store
 
-log = logging.getLogger("slimctx.proxy")
+log = logging.getLogger("siftctx.proxy")
 
 
 def _env(name: str, default: str) -> str:
     return os.environ.get(name, default).rstrip("/")
 
 
-ANTHROPIC_UPSTREAM = _env("SLIMCTX_ANTHROPIC_UPSTREAM", "https://api.anthropic.com")
-OPENAI_UPSTREAM = _env("SLIMCTX_OPENAI_UPSTREAM", "https://api.openai.com")
-CHATGPT_UPSTREAM = _env("SLIMCTX_CHATGPT_UPSTREAM", "https://chatgpt.com/backend-api/codex")
+ANTHROPIC_UPSTREAM = _env("SIFTCTX_ANTHROPIC_UPSTREAM", "https://api.anthropic.com")
+OPENAI_UPSTREAM = _env("SIFTCTX_OPENAI_UPSTREAM", "https://api.openai.com")
+CHATGPT_UPSTREAM = _env("SIFTCTX_CHATGPT_UPSTREAM", "https://chatgpt.com/backend-api/codex")
 COPILOT_UPSTREAM = _env(
-    "SLIMCTX_COPILOT_UPSTREAM",
+    "SIFTCTX_COPILOT_UPSTREAM",
     os.environ.get("GITHUB_COPILOT_API_URL", "https://api.githubcopilot.com"),
 )
-GEMINI_UPSTREAM = _env("SLIMCTX_GEMINI_UPSTREAM", "https://generativelanguage.googleapis.com")
-CODE_ASSIST_UPSTREAM = _env("SLIMCTX_CODE_ASSIST_UPSTREAM", "https://cloudcode-pa.googleapis.com")
+GEMINI_UPSTREAM = _env("SIFTCTX_GEMINI_UPSTREAM", "https://generativelanguage.googleapis.com")
+CODE_ASSIST_UPSTREAM = _env("SIFTCTX_CODE_ASSIST_UPSTREAM", "https://cloudcode-pa.googleapis.com")
 
 OPENAI_PREFIXES = ("/v1/chat/", "/v1/completions", "/v1/responses", "/v1/models", "/v1/embeddings")
 COMPRESS_SUFFIXES = (
@@ -66,8 +66,8 @@ PREFIX_ROUTES = (  # path prefix -> (upstream name, base URL)
     ("/gemini-code-assist", "gemini", lambda: CODE_ASSIST_UPSTREAM),
     ("/gemini", "gemini", lambda: GEMINI_UPSTREAM),
 )
-AGENT_HEADER = "x-slimctx-agent"
-PROJECT_HEADER = "x-slimctx-project"
+AGENT_HEADER = "x-siftctx-agent"
+PROJECT_HEADER = "x-siftctx-project"
 
 HOP_BY_HOP = {
     "host",
@@ -243,7 +243,7 @@ def build_app(
         await client.aclose()
 
     routes = dashboard_routes(store, on_change=None if fixed else reload) + [
-        Route("/slimctx/api/compress", compress_api, methods=["POST"]),
+        Route("/siftctx/api/compress", compress_api, methods=["POST"]),
         Route("/{path:path}", proxy, methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]),
     ]
     return Starlette(routes=routes, lifespan=lifespan)
@@ -257,15 +257,15 @@ def _config_mtime() -> float:
 
 
 def dashboard_routes(store, on_change=None) -> list[Route]:
-    from slimctx import dashboard_api
+    from siftctx import dashboard_api
 
     def forbidden() -> Response:
         return JSONResponse({"error": "forbidden"}, status_code=403)
 
     async def health(_: Request) -> Response:
-        from slimctx import __version__
+        from siftctx import __version__
 
-        return JSONResponse({"ok": True, "service": "slimctx", "version": __version__})
+        return JSONResponse({"ok": True, "service": "siftctx", "version": __version__})
 
     async def stats(request: Request) -> Response:
         if not dashboard_api._host_ok(request):
@@ -285,16 +285,16 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
         # (a DNS-rebinding site would otherwise be able to read it).
         if not dashboard_api._host_ok(request):
             return forbidden()
-        html = resources.files("slimctx").joinpath("dashboard.html").read_text("utf-8")
-        html = html.replace("__SLIMCTX_TOKEN__", dashboard_api.dashboard_token())
+        html = resources.files("siftctx").joinpath("dashboard.html").read_text("utf-8")
+        html = html.replace("__SIFTCTX_TOKEN__", dashboard_api.dashboard_token())
         return HTMLResponse(html, headers={"cache-control": "no-store"})
 
     return [
-        Route("/slimctx/health", health),
-        Route("/slimctx/stats", stats),
-        Route("/slimctx/api/dashboard", api),
-        Route("/slimctx", page),
-        Route("/slimctx/dashboard", page),
+        Route("/siftctx/health", health),
+        Route("/siftctx/stats", stats),
+        Route("/siftctx/api/dashboard", api),
+        Route("/siftctx", page),
+        Route("/siftctx/dashboard", page),
         *dashboard_api.routes(on_change),
     ]
 
@@ -356,7 +356,7 @@ def process_request(
 
     latency = (time.perf_counter() - started) * 1000
     model = str(payload.get("model", ""))
-    from slimctx import pricing
+    from siftctx import pricing
 
     usd = pricing.dollars_saved(model, result.fresh_saved, result.repeat_saved, cfg)
     store.record(agent, upstream, model, result, latency_ms=latency, project=project, usd_saved=usd)
@@ -442,11 +442,11 @@ def _steer(
 
 
 def _debug_dump(payload: dict, agent: str) -> None:
-    """Opt-in (SLIMCTX_DUMP_DIR): save the request as received, for debugging a client.
+    """Opt-in (SIFTCTX_DUMP_DIR): save the request as received, for debugging a client.
 
     Request bodies contain your conversation, so this is off unless you set it.
     """
-    folder = os.environ.get("SLIMCTX_DUMP_DIR")
+    folder = os.environ.get("SIFTCTX_DUMP_DIR")
     if not folder:
         return
     os.makedirs(folder, exist_ok=True)

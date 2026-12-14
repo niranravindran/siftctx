@@ -1,9 +1,9 @@
 import copy
 import json
 
-from slimctx import compress
-from slimctx.mcp_server import retrieve
-from slimctx.store import default_store
+from siftctx import compress
+from siftctx.mcp_server import retrieve
+from siftctx.store import default_store
 
 
 def big_log():
@@ -96,7 +96,7 @@ def test_small_output_untouched():
 def test_anthropic_tool_result_compressed():
     r = compress(anthropic_msgs(big_log()))
     out = r.messages[-1]["content"][0]["content"]
-    assert out.startswith("[slimctx ref=") and "FATAL" in out
+    assert out.startswith("[siftctx ref=") and "FATAL" in out
 
 
 def test_anthropic_block_list_content():
@@ -113,7 +113,7 @@ def test_protected_read_tool_untouched():
 
 def test_retrieve_tool_output_never_recompressed():
     content = big_log()
-    r = compress(anthropic_msgs(content, tool="mcp__slimctx__slimctx_retrieve"))
+    r = compress(anthropic_msgs(content, tool="mcp__siftctx__siftctx_retrieve"))
     assert r.messages[-1]["content"][0]["content"] == content
 
 

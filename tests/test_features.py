@@ -9,17 +9,17 @@ import pytest
 from PIL import Image
 from starlette.testclient import TestClient
 
-import slimctx.wrap as wrap
-from slimctx import bench, config, learn, mcp_install, memory, service
-from slimctx.code import compress_code
-from slimctx.compressors import kind_of, query_terms
-from slimctx.integrations import wrap_anthropic, wrap_openai
-from slimctx.mcp_server import memory_save, memory_search, retrieve, search_all
-from slimctx.pipeline import Settings, compress, compress_contents
-from slimctx.prose import compress_prose_extractive
-from slimctx.proxy import build_app, route_for
-from slimctx.store import Store, default_store
-from slimctx.tokens import count_messages
+import siftctx.wrap as wrap
+from siftctx import bench, config, learn, mcp_install, memory, service
+from siftctx.code import compress_code
+from siftctx.compressors import kind_of, query_terms
+from siftctx.integrations import wrap_anthropic, wrap_openai
+from siftctx.mcp_server import memory_save, memory_search, retrieve, search_all
+from siftctx.pipeline import Settings, compress, compress_contents
+from siftctx.prose import compress_prose_extractive
+from siftctx.proxy import build_app, route_for
+from siftctx.store import Store, default_store
+from siftctx.tokens import count_messages
 from tests.test_compress import big_log, openai_msgs
 
 # ---------------------------------------------------------------- code
@@ -55,7 +55,7 @@ def test_brace_language_folds():
     body = "\n".join(f"  a += {j};" for j in range(8))
     funcs = "\n".join(f"function f{i}(a) {{\n{body}\n  return a;\n}}" for i in range(30))
     out = compress_code(funcs, frozenset())
-    assert "function f4(a) {" in out and "a += 5;" not in out and "// [slimctx" in out
+    assert "function f4(a) {" in out and "a += 5;" not in out and "// [siftctx" in out
 
 
 def test_numbered_source_folds_and_keeps_numbers():
@@ -227,7 +227,7 @@ def test_protect_recent_leaves_latest_result():
         {"role": "tool", "tool_call_id": "c2", "content": big_log()},
     ]
     r = compress(msgs, settings=Settings(protect_recent=1))
-    assert r.messages[3]["content"].startswith("[slimctx")
+    assert r.messages[3]["content"].startswith("[siftctx")
     assert r.messages[5]["content"] == big_log()
 
 
@@ -260,7 +260,7 @@ def gemini_contents(output):
 def test_gemini_function_response_compressed():
     r = compress_contents(gemini_contents(big_log()))
     out = r.messages[-1]["parts"][0]["functionResponse"]["response"]["output"]
-    assert out.startswith("[slimctx ref=") and "FATAL disk full" in out
+    assert out.startswith("[siftctx ref=") and "FATAL disk full" in out
 
 
 def test_gemini_read_file_protected():
@@ -309,7 +309,7 @@ def test_code_assist_envelope_compressed():
     client.post("/gemini-code-assist/v1internal:streamGenerateContent?alt=sse", json=body)
     assert seen["url"].endswith("/v1internal:streamGenerateContent?alt=sse")
     resp = seen["body"]["request"]["contents"][-1]["parts"][0]["functionResponse"]["response"]
-    assert "FATAL" in resp["output"] and resp["output"].startswith("[slimctx")
+    assert "FATAL" in resp["output"] and resp["output"].startswith("[siftctx")
 
 
 def test_custom_upstream_route():
@@ -324,9 +324,9 @@ def test_project_header_recorded_and_not_forwarded():
     client.post(
         "/v1/messages",
         json={"model": "c", "messages": [{"role": "user", "content": "hi"}]},
-        headers={"anthropic-version": "1", "x-slimctx-project": "shop"},
+        headers={"anthropic-version": "1", "x-siftctx-project": "shop"},
     )
-    assert "x-slimctx-project" not in seen["headers"]
+    assert "x-siftctx-project" not in seen["headers"]
     assert default_store().execute("SELECT project FROM request_log")[0][0] == "shop"
 
 
@@ -336,7 +336,7 @@ def test_corrections_detected_from_latest_user_turn():
     client.post(
         "/v1/messages",
         json={"model": "c", "messages": msgs},
-        headers={"anthropic-version": "1", "x-slimctx-project": "shop"},
+        headers={"anthropic-version": "1", "x-siftctx-project": "shop"},
     )
     pending = learn.pending("shop")
     assert [p["text"] for p in pending] == ["Don't use mocks in the integration tests."]
@@ -352,7 +352,7 @@ def test_concise_and_memory_steering_anthropic():
         "messages": [{"role": "user", "content": "hi"}],
     }
     client.post(
-        "/v1/messages", json=body, headers={"anthropic-version": "1", "x-slimctx-project": "shop"}
+        "/v1/messages", json=body, headers={"anthropic-version": "1", "x-siftctx-project": "shop"}
     )
     system = seen["body"]["system"]
     assert system[0]["text"] == "You are Claude Code." and len(system) == 2
@@ -377,10 +377,10 @@ def test_concise_steering_other_formats():
 
 def test_compress_api():
     client, _ = client_for()
-    r = client.post("/slimctx/api/compress", json={"messages": openai_msgs(big_log())})
+    r = client.post("/siftctx/api/compress", json={"messages": openai_msgs(big_log())})
     data = r.json()
     assert data["tokens_saved"] > 0 and "FATAL" in data["messages"][-1]["content"]
-    assert client.post("/slimctx/api/compress", json={"x": 1}).status_code == 400
+    assert client.post("/siftctx/api/compress", json={"x": 1}).status_code == 400
 
 
 def test_latency_recorded_for_perf():
@@ -406,7 +406,7 @@ def test_memory_add_dedupe_search_forget():
 
 
 def test_memory_mcp_functions(monkeypatch):
-    monkeypatch.setenv("SLIMCTX_PROJECT", "web")
+    monkeypatch.setenv("SIFTCTX_PROJECT", "web")
     assert "Saved memory" in memory_save("API keys live in 1Password", kind="fact")
     assert "1Password" in memory_search("keys")
     assert "1Password" in memory_search("")
@@ -442,9 +442,9 @@ def test_apply_corrections_to_file(tmp_path):
 
 
 def test_learn_cli_apply_and_status(tmp_path, monkeypatch, capsys):
-    from slimctx import cli
+    from siftctx import cli
 
-    monkeypatch.setenv("SLIMCTX_PROJECT", "proj")
+    monkeypatch.setenv("SIFTCTX_PROJECT", "proj")
     learn.record("Stop adding emojis to commit messages.", project="proj")
     cli.main(["learn"])
     assert "Stop adding emojis" in capsys.readouterr().out
@@ -489,7 +489,7 @@ def test_old_database_is_migrated(tmp_path):
 @pytest.fixture
 def bins(monkeypatch):
     monkeypatch.setattr(wrap.shutil, "which", lambda b: f"/bin/{b}")
-    monkeypatch.setenv("SLIMCTX_PROJECT", "shop")
+    monkeypatch.setenv("SIFTCTX_PROJECT", "shop")
 
 
 def test_gemini_and_opencode_env(bins):
@@ -498,13 +498,13 @@ def test_gemini_and_opencode_env(bins):
     assert env["CODE_ASSIST_ENDPOINT"] == "http://127.0.0.1:9000/gemini-code-assist"
     _, env = wrap.opencode_command(9000, [])
     assert env["ANTHROPIC_BASE_URL"] == env["OPENAI_BASE_URL"] == "http://127.0.0.1:9000/v1"
-    assert "slimctx" in json.loads(env["OPENCODE_CONFIG_CONTENT"])["mcp"]
+    assert "siftctx" in json.loads(env["OPENCODE_CONFIG_CONTENT"])["mcp"]
 
 
 def test_claude_project_header(bins, monkeypatch):
     monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", "X-Existing: 1")
     _, env = wrap.claude_command(9000, [])
-    assert env["ANTHROPIC_CUSTOM_HEADERS"] == "X-Existing: 1\nX-Slimctx-Project: shop"
+    assert env["ANTHROPIC_CUSTOM_HEADERS"] == "X-Existing: 1\nX-Siftctx-Project: shop"
 
 
 def test_copilot_byok(bins, monkeypatch):
@@ -527,10 +527,10 @@ def test_mcp_install_json_agents(tmp_path, monkeypatch):
     cursor.write_text(json.dumps({"mcpServers": {"other": {"command": "x"}}}))
     mcp_install.install("cursor")
     data = json.loads(cursor.read_text())
-    assert set(data["mcpServers"]) == {"other", "slimctx"}
-    assert (tmp_path / ".cursor/mcp.json.slimctx-backup").exists()
+    assert set(data["mcpServers"]) == {"other", "siftctx"}
+    assert (tmp_path / ".cursor/mcp.json.siftctx-backup").exists()
     mcp_install.install("copilot")
-    entry = json.loads((tmp_path / ".copilot/mcp-config.json").read_text())["mcpServers"]["slimctx"]
+    entry = json.loads((tmp_path / ".copilot/mcp-config.json").read_text())["mcpServers"]["siftctx"]
     assert entry["tools"] == ["*"] and entry["type"] == "local"
     mcp_install.uninstall("cursor")
     assert set(json.loads(cursor.read_text())["mcpServers"]) == {"other"}
@@ -548,14 +548,14 @@ def test_mcp_install_refuses_jsonc(tmp_path, monkeypatch):
 
 def test_service_files():
     assert "<string>proxy</string>" in service.launchd_plist(8787)
-    assert "slimctx proxy --port 9001" in service.systemd_unit(9001)
+    assert "siftctx proxy --port 9001" in service.systemd_unit(9001)
 
 
 # ---------------------------------------------------------------- doctor, bench, integrations
 
 
 def test_doctor_offline():
-    from slimctx import doctor
+    from siftctx import doctor
 
     checks = doctor.run_checks(port=1, network=False)
     names = {c.name for c in checks}
@@ -597,7 +597,7 @@ class _Fake:
 def test_wrap_openai_and_anthropic_clients():
     client = wrap_openai(_Fake())
     client.chat.completions.create(model="m", messages=openai_msgs(big_log()))
-    assert client.calls[0]["messages"][-1]["content"].startswith("[slimctx")
+    assert client.calls[0]["messages"][-1]["content"].startswith("[siftctx")
     wrap_openai(client)  # wrapping twice is harmless
     client.responses.create(
         model="m",
@@ -606,8 +606,8 @@ def test_wrap_openai_and_anthropic_clients():
             {"type": "function_call_output", "call_id": "a", "output": big_log()},
         ],
     )
-    assert client.calls[1]["input"][-1]["output"].startswith("[slimctx")
+    assert client.calls[1]["input"][-1]["output"].startswith("[siftctx")
 
     aclient = wrap_anthropic(_Fake(is_async=True))
     asyncio.run(aclient.messages.create(model="m", messages=openai_msgs(big_log())))
-    assert aclient.calls[0]["messages"][-1]["content"].startswith("[slimctx")
+    assert aclient.calls[0]["messages"][-1]["content"].startswith("[siftctx")

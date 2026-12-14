@@ -19,7 +19,7 @@ import functools
 import math
 import re
 
-from slimctx.compressors import IMPORTANT
+from siftctx.compressors import IMPORTANT
 
 _SENTENCE = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\[])|\n{2,}")
 _WORD = re.compile(r"[a-z0-9_]{3,}")

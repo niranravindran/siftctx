@@ -1,13 +1,13 @@
-"""`slimctx connect` / `slimctx disconnect`: route agents through Slimctx all the time.
+"""`siftctx connect` / `siftctx disconnect`: route agents through Siftctx all the time.
 
-`slimctx wrap` affects one launch. `connect` changes the agent's own settings
+`siftctx wrap` affects one launch. `connect` changes the agent's own settings
 so every session uses the proxy: in the terminal and in the IDE. The
 Claude Code extension for VS Code and JetBrains reads ~/.claude/settings.json,
 and the Codex IDE extension reads ~/.codex/config.toml.
 
 Because the agent then depends on the proxy, `connect` also installs the
-background service, and `slimctx doctor` warns if it isn't running.
-Every change is recorded in ~/.slimctx/connected.json so `disconnect` can put
+background service, and `siftctx doctor` warns if it isn't running.
+Every change is recorded in ~/.siftctx/connected.json so `disconnect` can put
 back exactly what was there before. A backup of each file is kept too.
 """
 
@@ -20,13 +20,13 @@ import shutil
 import sys
 from pathlib import Path
 
-from slimctx import service
-from slimctx.store import home_dir
+from siftctx import service
+from siftctx.store import home_dir
 
 AGENTS = ("claude", "codex")
-CODEX_START = "# >>> slimctx (added by `slimctx connect`; remove with `slimctx disconnect`) >>>"
-CODEX_END = "# <<< slimctx <<<"
-CODEX_TOP = "  # slimctx connect"
+CODEX_START = "# >>> siftctx (added by `siftctx connect`; remove with `siftctx disconnect`) >>>"
+CODEX_END = "# <<< siftctx <<<"
+CODEX_TOP = "  # siftctx connect"
 
 
 def _state_path() -> Path:
@@ -46,7 +46,7 @@ def _save_state(state: dict) -> None:
 
 def _backup(path: Path) -> None:
     if path.exists():
-        shutil.copy2(path, path.with_name(path.name + ".slimctx-backup"))
+        shutil.copy2(path, path.with_name(path.name + ".siftctx-backup"))
 
 
 def claude_settings_path() -> Path:
@@ -72,8 +72,8 @@ def connect_claude(port: int) -> str:
     if current and current != url:
         raise SystemExit(
             f"Claude Code already sends requests to {current} (env.ANTHROPIC_BASE_URL in "
-            f"{path}). Slimctx won't replace it. To chain them, set "
-            f"SLIMCTX_ANTHROPIC_UPSTREAM={current} for the service, then remove that entry."
+            f"{path}). Siftctx won't replace it. To chain them, set "
+            f"SIFTCTX_ANTHROPIC_UPSTREAM={current} for the service, then remove that entry."
         )
     # Record what we change, and its previous value, so disconnect can undo it.
     changes: dict[str, object] = {}
@@ -89,7 +89,7 @@ def connect_claude(port: int) -> str:
         put(
             data,
             "statusLine",
-            {"type": "command", "command": f"{sys.executable} -m slimctx statusline --today"},
+            {"type": "command", "command": f"{sys.executable} -m siftctx statusline --today"},
             "statusLine",
         )
     if not changes:
@@ -100,7 +100,7 @@ def connect_claude(port: int) -> str:
     state = _state()
     state["claude"] = {"path": str(path), "added": sorted(changes)}
     _save_state(state)
-    return f"Claude Code (terminal and IDE extension) now uses Slimctx ({path})."
+    return f"Claude Code (terminal and IDE extension) now uses Siftctx ({path})."
 
 
 def disconnect_claude() -> str:
@@ -121,20 +121,20 @@ def disconnect_claude() -> str:
         _backup(path)
         path.write_text(json.dumps(data, indent=2) + "\n")
     _save_state(state)
-    return f"Claude Code no longer uses Slimctx ({path})."
+    return f"Claude Code no longer uses Siftctx ({path})."
 
 
 # ---------------------------------------------------------------- Codex
 
 
 def _codex_block(port: int) -> str:
-    from slimctx.wrap import CODEX_TOOL_OUTPUT_LIMIT
+    from siftctx.wrap import CODEX_TOOL_OUTPUT_LIMIT
 
     return "\n".join(
         [
             CODEX_START,
-            "[model_providers.slimctx]",
-            'name = "Slimctx"',
+            "[model_providers.siftctx]",
+            'name = "Siftctx"',
             f'base_url = "http://127.0.0.1:{port}/v1"',
             'wire_api = "responses"',
             "requires_openai_auth = true",
@@ -142,7 +142,7 @@ def _codex_block(port: int) -> str:
             "",
         ]
     ), [
-        f'model_provider = "slimctx"{CODEX_TOP}',
+        f'model_provider = "siftctx"{CODEX_TOP}',
         f"tool_output_token_limit = {CODEX_TOOL_OUTPUT_LIMIT}{CODEX_TOP}",
     ]
 
@@ -167,8 +167,8 @@ def connect_codex(port: int) -> str:
     top = _top_level_keys(text)
     if "model_provider" in top:
         raise SystemExit(
-            f"Codex already chooses a model_provider in {path}; Slimctx won't replace it. "
-            "Use `slimctx wrap codex` instead, or remove that line and run connect again."
+            f"Codex already chooses a model_provider in {path}; Siftctx won't replace it. "
+            "Use `siftctx wrap codex` instead, or remove that line and run connect again."
         )
     block, top_lines = _codex_block(port)
     top_lines = [ln for ln in top_lines if ln.split(" ")[0] not in top]
@@ -182,7 +182,7 @@ def connect_codex(port: int) -> str:
     state = _state()
     state["codex"] = {"path": str(path)}
     _save_state(state)
-    return f"Codex (terminal and IDE extension) now uses Slimctx ({path})."
+    return f"Codex (terminal and IDE extension) now uses Siftctx ({path})."
 
 
 def remove_codex_changes(text: str) -> str:
@@ -209,7 +209,7 @@ def disconnect_codex() -> str:
     _backup(path)
     path.write_text(remove_codex_changes(path.read_text()))
     _save_state(state)
-    return f"Codex no longer uses Slimctx ({path})."
+    return f"Codex no longer uses Siftctx ({path})."
 
 
 # ---------------------------------------------------------------- entry points

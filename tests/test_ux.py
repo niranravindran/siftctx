@@ -6,11 +6,11 @@ import time
 import httpx
 from starlette.testclient import TestClient
 
-from slimctx import config, dashboard_api, learn, memory, setup
-from slimctx.cli import main
-from slimctx.pipeline import Settings, compress
-from slimctx.proxy import build_app
-from slimctx.store import default_store
+from siftctx import config, dashboard_api, learn, memory, setup
+from siftctx.cli import main
+from siftctx.pipeline import Settings, compress
+from siftctx.proxy import build_app
+from siftctx.store import default_store
 
 
 def _client(host="127.0.0.1"):
@@ -22,68 +22,68 @@ def _client(host="127.0.0.1"):
 
 
 def _auth():
-    return {"x-slimctx-token": dashboard_api.dashboard_token()}
+    return {"x-siftctx-token": dashboard_api.dashboard_token()}
 
 
 def test_dashboard_page_embeds_token():
-    page = _client().get("/slimctx").text
+    page = _client().get("/siftctx").text
     assert dashboard_api.dashboard_token() in page
-    assert "__SLIMCTX_TOKEN__" not in page
+    assert "__SIFTCTX_TOKEN__" not in page
 
 
 def test_memory_api_round_trip():
     c = _client()
     r = c.post(
-        "/slimctx/api/memories", json={"text": "Use pnpm", "kind": "decision"}, headers=_auth()
+        "/siftctx/api/memories", json={"text": "Use pnpm", "kind": "decision"}, headers=_auth()
     )
     assert r.status_code == 200
-    rows = c.get("/slimctx/api/memories").json()["memories"]
+    rows = c.get("/siftctx/api/memories").json()["memories"]
     assert rows[0]["text"] == "Use pnpm" and rows[0]["kind"] == "decision"
-    assert c.get("/slimctx/api/memories?q=pnpm").json()["memories"]
-    assert c.delete(f"/slimctx/api/memories/{rows[0]['id']}", headers=_auth()).json()["deleted"]
-    assert c.get("/slimctx/api/memories").json()["memories"] == []
+    assert c.get("/siftctx/api/memories?q=pnpm").json()["memories"]
+    assert c.delete(f"/siftctx/api/memories/{rows[0]['id']}", headers=_auth()).json()["deleted"]
+    assert c.get("/siftctx/api/memories").json()["memories"] == []
 
 
 def test_writes_need_token_and_local_origin():
     c = _client()
-    assert c.post("/slimctx/api/memories", json={"text": "x"}).status_code == 403
+    assert c.post("/siftctx/api/memories", json={"text": "x"}).status_code == 403
     bad = {**_auth(), "origin": "https://evil.example"}
-    assert c.post("/slimctx/api/memories", json={"text": "x"}, headers=bad).status_code == 403
+    assert c.post("/siftctx/api/memories", json={"text": "x"}, headers=bad).status_code == 403
     ok = {**_auth(), "origin": "http://127.0.0.1:8787"}
-    assert c.post("/slimctx/api/memories", json={"text": "x"}, headers=ok).status_code == 200
+    assert c.post("/siftctx/api/memories", json={"text": "x"}, headers=ok).status_code == 200
 
 
 def test_rebinding_host_is_refused():
     c = _client(host="attacker.example")
-    assert c.get("/slimctx/api/memories").status_code == 403
-    assert c.get("/slimctx/api/dashboard?range=24h").status_code == 403
-    assert c.get("/slimctx").status_code == 403  # page holds the token
-    assert c.get("/slimctx/health").status_code == 200
+    assert c.get("/siftctx/api/memories").status_code == 403
+    assert c.get("/siftctx/api/dashboard?range=24h").status_code == 403
+    assert c.get("/siftctx").status_code == 403  # page holds the token
+    assert c.get("/siftctx/health").status_code == 200
 
 
 def test_corrections_api_keep_and_dismiss():
     learn.record("Don't use mocks in these tests.", project="p", agent="claude")
     learn.record("Always run the linter first.", project="p", agent="claude")
     c = _client()
-    items = c.get("/slimctx/api/corrections").json()["corrections"]
+    items = c.get("/siftctx/api/corrections").json()["corrections"]
     assert len(items) == 2
     keep, drop = items
-    c.post(f"/slimctx/api/corrections/{keep['id']}", json={"action": "memory"}, headers=_auth())
-    c.post(f"/slimctx/api/corrections/{drop['id']}", json={"action": "dismiss"}, headers=_auth())
-    assert c.get("/slimctx/api/corrections").json()["corrections"] == []
+    c.post(f"/siftctx/api/corrections/{keep['id']}", json={"action": "memory"}, headers=_auth())
+    c.post(f"/siftctx/api/corrections/{drop['id']}", json={"action": "dismiss"}, headers=_auth())
+    assert c.get("/siftctx/api/corrections").json()["corrections"] == []
     assert [m["text"] for m in memory.list_memories(None)] == [keep["text"]]
 
 
 def test_settings_api_saves_and_validates():
     c = _client()
-    data = c.get("/slimctx/api/settings").json()
+    data = c.get("/siftctx/api/settings").json()
     assert {s["key"] for s in data["settings"]} >= {"concise", "min_tokens"}
-    r = c.post("/slimctx/api/settings", json={"concise": True, "min_tokens": 900}, headers=_auth())
+    r = c.post("/siftctx/api/settings", json={"concise": True, "min_tokens": 900}, headers=_auth())
     assert r.status_code == 200
     cfg = config.load()
     assert cfg.get("steering", "concise") is True
     assert cfg.get("compression", "min_tokens") == 900
-    bad = c.post("/slimctx/api/settings", json={"min_tokens": -5}, headers=_auth())
+    bad = c.post("/siftctx/api/settings", json={"min_tokens": -5}, headers=_auth())
     assert bad.status_code == 400
 
 
@@ -153,11 +153,11 @@ def test_alias_block_add_and_remove(tmp_path):
 def test_cli_home_screen(capsys):
     assert main([]) == 0
     out = capsys.readouterr().out
-    assert "slimctx setup" in out and "slimctx wrap claude" in out
+    assert "siftctx setup" in out and "siftctx wrap claude" in out
 
 
 def test_pricing_fresh_vs_cached():
-    from slimctx import pricing
+    from siftctx import pricing
 
     assert pricing.price_for("claude-opus-5-5") == (4.0, 0.2)
     assert pricing.price_for("claude-opus-5") == (5.0, 0.5)  # longest match wins
@@ -211,14 +211,14 @@ def test_proxy_records_dollars_and_unpriced_models():
 
 
 def test_statusline_session_and_today(capsys, monkeypatch):
-    monkeypatch.setenv("SLIMCTX_SESSION_START", "0")
+    monkeypatch.setenv("SIFTCTX_SESSION_START", "0")
     assert main(["statusline"]) == 0
     out = capsys.readouterr().out.strip()
-    assert out.startswith("slimctx") and "today" in out and "\n" not in out
+    assert out.startswith("siftctx") and "today" in out and "\n" not in out
 
 
 def test_wrapper_adds_claude_statusline(monkeypatch, tmp_path):
-    from slimctx import wrap
+    from siftctx import wrap
 
     monkeypatch.setattr(wrap, "_require", lambda *a: "claude")
     monkeypatch.setattr(wrap, "_claude_has_statusline", lambda: False)

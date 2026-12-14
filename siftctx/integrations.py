@@ -1,13 +1,13 @@
 """Compress automatically inside the official Anthropic and OpenAI Python SDKs.
 
     from anthropic import Anthropic
-    from slimctx.integrations import wrap_anthropic
+    from siftctx.integrations import wrap_anthropic
 
     client = wrap_anthropic(Anthropic())
     client.messages.create(model=..., messages=messages)   # tool output is compressed first
 
 Works with sync and async clients. Without wrapping, you can also call
-`slimctx.compress(messages)` yourself, or point the SDK's base_url at the proxy.
+`siftctx.compress(messages)` yourself, or point the SDK's base_url at the proxy.
 """
 
 from __future__ import annotations
@@ -16,12 +16,12 @@ import functools
 import inspect
 from typing import Any
 
-from slimctx.pipeline import Settings, compress, compress_input
+from siftctx.pipeline import Settings, compress, compress_input
 
 
 def _patch(resource: Any, method: str, key: str, fn, settings: Settings | None) -> None:
     original = getattr(resource, method, None)
-    if original is None or getattr(original, "__slimctx__", False):
+    if original is None or getattr(original, "__siftctx__", False):
         return
 
     def transform(kwargs: dict) -> dict:
@@ -42,7 +42,7 @@ def _patch(resource: Any, method: str, key: str, fn, settings: Settings | None) 
         def wrapper(*args, **kwargs):
             return original(*args, **transform(kwargs))
 
-    wrapper.__slimctx__ = True
+    wrapper.__siftctx__ = True
     setattr(resource, method, wrapper)
 
 

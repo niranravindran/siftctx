@@ -1,4 +1,4 @@
-"""User configuration: ~/.slimctx/config.toml (or $SLIMCTX_HOME/config.toml).
+"""User configuration: ~/.siftctx/config.toml (or $SIFTCTX_HOME/config.toml).
 
 Every key is optional. Example:
 
@@ -21,7 +21,7 @@ Every key is optional. Example:
     inject_memories = false   # add saved memories for the project to the system prompt
 
     [learning]
-    detect_corrections = true # notice "don't do X" style corrections for `slimctx learn`
+    detect_corrections = true # notice "don't do X" style corrections for `siftctx learn`
 
     [upstreams]               # extra providers, reached at /u/<name>/...
     openrouter = "https://openrouter.ai/api"
@@ -42,7 +42,7 @@ if sys.version_info >= (3, 11):
 else:  # pragma: no cover
     import tomli as tomllib
 
-from slimctx.store import home_dir
+from siftctx.store import home_dir
 
 SECTIONS = ("compression", "retrieval", "steering", "learning", "upstreams", "pricing")
 
@@ -79,7 +79,7 @@ def load(path: Path | None = None) -> Config:
     unknown = set(data) - known
     if unknown:
         print(
-            f"slimctx: ignoring unknown config sections {sorted(unknown)} in {path}",
+            f"siftctx: ignoring unknown config sections {sorted(unknown)} in {path}",
             file=sys.stderr,
         )
     return Config(
@@ -114,7 +114,7 @@ def _toml_key(key: str) -> str:
 
 
 def dumps(data: dict[str, dict[str, Any]]) -> str:
-    lines = ["# Slimctx settings. Edit freely; see `slimctx config` for every option.", ""]
+    lines = ["# Siftctx settings. Edit freely; see `siftctx config` for every option.", ""]
     for section in SECTIONS:
         values = data.get(section) or {}
         if not values:
