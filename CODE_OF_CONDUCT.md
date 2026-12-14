@@ -10,5 +10,5 @@ tolerated.
 ## Reporting
 
 Report unacceptable behavior privately to the maintainers at
-**conduct@slimctx.example** <!-- TODO: replace with a real contact address before publishing -->.
+**see the private reporting form**.
 All reports are reviewed and kept confidential.
