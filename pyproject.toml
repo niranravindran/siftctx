@@ -49,6 +49,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["siftctx"]
 
+[tool.hatch.build.targets.sdist]
+include = ["/siftctx", "/tests", "/README.md", "/LICENSE", "/NOTICE", "/CHANGELOG.md", "/pyproject.toml"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
