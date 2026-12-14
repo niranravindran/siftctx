@@ -217,6 +217,40 @@ def test_statusline_session_and_today(capsys, monkeypatch):
     assert out.startswith("siftctx") and "today" in out and "\n" not in out
 
 
+def test_statusline_shows_claude_usage_and_limits():
+    import time
+
+    from siftctx.cli import _claude_usage
+
+    soon = time.time() + 3600
+    parts = _claude_usage(
+        {
+            "context_window": {"total_input_tokens": 45200, "context_window_size": 200000},
+            "rate_limits": {
+                "five_hour": {"used_percentage": 23.5, "resets_at": soon},
+                "seven_day": {"used_percentage": 41.2, "resets_at": soon},
+            },
+        }
+    )
+    assert parts[0] == "context 45.2K/200K"
+    assert parts[1].startswith("5h 76% left (resets ")
+    assert parts[2].startswith("week 59% left (resets ")
+    assert _claude_usage({}) == []  # API-key users and shells get no limits
+
+
+def test_statusline_colours_follow_what_is_left():
+    from siftctx.cli import _claude_usage
+
+    def colour(pct):
+        data = {"rate_limits": {"five_hour": {"used_percentage": pct}}}
+        return _claude_usage(data, color=True)[0][:5]
+
+    assert colour(10) == "\033[32m"  # 90% left: green
+    assert colour(70) == "\033[33m"  # 30% left: yellow
+    assert colour(95) == "\033[31m"  # 5% left: red
+    assert "\033" not in _claude_usage({"rate_limits": {"five_hour": {"used_percentage": 95}}})[0]
+
+
 def test_wrapper_adds_claude_statusline(monkeypatch, tmp_path):
     from siftctx import wrap
 

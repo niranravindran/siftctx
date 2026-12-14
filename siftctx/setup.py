@@ -160,7 +160,8 @@ def run(yes: bool = False, port: int = 8787) -> int:
     ui.step("Done")
     first = wrappable[0] if wrappable else "claude"
     if always_on:
-        print(f"   Start an agent:   {ui.command(first)}  (Siftctx is always on; open a new terminal)")
+        note = "(Siftctx is always on; open a new terminal)"
+        print(f"   Start an agent:   {ui.command(first)}  {note}")
     else:
         print(f"   Start an agent:   {ui.command(f'siftctx wrap {first}')}")
     print(f"   See savings:      {ui.command('siftctx dashboard')}")

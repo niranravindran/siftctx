@@ -439,28 +439,86 @@ def _cmd_statusline(args) -> int:
     from siftctx.store import default_store
     from siftctx.wrap import proxy_healthy
 
-    state = "● on" if proxy_healthy(args.port) else "○ off"
+    claude = _read_statusline_input()
+    # Claude Code's status bar shows ANSI colours; plain text elsewhere unless a terminal.
+    color = not os.environ.get("NO_COLOR") and bool(claude or sys.stdout.isatty())
+    running = proxy_healthy(args.port)
+    state = _paint(GREEN if running else RED, "● on" if running else "○ off", color)
+    parts = []
     try:
         store = default_store()
         now = time.time()
         midnight = time.mktime(time.localtime(now)[:3] + (0, 0, 0, 0, 0, -1))
-        today = store.stats(midnight)
 
-        def amount(st: dict) -> str:
-            if st["usd_saved"] >= 0.005 or not st["tokens_saved"]:
-                return pricing.money(st["usd_saved"])
-            return f"{_compact(st['tokens_saved'])} tokens"  # no price known
+        def saved(st: dict) -> str:
+            text = f"{_compact(st['tokens_saved'])} tokens"
+            if st["usd_saved"] >= 0.005:
+                text += f" ({pricing.money(st['usd_saved'])})"
+            return text
 
-        parts = []
         start = os.environ.get("SIFTCTX_SESSION_START")
         if start and not args.today:
             session = store.stats(float(start), os.environ.get("SIFTCTX_PROJECT") or None)
-            parts.append(f"{amount(session)} saved this session")
-        parts.append(f"{amount(today)} today")
-        print(f"siftctx {state} ↓ " + " | ".join(parts))
+            parts.append(_paint(CYAN, f"saved {saved(session)} this session", color))
+        parts.append(_paint(CYAN, f"saved {saved(store.stats(midnight))} today", color))
     except Exception:
-        print(f"siftctx {state}")
+        pass
+    parts.extend(_claude_usage(claude, color))
+    sep = _paint(DIM, " · ", color)
+    print(sep.join([f"{_paint(BOLD, 'siftctx', color)} {state}", *parts]))
     return 0
+
+
+def _read_statusline_input() -> dict:
+    """The JSON Claude Code sends on stdin; empty when run from a shell or tmux."""
+    try:
+        import select
+
+        if sys.stdin is None or sys.stdin.isatty():
+            return {}
+        if not select.select([sys.stdin], [], [], 0.2)[0]:
+            return {}
+        data = json.loads(sys.stdin.read() or "{}")
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+GREEN, YELLOW, RED, CYAN, DIM, BOLD = "32", "33", "31", "36", "2", "1"
+
+
+def _paint(code: str, text: str, on: bool) -> str:
+    return f"\033[{code}m{text}\033[0m" if on else text
+
+
+def _level(left_percent: float) -> str:
+    """Green while plenty is left, yellow when it's getting low, red when nearly gone."""
+    return GREEN if left_percent > 50 else YELLOW if left_percent > 20 else RED
+
+
+def _claude_usage(data: dict, color: bool = False) -> list[str]:
+    """Context used now, and what's left of the 5-hour and weekly plan limits."""
+    import time
+
+    out = []
+    ctx = data.get("context_window") or {}
+    used, size = ctx.get("total_input_tokens"), ctx.get("context_window_size")
+    if isinstance(used, (int, float)) and isinstance(size, (int, float)) and size > 0:
+        text = f"context {_compact(used)}/{_compact(size)}"
+        out.append(_paint(_level(100 - 100 * used / size), text, color))
+    limits = data.get("rate_limits") or {}
+    for key, label, fmt in (("five_hour", "5h", "%H:%M"), ("seven_day", "week", "%a %H:%M")):
+        window = limits.get(key) or {}
+        pct = window.get("used_percentage")
+        if not isinstance(pct, (int, float)):
+            continue
+        left = max(0, 100 - pct)
+        text = f"{label} {left:.0f}% left"
+        reset = window.get("resets_at")
+        if isinstance(reset, (int, float)) and reset > time.time():
+            text += f" (resets {time.strftime(fmt, time.localtime(reset))})"
+        out.append(_paint(_level(left), text, color))
+    return out
 
 
 def _compact(n: float) -> str:
