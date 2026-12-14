@@ -1,5 +1,5 @@
 # Publishes to PyPI when a version tag (v0.2.0, v0.2.1, ...) is pushed.
-# Uses PyPI trusted publishing: no API token is stored in GitHub.
+# Uploads with a PyPI API token stored as the repo secret PYPI_API_TOKEN.
 name: Publish
 
 on:
@@ -38,14 +38,14 @@ jobs:
     environment:
       name: pypi
       url: https://pypi.org/project/siftctx/
-    permissions:
-      id-token: write
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          password: ${{ secrets.PYPI_API_TOKEN }}
 
   github-release:
     needs: pypi
