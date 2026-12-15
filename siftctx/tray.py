@@ -6,6 +6,7 @@ last 24 hours and opens the dashboard.
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 import webbrowser
@@ -54,20 +55,27 @@ def summary_text() -> tuple[str, str]:
     return short, detail
 
 
+def _on_main_thread(fn) -> None:
+    """Run fn on the UI thread. macOS ends the app if the menu bar is touched elsewhere."""
+    if sys.platform != "darwin":
+        fn()
+        return
+    from AppKit import NSOperationQueue
+
+    def safe():
+        try:
+            fn()
+        except Exception:
+            pass
+
+    NSOperationQueue.mainQueue().addOperationWithBlock_(safe)
+
+
 def _set_menu_bar_text(icon, text: str) -> None:
     """On macOS, show text next to the icon in the menu bar (best effort)."""
     item = getattr(icon, "_status_item", None)
-    if item is None:
-        return
-    try:
-        from AppKit import NSOperationQueue
-
-        def apply():
-            item.button().setTitle_(" " + text)
-
-        NSOperationQueue.mainQueue().addOperationWithBlock_(apply)
-    except Exception:
-        pass
+    if item is not None:
+        item.button().setTitle_(" " + text)
 
 
 def run(port: int = 8787) -> None:
@@ -87,9 +95,14 @@ def run(port: int = 8787) -> None:
                 short, state["label"] = summary_text()
             except Exception:
                 short, state["label"] = "", "Siftctx: no data yet"
-            icon.title = f"Siftctx · {state['label']}"
-            _set_menu_bar_text(icon, short)
-            icon.update_menu()
+            label = state["label"]
+
+            def apply(short=short, label=label):
+                icon.title = f"Siftctx · {label}"
+                _set_menu_bar_text(icon, short)
+                icon.update_menu()
+
+            _on_main_thread(apply)
             time.sleep(15)
 
     menu = pystray.Menu(
