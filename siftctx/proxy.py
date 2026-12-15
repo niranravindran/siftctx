@@ -27,12 +27,13 @@ from importlib import resources
 import httpx
 from starlette.applications import Starlette
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
 
 from siftctx import config as config_mod
-from siftctx import learn, memory
+from siftctx import learn, memory, sessions
 from siftctx.pipeline import Settings, compress, compress_contents, compress_input
 from siftctx.store import default_store
 
@@ -84,7 +85,8 @@ HOP_BY_HOP = {
     PROJECT_HEADER,
 }
 
-RANGES = {  # range -> (seconds back, bucket size)
+RANGES = {  # range -> (seconds back, bucket size); "today" starts at local midnight
+    "today": (None, 3600),
     "24h": (86400, 3600),
     "7d": (7 * 86400, 6 * 3600),
     "30d": (30 * 86400, 86400),
@@ -186,7 +188,9 @@ def build_app(
             encoding = request.headers.get("content-encoding", "").lower()
             plain = _decode_body(body, encoding) if encoding else body
             if plain is not None:
-                new = process_request(
+                # Off the event loop: big conversations mustn't stall other requests.
+                new = await run_in_threadpool(
+                    process_request,
                     plain,
                     settings,
                     store,
@@ -275,10 +279,16 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
     async def api(request: Request) -> Response:
         if not dashboard_api._host_ok(request):
             return forbidden()
-        key = request.query_params.get("range", "24h")
-        back, bucket = RANGES.get(key, RANGES["24h"])
-        since = time.time() - back if back else 0.0
-        return JSONResponse({"range": key, **store.dashboard(since, bucket)})
+        key = request.query_params.get("range", "today")
+        if key not in RANGES:
+            key = "today"
+        back, bucket = RANGES[key]
+        now = time.time()
+        if key == "today":  # same window as the tray and status line
+            since = time.mktime(time.localtime(now)[:3] + (0, 0, 0, 0, 0, -1))
+        else:
+            since = now - back if back else 0.0
+        return JSONResponse({"range": key, "since": since, **store.dashboard(since, bucket)})
 
     async def page(request: Request) -> Response:
         # The page carries the write token, so only serve it to localhost names
@@ -336,25 +346,43 @@ def process_request(
     if not found:
         return body
     container, key, fn = found
+    original = container[key]
     try:
-        result = fn(container[key], settings=settings, store=store)
+        result = fn(original, settings=settings, store=store)
     except Exception:  # never break a request because compression failed
-        log.exception("compression failed; forwarding original request")
-        return body
+        log.exception("compression failed; forwarding the conversation uncompressed")
+        result = None
 
-    changed = bool(result.items)
+    changed = bool(result and result.items)
     if changed:
         container[key] = result.messages
+    session_context = ""
+    try:
+        if cfg.get("sessions", "record", False):
+            session_context = sessions.observe(
+                original,
+                key,
+                agent,
+                project,
+                store=store,
+                inject=bool(cfg.get("sessions", "inject", False)),
+                has_tools=bool(payload.get("tools") or container.get("tools")),
+                client_id=sessions.client_conversation_id(payload),
+            )
+    except Exception:
+        log.exception("session notes failed; continuing")
     try:
         if cfg.get("learning", "detect_corrections", True):
             text = _latest_user_text(container[key], key)
             if text:
                 learn.record(text, project=project, agent=agent, store=store)
-        changed |= _steer(payload, container, key, cfg, project, store, upstream)
+        changed |= _steer(payload, container, key, cfg, project, store, upstream, session_context)
     except Exception:
         log.exception("learning/steering failed; continuing")
 
     latency = (time.perf_counter() - started) * 1000
+    if result is None:
+        return json.dumps(payload, ensure_ascii=False).encode("utf-8") if changed else body
     model = str(payload.get("model", ""))
     from siftctx import pricing
 
@@ -403,9 +431,16 @@ def _latest_user_text(conv: list, key: str) -> str:
 
 
 def _steer(
-    payload: dict, container: dict, key: str, cfg, project: str, store, upstream: str = ""
+    payload: dict,
+    container: dict,
+    key: str,
+    cfg,
+    project: str,
+    store,
+    upstream: str = "",
+    session_context: str = "",
 ) -> bool:
-    """Append concise-mode and memory notes to the system prompt, if enabled."""
+    """Append concise-mode, memory and earlier-session notes to the system prompt, if enabled."""
     extra = []
     if cfg.get("steering", "concise", False):
         extra.append(learn.CONCISE_INSTRUCTION)
@@ -413,6 +448,8 @@ def _steer(
         notes = memory.as_prompt(project, store=store)
         if notes:
             extra.append(notes)
+    if session_context:  # fixed when the session started, so the prompt cache keeps hitting
+        extra.append(session_context)
     if not extra:
         return False
     text = "\n\n".join(extra)

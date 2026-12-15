@@ -263,3 +263,13 @@ def test_wrapper_adds_claude_statusline(monkeypatch, tmp_path):
     monkeypatch.setattr(wrap, "_claude_has_statusline", lambda: True)
     cmd, _ = wrap.claude_command(8787, [], {})
     assert "statusLine" not in json.loads(cmd[cmd.index("--settings") + 1])
+
+
+def test_dashboard_defaults_to_today_like_the_tray():
+    """The dashboard's default range and the tray both start at local midnight."""
+    data = _client().get("/siftctx/api/dashboard").json()
+    now = time.time()
+    midnight = time.mktime(time.localtime(now)[:3] + (0, 0, 0, 0, 0, -1))
+    assert data["range"] == "today"
+    assert abs(data["since"] - midnight) < 1
+    assert _client().get("/siftctx/api/dashboard?range=bogus").json()["range"] == "today"

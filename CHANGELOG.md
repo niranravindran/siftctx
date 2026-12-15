@@ -12,6 +12,16 @@
   default.
 - `siftctx bench --session` simulates a 30-turn session and compares standard
   and aggressive mode.
+- Session notes (`siftctx sessions on`, off by default): the proxy records what
+  each coding session did and shows agents the latest sessions when a new one
+  starts (that list is sent to the new session's model provider; `--no-inject`
+  records only). Stored locally, no model calls; `<private>` text is never
+  stored. New
+  `siftctx_sessions` MCP tool, `siftctx sessions` command and a Sessions tab in
+  the dashboard.
+- The dashboard opens on "Today", the same window as the tray and status line,
+  so their dollar figures match. Token figures say whether they're before or
+  after compression.
 
 ## 0.2.3 (2026-12-15)
 

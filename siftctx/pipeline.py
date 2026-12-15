@@ -70,7 +70,7 @@ STALE_LIMITS = Limits(
     max_string_chars=500,
 )
 RETRIEVE_TOOL = "siftctx_retrieve"
-MEMORY_TOOLS = ("siftctx_memory", "siftctx_search")
+MEMORY_TOOLS = ("siftctx_memory", "siftctx_search", "siftctx_sessions")
 
 
 @dataclass

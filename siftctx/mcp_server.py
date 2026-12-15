@@ -5,11 +5,12 @@ Tools:
   siftctx_search          search across every stored original
   siftctx_memory_save     save a note every agent can find later
   siftctx_memory_search   search saved notes (this project + global)
+  siftctx_sessions        notes on earlier coding sessions (recorded by the proxy)
 """
 
 from __future__ import annotations
 
-from siftctx import memory
+from siftctx import memory, sessions
 from siftctx.search import best_windows
 from siftctx.store import default_store
 
@@ -87,6 +88,22 @@ def memory_search(query: str = "", limit: int = 10) -> str:
     )
 
 
+def sessions_tool(query: str = "", session_id: str = "", limit: int = 5) -> str:
+    if session_id.strip():
+        row = sessions.get(session_id)
+        return sessions.render(row) if row else f"[siftctx_sessions] No session {session_id!r}."
+    project = memory.current_project()
+    rows = (
+        sessions.search(query, project, limit) if query.strip() else sessions.recent(project, limit)
+    )
+    if not rows:
+        return (
+            "[siftctx_sessions] No recorded sessions match. Recording is off unless "
+            "[sessions] record = true is set (dashboard Settings)."
+        )
+    return "\n\n".join(sessions.render(r) for r in rows)
+
+
 def run() -> None:
     try:
         from mcp.server.mcpserver import MCPServer as Server  # mcp 2.x
@@ -135,5 +152,15 @@ def run() -> None:
         Call this at the start of a task to pick up earlier decisions and preferences.
         """
         return memory_search(query, limit)
+
+    @server.tool()
+    def siftctx_sessions(query: str = "", session_id: str = "", limit: int = 5) -> str:
+        """Notes on earlier coding sessions in this project, recorded by Siftctx.
+
+        Each note lists what was asked, files read and edited, commands run, error
+        lines seen and the last answer. With session_id, returns that session.
+        With a query, searches all notes. With neither, returns the latest ones.
+        """
+        return sessions_tool(query, session_id, limit)
 
     server.run()

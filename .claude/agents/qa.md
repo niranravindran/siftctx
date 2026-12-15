@@ -9,7 +9,7 @@ report.
 
 Run, from the repo root, and record each result:
 
-1. `uv sync --extra dev -q`
+1. `uv sync --extra all --extra dev -q` (`all` brings tiktoken; without it token counts are estimates and bench numbers drift)
 2. `uv run ruff check .`
 3. `uv run ruff format --check .`
 4. `uv run pytest -q`

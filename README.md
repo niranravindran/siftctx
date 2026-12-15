@@ -156,7 +156,7 @@ the real CLIs yet. Reports are welcome.
 siftctx dashboard
 ```
 
-Opens `http://127.0.0.1:8787/siftctx`. It has four tabs:
+Opens `http://127.0.0.1:8787/siftctx`. It has five tabs:
 
 - **Savings:** how much smaller the compressed tool output is, the dollars and
   tokens saved, and what share of everything your agents sent that is. Below
@@ -164,6 +164,7 @@ Opens `http://127.0.0.1:8787/siftctx`. It has four tabs:
   requests and the time Siftctx adds per request. Every chart has a table view.
   It updates every 5 seconds.
 - **Memory:** search, add and delete the notes your agents share.
+- **Sessions:** notes on earlier coding sessions (when session notes are on).
 - **Learned:** corrections you've given your agents ("don't use mocks here").
   Keep one as a memory with a click, or dismiss it.
 - **Settings:** shorter answers, memory injection, compression thresholds,
@@ -219,6 +220,45 @@ siftctx learn                      # list what's been noticed
 siftctx learn --apply CLAUDE.md    # add them to an instructions file
 siftctx learn --to-memory          # or save them as shared memories
 ```
+
+### Session notes
+
+Off by default. Turn it on with `siftctx sessions on` (or in the dashboard's
+Settings tab). The proxy then keeps a note on each coding session: what you
+asked, files read and edited, commands and the error lines they printed, and
+the agent's last answer. It builds the note from the conversation it already
+forwards, so there are no extra model calls. Notes are stored only in
+`~/.siftctx/store.db`. Text inside `<private>…</private>` is never stored.
+
+When a new session starts, the agent gets a short list of the latest sessions
+in the same project (date, agent, first request, files edited), and can read
+any of them in full with the `siftctx_sessions` tool. **That text goes to the
+new session's model provider**, like anything else in the conversation, and
+the list covers every agent in the project: a note from a Claude Code session
+can be shown to a Codex session. Use `siftctx sessions on --no-inject` to keep
+notes without sending them.
+
+The list is decided when a session starts and stays the same for the rest of
+it, so prompt caching keeps working. Sessions that were already running when
+you turned this on, and helper calls such as title generation, get no list.
+
+```sh
+siftctx sessions on              # record, and show agents earlier sessions
+siftctx sessions on --no-inject  # record only
+siftctx sessions list            # this project (--all for every project)
+siftctx sessions show <id>
+siftctx sessions search "refund"
+siftctx sessions delete <id>     # or: clear
+siftctx sessions off
+```
+
+The dashboard's Sessions tab lists, searches and deletes notes. Deleting a
+note also removes it from the lists other sessions were given (their next
+request changes once), and a session you delete while it's running isn't
+recorded again. Each conversation is identified by the first thing you typed
+in it, plus the conversation id the agent sends where there is one (Claude
+Code and Codex include one). If an agent compacts or restarts a conversation,
+it starts a new note.
 
 ## Use it as a library
 

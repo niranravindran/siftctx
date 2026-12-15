@@ -8,7 +8,7 @@ telemetry, or anything that sends user data off the machine.
 ## Commands
 
 ```sh
-uv sync --extra dev                 # set up
+uv sync --extra all --extra dev     # set up (`all` gives exact token counts for bench)
 uv run ruff check . && uv run ruff format --check .
 uv run pytest -q                    # no API key needed; proxy tests use a fake upstream
 uv run siftctx bench                # per-output compression on synthetic samples
@@ -39,7 +39,7 @@ contain `siftctx/dashboard.html`), the TypeScript SDK tests and a Docker smoke t
 ## Layout
 
 `siftctx/pipeline.py` walks Anthropic, OpenAI Chat/Responses and Gemini
-requests; `compressors.py`, `code.py`, `prose.py`, `images.py` compress;
+requests; `sessions.py` records session notes; `compressors.py`, `code.py`, `prose.py`, `images.py` compress;
 `proxy.py` routes and records; `store.py` is SQLite (originals, request and
 item logs, memory); `dashboard.html` is plain HTML/JS with no build step;
 `wrap.py`, `connect.py`, `setup.py` wire up agents; `mcp_server.py` serves the

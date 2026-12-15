@@ -82,6 +82,22 @@ def build_parser() -> argparse.ArgumentParser:
     mf = mem_sub.add_parser("forget", help="delete a memory")
     mf.add_argument("id", type=int)
 
+    se = sub.add_parser("sessions", help="notes on earlier coding sessions")
+    se_sub = se.add_subparsers(dest="sessions_cmd", required=True)
+    se_on = se_sub.add_parser("on", help="record sessions and show agents earlier ones")
+    se_on.add_argument(
+        "--no-inject", action="store_true", help="record only; don't add notes to new sessions"
+    )
+    se_sub.add_parser("off", help="stop recording and injecting session notes")
+    sl = se_sub.add_parser("list", help="latest sessions")
+    sl.add_argument("--all", action="store_true", help="every project, not just this one")
+    sl.add_argument("-n", type=int, default=20, help="how many")
+    se_sub.add_parser("show", help="one session's full note").add_argument("id")
+    se_sub.add_parser("search", help="search session notes").add_argument("query")
+    se_sub.add_parser("delete", help="delete one session's note").add_argument("id")
+    sc = se_sub.add_parser("clear", help="delete session notes for this project")
+    sc.add_argument("--all", action="store_true", help="every project")
+
     le = sub.add_parser("learn", help="review corrections you've given your agents")
     le.add_argument(
         "--apply",
@@ -333,6 +349,55 @@ def _cmd_memory(args) -> int:
         _print_memories(memory.list_memories(None if args.all else memory.current_project()))
     elif args.memory_cmd == "forget":
         print("Deleted." if memory.forget(args.id) else f"No memory #{args.id}.")
+    return 0
+
+
+def _cmd_sessions(args) -> int:
+    import time
+
+    from siftctx import config, memory, sessions
+
+    cmd = args.sessions_cmd
+    if cmd in ("on", "off"):
+        on = cmd == "on"
+        config.save({"sessions": {"record": on, "inject": on and not args.no_inject}})
+        if on:
+            print("Recording session notes. Agents will see earlier sessions at the start")
+            print("of new ones" + (" (off: --no-inject)." if args.no_inject else "."))
+            print("Text inside <private>...</private> is never stored.")
+        else:
+            print("Session notes are off. Existing notes are kept (siftctx sessions clear).")
+        return 0
+    project = memory.current_project()
+    if cmd == "list":
+        rows = sessions.recent(None if args.all else project, args.n)
+        if not rows:
+            print(
+                "No sessions recorded."
+                + (
+                    ""
+                    if config.current().get("sessions", "record", False)
+                    else " Turn recording on with: siftctx sessions on"
+                )
+            )
+        for r in rows:
+            day = time.strftime("%Y-%m-%d %H:%M", time.localtime(r["updated"]))
+            where = f" [{r['project']}]" if args.all and r["project"] else ""
+            print(f"{r['id']}  {day}  {r['agent']:<8}{where} {r['title'] or '(no request text)'}")
+    elif cmd == "show":
+        row = sessions.get(args.id)
+        if not row:
+            print(f"No session {args.id}.")
+            return 1
+        print(sessions.render(row))
+    elif cmd == "search":
+        rows = sessions.search(args.query, project)
+        print("\n\n".join(sessions.render(r) for r in rows) if rows else "No sessions match.")
+    elif cmd == "delete":
+        print("Deleted." if sessions.delete(args.id) else f"No session {args.id}.")
+    elif cmd == "clear":
+        n = sessions.clear(None if args.all else project)
+        print(f"Deleted {n} session note{'s' if n != 1 else ''}.")
     return 0
 
 

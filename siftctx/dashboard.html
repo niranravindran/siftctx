@@ -158,6 +158,8 @@
   .item .text { white-space: pre-wrap; word-break: break-word; }
   .item .meta { color: var(--ink-2); font-size: 12px; margin-top: 3px; }
   .item .actions { display: flex; gap: 6px; flex-shrink: 0; }
+  .note-text { white-space: pre-wrap; word-break: break-word; font-size: 12px; margin: 8px 0 0;
+               padding: 10px 12px; background: var(--wash); border-radius: 8px; }
   .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px;
          background: var(--wash); color: var(--ink); margin-right: 6px; }
   .setting { display: flex; gap: 16px; align-items: center; justify-content: space-between;
@@ -199,6 +201,7 @@
   <nav class="tabs" aria-label="Sections">
     <a href="#savings" data-nav="savings">Savings</a>
     <a href="#memory" data-nav="memory">Memory</a>
+    <a href="#sessions" data-nav="sessions">Sessions</a>
     <a href="#learned" data-nav="learned">Learned<span class="count" id="learned-count" hidden></span></a>
     <a href="#settings" data-nav="settings">Settings</a>
   </nav>
@@ -217,7 +220,8 @@
 
   <div class="filters" role="group" aria-label="Time range">
     <div class="seg" id="ranges">
-      <button data-range="24h" aria-pressed="true">Last 24 hours</button>
+      <button data-range="today" aria-pressed="true">Today</button>
+      <button data-range="24h" aria-pressed="false">Last 24 hours</button>
       <button data-range="7d" aria-pressed="false">Last 7 days</button>
       <button data-range="30d" aria-pressed="false">Last 30 days</button>
       <button data-range="all" aria-pressed="false">All time</button>
@@ -234,7 +238,7 @@
     </div>
     <div class="card tile"><div class="label">Requests</div><div class="value" id="requests">–</div></div>
     <div class="card tile"><div class="label">Tool results compressed</div><div class="value" id="results">–</div></div>
-    <div class="card tile"><div class="label">Tokens sent to providers</div><div class="value" id="after">–</div></div>
+    <div class="card tile"><div class="label">Tokens sent to providers (after compression)</div><div class="value" id="after">–</div></div>
     <div class="card tile"><div class="label">Originals stored</div><div class="value" id="originals">–</div></div>
     <div class="card tile"><div class="label">Time added per request (median)</div><div class="value" id="latency">–</div></div>
   </section>
@@ -306,6 +310,24 @@
   </section>
 </div>
 
+<div data-tab="sessions" hidden>
+  <p class="tab-intro">What each coding session did: what you asked, files read and edited, commands
+    and the error lines they printed, and the agent's last answer. Recorded by the proxy on this
+    machine, with no model calls. Text inside <code>&lt;private&gt;…&lt;/private&gt;</code> is never
+    stored. Agents read these with the <code>siftctx_sessions</code> tool. With “Show agents earlier
+    sessions” on, a new session gets a short list of recent ones, which is sent to that agent's model
+    provider along with the rest of the conversation.</p>
+  <p class="tab-intro" id="ses-off" hidden>Recording is off. Turn on “Keep notes on each coding session”
+    in Settings, or run <span class="cmd" data-cmd="siftctx sessions on"></span></p>
+  <section class="card full">
+    <div class="card-head">
+      <div><h2>Sessions</h2><p id="ses-sub">&nbsp;</p></div>
+      <input type="search" id="ses-search" placeholder="Search sessions" aria-label="Search sessions">
+    </div>
+    <div class="list" id="ses-list"></div>
+  </section>
+</div>
+
 <div data-tab="learned" hidden>
   <p class="tab-intro">Things you've told your agents, like “don't use mocks here” or “always run the
     linter first”. Keep the ones that should always apply, and every agent will follow them.
@@ -336,7 +358,7 @@
 <script>
 "use strict";
 const SVG = "http://www.w3.org/2000/svg";
-const state = { range: "24h", data: null, tables: new Set(), everUsed: true };
+const state = { range: "today", data: null, tables: new Set(), everUsed: true };
 const TOKEN = "__SIFTCTX_TOKEN__";
 const theme = new URLSearchParams(location.search).get("theme");
 if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
@@ -454,7 +476,9 @@ function columnChart(container, data) {
   const now = Date.now() / 1000;
   const first = series.length ? series[0].t : Math.floor(now / bucket) * bucket;
   const span = { "24h": 86400, "7d": 7 * 86400, "30d": 30 * 86400 }[state.range];
-  const start = span ? Math.floor((now - span) / bucket) * bucket + bucket : first;
+  const start = state.range === "today" && state.data && state.data.since
+    ? Math.floor(state.data.since / bucket) * bucket
+    : span ? Math.floor((now - span) / bucket) * bucket + bucket : first;
   const end = Math.floor(now / bucket) * bucket;
   const byT = new Map(series.map((s) => [s.t, s]));
   const buckets = [];
@@ -541,7 +565,7 @@ function render() {
   sub2.replaceChildren();
   sub2.hidden = true;
   const overall = () => [el("strong", {}, s.percent_saved + "%"),
-    document.createTextNode(` of ${compact(s.tokens_before)} tokens your agents sent`)];
+    document.createTextNode(` of ${compact(s.tokens_before)} tokens your agents sent (before compression)`)];
   if (s.tool_tokens_before) {
     // Lead with the cut in tool output (what Siftctx compresses), and show the
     // share of everything sent right under it so the two aren't confused.
@@ -818,11 +842,57 @@ document.getElementById("settings-reset").addEventListener("click", () => {
   if (confirm("Reset these settings to their defaults?")) saveSettings(collectSettings(true));
 });
 
+// Sessions
+let sesTimer;
+async function loadSessions() {
+  const q = document.getElementById("ses-search").value.trim();
+  const list = document.getElementById("ses-list");
+  try {
+    const d = await api(`/siftctx/api/sessions${q ? "?q=" + encodeURIComponent(q) : ""}`);
+    document.getElementById("ses-off").hidden = d.recording;
+    document.getElementById("ses-sub").textContent = d.sessions.length
+      ? `${d.sessions.length} ${q ? "matching" : "recorded"}${d.recording && !d.injecting ? " · not shown to agents automatically" : ""}`
+      : "";
+    if (!d.sessions.length) {
+      list.replaceChildren(emptyNote(q ? "No sessions match." : "No sessions recorded yet."));
+      return;
+    }
+    list.replaceChildren(...d.sessions.map((s) => {
+      const row = el("div", { class: "item" });
+      const body = el("div", { class: "body" });
+      body.append(el("div", { class: "text" }, s.title || "(no request text)"));
+      const bits = [s.agent || "agent", s.project || "no project", `${s.turns} turn${s.turns === 1 ? "" : "s"}`];
+      if (s.edited) bits.push(`${s.edited} file${s.edited === 1 ? "" : "s"} edited`);
+      if (s.errors) bits.push(`${s.errors} error line${s.errors === 1 ? "" : "s"}`);
+      bits.push(ago(s.updated));
+      body.append(el("div", { class: "meta" }, bits.join(" · ")));
+      const note = el("pre", { class: "note-text", hidden: "" }, s.text);
+      body.append(note);
+      const actions = el("div", { class: "actions" });
+      const toggle = button("Show note", "", () => {
+        note.hidden = !note.hidden;
+        toggle.textContent = note.hidden ? "Show note" : "Hide note";
+      });
+      actions.append(toggle, button("Delete", "", async () => {
+        if (!confirm("Delete this session's note?")) return;
+        await api(`/siftctx/api/sessions/${s.id}`, { method: "DELETE" });
+        toast("Session note deleted");
+        loadSessions();
+      }));
+      row.append(body, actions);
+      return row;
+    }));
+  } catch (e) { list.replaceChildren(emptyNote("Couldn't load sessions: " + e.message)); }
+}
+document.getElementById("ses-search").addEventListener("input", () => {
+  clearTimeout(sesTimer); sesTimer = setTimeout(loadSessions, 200);
+});
+
 // Tabs
-const LOADERS = { memory: loadMemories, learned: loadLearned, settings: loadSettings };
+const LOADERS = { memory: loadMemories, sessions: loadSessions, learned: loadLearned, settings: loadSettings };
 function showTab() {
   const name = (location.hash || "#savings").slice(1);
-  const tab = ["savings", "memory", "learned", "settings"].includes(name) ? name : "savings";
+  const tab = ["savings", "memory", "sessions", "learned", "settings"].includes(name) ? name : "savings";
   document.querySelectorAll("[data-tab]").forEach((t) => (t.hidden = t.dataset.tab !== tab));
   document.querySelectorAll("[data-nav]").forEach((a) => {
     if (a.dataset.nav === tab) a.setAttribute("aria-current", "page");

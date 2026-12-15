@@ -66,6 +66,13 @@ CREATE TABLE IF NOT EXISTS corrections (
     text TEXT NOT NULL, norm TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 1,
     status TEXT NOT NULL DEFAULT 'new');
 CREATE UNIQUE INDEX IF NOT EXISTS corrections_norm ON corrections (project, norm);
+CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY, project TEXT NOT NULL DEFAULT '', agent TEXT NOT NULL DEFAULT '',
+    started REAL NOT NULL, updated REAL NOT NULL, title TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL, useful INTEGER NOT NULL DEFAULT 0, context TEXT NOT NULL DEFAULT '',
+    deleted INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS sessions_updated ON sessions (project, updated);
+CREATE VIRTUAL TABLE IF NOT EXISTS sessions_fts USING fts5(id UNINDEXED, text);
 """
 
 # Columns added after 0.1.0; added in place to older databases.

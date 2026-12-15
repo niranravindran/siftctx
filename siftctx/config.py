@@ -16,6 +16,10 @@ Every key is optional. Example:
     [retrieval]
     embeddings = false        # semantic search over originals (needs fastembed)
 
+    [sessions]
+    record = false            # keep notes on each coding session (local, no model calls)
+    inject = false            # show agents notes on earlier sessions when a new one starts
+
     [steering]
     concise = false           # ask the model for shorter answers
     inject_memories = false   # add saved memories for the project to the system prompt
@@ -44,7 +48,15 @@ else:  # pragma: no cover
 
 from siftctx.store import home_dir
 
-SECTIONS = ("compression", "retrieval", "steering", "learning", "upstreams", "pricing")
+SECTIONS = (
+    "compression",
+    "retrieval",
+    "steering",
+    "learning",
+    "sessions",
+    "upstreams",
+    "pricing",
+)
 
 
 @dataclass
@@ -53,6 +65,7 @@ class Config:
     retrieval: dict[str, Any] = field(default_factory=dict)
     steering: dict[str, Any] = field(default_factory=dict)
     learning: dict[str, Any] = field(default_factory=dict)
+    sessions: dict[str, Any] = field(default_factory=dict)
     upstreams: dict[str, str] = field(default_factory=dict)
     pricing: dict[str, Any] = field(default_factory=dict)
     path: Path | None = None
@@ -87,6 +100,7 @@ def load(path: Path | None = None) -> Config:
         retrieval=dict(data.get("retrieval", {})),
         steering=dict(data.get("steering", {})),
         learning=dict(data.get("learning", {})),
+        sessions=dict(data.get("sessions", {})),
         upstreams={k: str(v).rstrip("/") for k, v in data.get("upstreams", {}).items()},
         pricing=dict(data.get("pricing", {})),
         path=path,

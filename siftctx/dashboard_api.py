@@ -16,7 +16,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
 
-from siftctx import config, learn, memory
+from siftctx import config, learn, memory, sessions
 from siftctx.pipeline import Settings
 from siftctx.store import home_dir
 
@@ -27,6 +27,14 @@ EDITABLE = [
     ("steering", "concise", bool, "Ask agents for shorter answers"),
     ("steering", "inject_memories", bool, "Give agents your saved memories automatically"),
     ("learning", "detect_corrections", bool, "Notice corrections you give agents"),
+    ("sessions", "record", bool, "Keep notes on each coding session (stored on this machine)"),
+    (
+        "sessions",
+        "inject",
+        bool,
+        "Show agents earlier sessions in the project when a new one starts "
+        "(sent to that agent's model provider)",
+    ),
     ("compression", "images", bool, "Downscale oversized images"),
     (
         "compression",
@@ -124,6 +132,40 @@ def routes(on_change: Callable[[], None] | None = None) -> list[Route]:
             return _forbidden()
         return JSONResponse({"deleted": memory.forget(int(request.path_params["mid"]))})
 
+    async def get_sessions(request: Request) -> Response:
+        if not _host_ok(request):
+            return _forbidden()
+        q = request.query_params.get("q", "")
+        rows = sessions.search(q, None, 100) if q.strip() else sessions.recent(None, 100)
+        out = [
+            {
+                "id": r["id"],
+                "project": r["project"],
+                "agent": r["agent"],
+                "started": r["started"],
+                "updated": r["updated"],
+                "title": r["title"],
+                "turns": r["note"]["turns"],
+                "edited": len(r["note"]["edited"]),
+                "errors": len(r["note"]["errors"]),
+                "text": sessions.render(r),
+            }
+            for r in rows
+        ]
+        cfg = config.current()
+        return JSONResponse(
+            {
+                "sessions": out,
+                "recording": bool(cfg.get("sessions", "record", False)),
+                "injecting": bool(cfg.get("sessions", "inject", False)),
+            }
+        )
+
+    async def delete_session(request: Request) -> Response:
+        if not _write_ok(request):
+            return _forbidden()
+        return JSONResponse({"deleted": sessions.delete(request.path_params["sid"])})
+
     async def get_corrections(request: Request) -> Response:
         if not _host_ok(request):
             return _forbidden()
@@ -174,6 +216,8 @@ def routes(on_change: Callable[[], None] | None = None) -> list[Route]:
         return JSONResponse(current_settings())
 
     return [
+        Route("/siftctx/api/sessions", get_sessions, methods=["GET"]),
+        Route("/siftctx/api/sessions/{sid}", delete_session, methods=["DELETE"]),
         Route("/siftctx/api/memories", get_memories, methods=["GET"]),
         Route("/siftctx/api/memories", add_memory, methods=["POST"]),
         Route("/siftctx/api/memories/{mid:int}", delete_memory, methods=["DELETE"]),

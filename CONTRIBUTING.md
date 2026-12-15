@@ -54,6 +54,7 @@ uv run pytest
 | `siftctx/pricing.py` | Dollar estimates |
 | `siftctx/mcp_server.py`, `mcp_install.py` | MCP tools, and registering them with agents |
 | `siftctx/memory.py`, `learn.py` | Shared memory; correction detection |
+| `siftctx/sessions.py` | Session notes recorded by the proxy |
 | `siftctx/store.py` | SQLite store: originals, history, memories, corrections |
 | `siftctx/config.py` | `config.toml` loading and saving |
 | `siftctx/doctor.py`, `bench.py`, `service.py`, `tray.py` | Supporting commands |
