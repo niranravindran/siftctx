@@ -229,6 +229,7 @@
       <div class="label" id="saved-label">Saved</div>
       <div class="value" id="saved">–</div>
       <div class="sub" id="saved-sub">&nbsp;</div>
+      <div class="sub" id="saved-sub2" hidden></div>
       <div class="note" id="usd-note" hidden></div>
     </div>
     <div class="card tile"><div class="label">Requests</div><div class="value" id="requests">–</div></div>
@@ -534,15 +535,31 @@ function render() {
   const s = d.summary;
   document.getElementById("get-started").hidden = !(state.range === "all" ? !s.requests : !s.requests && !state.everUsed);
   const priced = s.usd_saved >= 0.005;
-  document.getElementById("saved-label").textContent = priced ? "Saved (estimated)" : "Tokens saved";
-  document.getElementById("saved").textContent = priced ? usd(s.usd_saved) : compact(s.tokens_saved);
   const sub = document.getElementById("saved-sub");
+  const sub2 = document.getElementById("saved-sub2");
   sub.replaceChildren();
-  if (s.tokens_before) {
-    if (priced) sub.append(document.createTextNode(`${compact(s.tokens_saved)} tokens · `));
-    sub.append(el("strong", {}, s.percent_saved + "%"),
-      document.createTextNode(` of ${compact(s.tokens_before)} tokens your agents sent`));
-  } else sub.textContent = "No requests in this range yet";
+  sub2.replaceChildren();
+  sub2.hidden = true;
+  const overall = () => [el("strong", {}, s.percent_saved + "%"),
+    document.createTextNode(` of ${compact(s.tokens_before)} tokens your agents sent`)];
+  if (s.tool_tokens_before) {
+    // Lead with the cut in tool output (what Siftctx compresses), and show the
+    // share of everything sent right under it so the two aren't confused.
+    document.getElementById("saved-label").textContent = "Less tool output";
+    document.getElementById("saved").textContent = Math.round(s.tool_percent_saved) + "%";
+    sub.textContent = `${compact(s.tool_tokens_before)} → ${compact(s.tool_tokens_after)} tokens over ` +
+      `${compact(s.results_compressed)} compressed tool results`;
+    sub2.hidden = false;
+    sub2.append(document.createTextNode(
+      priced ? `${usd(s.usd_saved)} saved (estimated) · ` : `${compact(s.tokens_saved)} tokens saved · `), ...overall());
+  } else {
+    document.getElementById("saved-label").textContent = priced ? "Saved (estimated)" : "Tokens saved";
+    document.getElementById("saved").textContent = priced ? usd(s.usd_saved) : compact(s.tokens_saved);
+    if (s.tokens_before) {
+      if (priced) sub.append(document.createTextNode(`${compact(s.tokens_saved)} tokens · `));
+      sub.append(...overall());
+    } else sub.textContent = "No requests in this range yet";
+  }
   const note = document.getElementById("usd-note");
   const missing = (s.unpriced_models || []).map((m) => m.model);
   note.hidden = !s.tokens_before;

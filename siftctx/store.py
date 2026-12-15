@@ -189,9 +189,11 @@ class Store:
                 " AND tokens_before > tokens_after GROUP BY 1 ORDER BY 2 DESC LIMIT 10",
                 params,
             ).fetchall()
-            compressed = self._conn.execute(
-                "SELECT COUNT(*) FROM item_log WHERE ts >= ?", (since,)
-            ).fetchone()[0]
+            compressed, tool_before, tool_after = self._conn.execute(
+                "SELECT COUNT(*), COALESCE(SUM(tokens_before),0), COALESCE(SUM(tokens_after),0)"
+                " FROM item_log WHERE ts >= ?",
+                (since,),
+            ).fetchone()
             originals = self._conn.execute("SELECT COUNT(*) FROM originals").fetchone()[0]
         return {
             "requests": n,
@@ -202,6 +204,12 @@ class Store:
             "usd_saved": round(usd, 4),
             "unpriced_models": [{"model": m, "tokens_saved": t} for m, t in unpriced],
             "results_compressed": compressed,
+            # Only the tool results Siftctx compressed (each turn they were sent).
+            "tool_tokens_before": tool_before,
+            "tool_tokens_after": tool_after,
+            "tool_percent_saved": (
+                round(100 * (tool_before - tool_after) / tool_before, 1) if tool_before else 0.0
+            ),
             "originals_stored": originals,
         }
 

@@ -169,6 +169,118 @@ def run(settings: Settings | None = None) -> list[dict]:
     return results
 
 
+# ---------------------------------------------------------------- session
+
+
+def _test_run(r: random.Random) -> str:
+    lines = [f"tests/test_mod{r.randint(1, 60)}.py::test_case_{i} PASSED" for i in range(300)]
+    lines[211] = "tests/test_orders.py::test_refund_total FAILED - assert 90 == 100"
+    return "\n".join(lines) + "\n=== 1 failed, 299 passed in 41.2s ==="
+
+
+def _session_messages(turns: int = 30) -> list[list[dict]]:
+    """The request sent on each turn of a synthetic coding session (whole history each time).
+
+    Each turn: the user asks something, the agent reads a source file or runs a
+    command, and replies in prose. Sizes are kept to what agents typically see
+    (a ~4k-token file read, a 600-line build log, 200 grep matches), and a
+    ~15k-token system prompt rides along every time, as with real agents.
+    """
+    r = random.Random(7)
+
+    def lines(text: str, start: int, end: int) -> str:
+        return "\n".join(text.splitlines()[start:end])
+
+    files = [lines(_source(random.Random(i)), 0, 300) for i in range(3)]
+    tools = [
+        ("Read", lambda i: files[i % 3]),
+        ("Bash", lambda i: _test_run(random.Random(i))),
+        ("Grep", lambda i: lines(_grep(random.Random(i)), 0, 200)),
+        ("Edit", lambda i: "The file was updated successfully."),
+        (
+            "Bash",
+            lambda i: lines(_build_log(random.Random(i)), 3300, 3900) if i % 10 == 4 else "ok",
+        ),
+    ]
+    system = "You are a coding agent. " + " ".join(f"Rule {i}: be careful." for i in range(2500))
+    msgs: list[dict] = [{"role": "system", "content": system}]
+    requests = []
+    for i in range(turns):
+        name, make = tools[i % len(tools)]
+        msgs.append({"role": "user", "content": f"Step {i}: keep going on the refund bug."})
+        msgs.append(
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {
+                        "id": f"c{i}",
+                        "type": "function",
+                        "function": {"name": name, "arguments": "{}"},
+                    }
+                ],
+            }
+        )
+        msgs.append({"role": "tool", "tool_call_id": f"c{i}", "content": make(i)})
+        requests.append(list(msgs))
+        reply = " ".join(
+            r.choice(["Checked", "the", "refund", "path", "and", "tests"]) for _ in range(120)
+        )
+        msgs.append({"role": "assistant", "content": reply})
+    return requests
+
+
+def run_session(turns: int = 30) -> list[dict]:
+    """Total tokens sent over a synthetic session, standard vs aggressive mode."""
+    requests = _session_messages(turns)
+    out = []
+    for label, settings in (
+        ("Standard", Settings(reversible=False)),
+        ("Aggressive", Settings(reversible=False, aggressive=True)),
+    ):
+        before = after = tool_before = tool_after = 0
+        for msgs in requests:
+            res = compress(msgs, settings=settings)
+            before += res.tokens_before
+            after += res.tokens_after
+            tool_before += sum(i.tokens_before for i in res.items)
+            tool_after += sum(i.tokens_after for i in res.items)
+        out.append(
+            {
+                "mode": label,
+                "requests": len(requests),
+                "tokens_before": before,
+                "tokens_after": after,
+                "percent_saved": round(100 * (before - after) / before, 1),
+                "tool_percent_saved": (
+                    round(100 * (tool_before - tool_after) / tool_before, 1) if tool_before else 0.0
+                ),
+            }
+        )
+    return out
+
+
+def print_session(results: list[dict]) -> None:
+    n = results[0]["requests"]
+    print(f"Synthetic {n}-turn coding session; the whole conversation is resent every turn.\n")
+    head = f"{'Mode':11} {'Tokens sent':>12} {'After':>12} {'All tokens':>11} {'Tool output':>12}"
+    print(head)
+    print("-" * len(head))
+    for r in results:
+        print(
+            f"{r['mode']:11} {r['tokens_before']:>12,} {r['tokens_after']:>12,} "
+            f"{-r['percent_saved']:>10.1f}% {-r['tool_percent_saved']:>11.1f}%"
+        )
+    if len(results) == 2 and results[0]["tokens_after"]:
+        std, agg = results[0]["tokens_after"], results[1]["tokens_after"]
+        print(f"\nAggressive mode sends {100 * (std - agg) / std:.0f}% fewer tokens than standard.")
+    print(
+        "This session is tool-heavy by design. In everyday use tool output is a smaller\n"
+        "share of what agents send, so overall savings are lower: `siftctx stats` shows yours.\n"
+        "Tool output = only the results Siftctx compressed."
+    )
+
+
 def print_table(results: list[dict]) -> None:
     head = (
         f"{'Scenario':34} {'Before':>8} {'After':>8} {'Saved':>7}  {'Key info kept':13} {'Time':>8}"

@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Dashboard, tray and `siftctx doctor` lead with how much smaller compressed
+  tool output is, next to dollars saved and the share of everything sent.
+  `siftctx stats` adds `tool_tokens_before`, `tool_tokens_after` and
+  `tool_percent_saved`.
+- Aggressive mode (`[compression] aggressive = true`, or the dashboard
+  Settings tab): lower thresholds, tighter limits for tool results older than
+  the latest `keep_fresh` (8), and compression of old file reads. Off by
+  default.
+- `siftctx bench --session` simulates a 30-turn session and compares standard
+  and aggressive mode.
+
 ## 0.2.3 (2026-12-15)
 
 - README: benchmark headline, demo GIF, dashboard screenshot and badges, so

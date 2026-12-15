@@ -28,6 +28,12 @@ EDITABLE = [
     ("steering", "inject_memories", bool, "Give agents your saved memories automatically"),
     ("learning", "detect_corrections", bool, "Notice corrections you give agents"),
     ("compression", "images", bool, "Downscale oversized images"),
+    (
+        "compression",
+        "aggressive",
+        bool,
+        "Aggressive mode: compress more, including older tool results and file reads",
+    ),
     ("compression", "min_tokens", int, "Leave tool results smaller than this alone (tokens)"),
     ("compression", "code_min_tokens", int, "Fold source code only above this size (tokens)"),
     ("compression", "protect_recent", int, "Leave this many latest tool results untouched"),

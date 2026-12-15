@@ -11,6 +11,10 @@ What gets compressed: tool results above a size threshold, and oversized images.
 What is never touched: system prompts, user and assistant text, tool calls, and
 results from protected tools (by default the file read/edit tools of each agent,
 whose exact text the model needs to make edits).
+
+Aggressive mode (opt-in) lowers the size thresholds, and compresses tool results
+older than the latest `keep_fresh` more tightly, including old file reads (never
+edits or writes). Every original is still stored and retrievable.
 """
 
 from __future__ import annotations
@@ -50,6 +54,21 @@ DEFAULT_PROTECTED_TOOLS = frozenset(
         "str_replace_editor",
     }
 )
+# File-read tools whose old results aggressive mode may compress: the model can
+# re-read the file, or fetch the original with siftctx_retrieve.
+READ_TOOLS = frozenset({"Read", "NotebookRead", "view", "read", "read_file", "read_many_files"})
+# Tighter limits for stale tool results in aggressive mode.
+STALE_LIMITS = Limits(
+    head_lines=6,
+    tail_lines=6,
+    context_lines=1,
+    max_important=20,
+    json_keep_head=3,
+    json_keep_tail=1,
+    json_max_matches=5,
+    json_list_threshold=6,
+    max_string_chars=500,
+)
 RETRIEVE_TOOL = "siftctx_retrieve"
 MEMORY_TOOLS = ("siftctx_memory", "siftctx_search")
 
@@ -66,6 +85,8 @@ class Settings:
     prose_model: str = ""  # "" (extractive) or "llmlingua"
     images: bool = True
     image_max_edge: int = 1568
+    aggressive: bool = False  # lower thresholds and compress stale results harder
+    keep_fresh: int = 8  # aggressive mode: the latest N tool results are not "stale"
     limits: Limits = field(default_factory=Limits)
 
     @classmethod
@@ -85,6 +106,8 @@ class Settings:
             prose_model=str(c.get("prose_model", "")),
             images=bool(c.get("images", True)),
             image_max_edge=int(c.get("image_max_edge", base.image_max_edge)),
+            aggressive=bool(c.get("aggressive", False)),
+            keep_fresh=int(c.get("keep_fresh", base.keep_fresh)),
         )
 
     def cache_key(self) -> tuple:
@@ -97,14 +120,19 @@ class Settings:
             self.limits,
         )
 
-    def aggressive(self) -> Settings:
-        """Settings used once a request is over its token budget."""
+    def harder(self) -> Settings:
+        """Lower thresholds: used in aggressive mode and once a request is over budget."""
         return replace(
             self,
             min_tokens=max(100, self.min_tokens // 3),
             code_min_tokens=max(400, self.code_min_tokens // 3),
             min_saving=min(self.min_saving, 0.1),
         )
+
+    def stale(self) -> Settings:
+        """Settings for tool results older than the latest `keep_fresh` (aggressive mode)."""
+        h = self.harder()
+        return replace(h, min_tokens=min(h.min_tokens, 150), limits=STALE_LIMITS)
 
 
 @dataclass
@@ -174,8 +202,8 @@ def _run(messages, method: str, settings: Settings | None, store: Store | None) 
     if settings.reversible and store is None:
         store = default_store()
     before = count_messages(messages)
-    if settings.budget_tokens and before > settings.budget_tokens:
-        settings = settings.aggressive()
+    if settings.aggressive or (settings.budget_tokens and before > settings.budget_tokens):
+        settings = settings.harder()
     out = copy.deepcopy(messages)
 
     # First pass counts tool results so the most recent N can be protected.
@@ -183,6 +211,8 @@ def _run(messages, method: str, settings: Settings | None, store: Store | None) 
     getattr(counter, method)(copy.deepcopy(messages))
     walker = _Walker(settings, store if settings.reversible else None)
     walker.skip_from = counter.seen - settings.protect_recent if settings.protect_recent else None
+    if settings.aggressive:
+        walker.stale_before = counter.seen - settings.keep_fresh
     getattr(walker, method)(out)
 
     after = count_messages(out) if walker.items else before
@@ -222,6 +252,7 @@ class _Walker:
         self.counting = counting
         self.seen = 0  # tool results visited
         self.skip_from: int | None = None
+        self.stale_before: int | None = None  # aggressive mode: results before this are stale
         self.items: list[CompressedItem] = []
         self.tool_names: dict[str, str] = {}
         # The last thing the user actually typed before a tool result. It only
@@ -340,11 +371,26 @@ class _Walker:
     def _tool_result(self, content: Any, tool: str | None) -> Any:
         index = self.seen
         self.seen += 1
-        if self.counting or self._protected(tool):
+        if self.counting:
+            return content
+        stale = self.stale_before is not None and index < self.stale_before
+        if self._protected(tool) and not (stale and self._old_read(tool)):
             return content
         if self.skip_from is not None and index >= self.skip_from:
             return content
-        return self._content(content, tool)
+        if not stale:
+            return self._content(content, tool)
+        # A result only becomes stale once, so it still compresses the same way
+        # on every later turn and the prompt cache keeps hitting after that.
+        fresh, self.s = self.s, self.s.stale()
+        try:
+            return self._content(content, tool)
+        finally:
+            self.s = fresh
+
+    @staticmethod
+    def _old_read(tool: str | None) -> bool:
+        return bool(tool) and (tool in READ_TOOLS or tool.rsplit("__", 1)[-1] in READ_TOOLS)
 
     def _content(self, content: Any, tool: str | None) -> Any:
         if isinstance(content, str):

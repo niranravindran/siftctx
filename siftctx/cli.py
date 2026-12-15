@@ -49,8 +49,12 @@ def build_parser() -> argparse.ArgumentParser:
     pf = sub.add_parser("perf", help="how much time compression adds per request")
     pf.add_argument("--since-hours", type=float, default=0, help="only the last N hours")
 
-    sub.add_parser("bench", help="measure compression on built-in sample outputs").add_argument(
-        "--json", action="store_true"
+    bn = sub.add_parser("bench", help="measure compression on built-in sample outputs")
+    bn.add_argument("--json", action="store_true")
+    bn.add_argument(
+        "--session",
+        action="store_true",
+        help="simulate a 30-turn session and compare standard and aggressive mode",
     )
 
     dr = sub.add_parser("doctor", help="check your setup")
@@ -161,8 +165,9 @@ def _home() -> int:
     s = default_store().stats(time.time() - 86400)
     if s["requests"]:
         ui.ok(
-            f"Last 24 hours: {s['tokens_saved']:,} tokens saved "
-            f"({s['percent_saved']}%) over {s['requests']:,} requests"
+            f"Last 24 hours: tool output {s['tool_percent_saved']}% smaller; "
+            f"{s['tokens_saved']:,} tokens saved ({s['percent_saved']}% of all sent) "
+            f"over {s['requests']:,} requests"
         )
     else:
         ui.warn("No requests in the last 24 hours")
@@ -268,6 +273,13 @@ def _cmd_perf(args) -> int:
 def _cmd_bench(args) -> int:
     from siftctx import bench
 
+    if args.session:
+        session = bench.run_session()
+        if args.json:
+            print(json.dumps(session, indent=2))
+        else:
+            bench.print_session(session)
+        return 0
     results = bench.run()
     if args.json:
         print(json.dumps(results, indent=2))

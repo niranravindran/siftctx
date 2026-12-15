@@ -50,7 +50,8 @@ def summary_text() -> tuple[str, str]:
         short = f"{_compact(s['tokens_saved'])} tok"
     detail = (
         f"Saved today: {money(s['usd_saved'])} · "
-        f"{_compact(s['tokens_saved'])} tokens ({s['percent_saved']}%)"
+        f"{_compact(s['tokens_saved'])} tokens ({s['percent_saved']}% of all sent) · "
+        f"tool output {s['tool_percent_saved']:.0f}% smaller"
     )
     return short, detail
 

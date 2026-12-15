@@ -15,9 +15,10 @@ full original locally, so the model can fetch it back when it needs it.
 
 **A 5,000-line build log goes from 145,062 tokens to 1,159 (99% smaller)**, with
 the error lines kept. On the built-in samples, logs, JSON and grep output shrink
-by 97–99% and source files by 72%. How much you save overall depends on how much
-of your context is tool output: in everyday Claude Code use it has been about
-5% of all tokens sent (see [Performance](#performance)).
+by 97–99% and source files by 72%. In everyday Claude Code use, the tool output
+it compresses comes out about 53% smaller. Overall savings depend on how much of
+your context is tool output: there it has been about 4% of all tokens sent, and
+[aggressive mode](#aggressive-mode) goes further (see [Performance](#performance)).
 
 ![siftctx bench: a 5,000-line build log shrinks from 145,062 to 1,159 tokens](https://raw.githubusercontent.com/niranravindran/siftctx/main/docs/images/demo.gif)
 
@@ -157,13 +158,16 @@ siftctx dashboard
 
 Opens `http://127.0.0.1:8787/siftctx`. It has four tabs:
 
-- **Savings:** tokens saved over time, by agent, by content type and by tool,
-  plus recent requests and the time Siftctx adds per request. Every chart has a
-  table view. It updates every 5 seconds.
+- **Savings:** how much smaller the compressed tool output is, the dollars and
+  tokens saved, and what share of everything your agents sent that is. Below
+  that: savings over time, by agent, by content type and by tool, recent
+  requests and the time Siftctx adds per request. Every chart has a table view.
+  It updates every 5 seconds.
 - **Memory:** search, add and delete the notes your agents share.
 - **Learned:** corrections you've given your agents ("don't use mocks here").
   Keep one as a memory with a click, or dismiss it.
-- **Settings:** shorter answers, memory injection, compression thresholds.
+- **Settings:** shorter answers, memory injection, compression thresholds,
+  aggressive mode.
   Changes apply right away, with no restart.
 
 The dashboard only answers on `127.0.0.1`/`localhost`, and changes need a token
@@ -282,6 +286,24 @@ runs in Docker: `docker compose up` (it's published on `127.0.0.1:8787` only).
    goes to `~/.siftctx/store.db`.
 4. The request goes on to your provider; the response streams straight back.
 
+### Aggressive mode
+
+Off by default. Turn it on in the dashboard's Settings tab, or with
+`aggressive = true` under `[compression]`. It:
+
+- compresses smaller tool results (above about 130 tokens instead of 400) and
+  source code above about 800 tokens;
+- compresses tool results older than the latest 8 (`keep_fresh`) more tightly;
+- compresses old file reads too. Recent reads and every edit or write stay
+  exact, and the model can re-read the file or fetch the original with
+  `siftctx_retrieve`.
+
+A result is compressed harder once, when it stops being one of the latest 8,
+and the same way on every turn after that, so prompt caching keeps working
+apart from that one change. `siftctx bench --session` compares the two modes
+on a simulated 30-turn session; there aggressive mode sends 15% fewer tokens
+than standard.
+
 ### Performance
 
 Agents resend the whole conversation on every turn. Siftctx remembers what it
@@ -313,6 +335,8 @@ code_min_tokens = 2500    # fold source code only above this size
 min_saving = 0.2          # only replace a result if it shrinks by 20%+
 protect_recent = 0        # leave the N latest tool results untouched
 budget_tokens = 0         # compress harder above this request size (0 = off)
+aggressive = false        # see "Aggressive mode" below
+keep_fresh = 8            # aggressive mode: the latest N tool results aren't "old"
 protected_tools = []      # extra tools whose output is never compressed
 images = true
 prose_model = ""          # "llmlingua" to use LLMLingua-2 for long text
