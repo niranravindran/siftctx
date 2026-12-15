@@ -30,6 +30,8 @@ siftctx dashboard        # dollars and tokens saved, memory, settings
 
 Licensed under Apache-2.0.
 
+<!-- mcp-name: io.github.niranravindran/siftctx -->
+
 ## Install
 
 Requires Python 3.10+.

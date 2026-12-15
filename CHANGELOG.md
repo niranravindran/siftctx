@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2 (2026-12-15)
+
+- Tray: the menu bar title and menu are updated on the main thread, so they
+  refresh reliably on macOS.
+- Package metadata links to the source, issues and changelog.
+- Listed in the official MCP Registry as `io.github.niranravindran/siftctx`.
+
 ## 0.2.1 (2026-12-14)
 
 - README: install from PyPI with `uv tool install "siftctx[all]"`.

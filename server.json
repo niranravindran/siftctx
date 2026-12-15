@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.niranravindran/siftctx",
+  "title": "Siftctx",
+  "description": "Retrieve and search compressed tool output, and share memory across coding agents.",
+  "repository": {
+    "url": "https://github.com/niranravindran/siftctx",
+    "source": "github"
+  },
+  "version": "0.2.2",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "siftctx",
+      "version": "0.2.2",
+      "runtimeHint": "uvx",
+      "runtimeArguments": [
+        { "type": "named", "name": "--from", "value": "siftctx[mcp]" }
+      ],
+      "packageArguments": [
+        { "type": "positional", "value": "mcp" },
+        { "type": "positional", "value": "serve" }
+      ],
+      "transport": { "type": "stdio" }
+    }
+  ]
+}
