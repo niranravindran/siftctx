@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3 (2026-12-15)
+
+- README: benchmark headline, demo GIF, dashboard screenshot and badges, so
+  the PyPI page shows them too.
+- Releases are published to PyPI with trusted publishing (no stored token).
+
 ## 0.2.2 (2026-12-15)
 
 - Tray: the menu bar title and menu are updated on the main thread, so they

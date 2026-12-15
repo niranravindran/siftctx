@@ -1,5 +1,11 @@
 # Siftctx
 
+[![PyPI](https://img.shields.io/pypi/v/siftctx)](https://pypi.org/project/siftctx/)
+[![Python](https://img.shields.io/pypi/pyversions/siftctx)](https://pypi.org/project/siftctx/)
+[![License](https://img.shields.io/github/license/niranravindran/siftctx)](https://github.com/niranravindran/siftctx/blob/main/LICENSE)
+[![CI](https://github.com/niranravindran/siftctx/actions/workflows/ci.yml/badge.svg)](https://github.com/niranravindran/siftctx/actions/workflows/ci.yml)
+[![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.niranravindran%2Fsiftctx-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.niranravindran/siftctx)
+
 **Spend fewer tokens on tool output.** Siftctx is a local proxy for coding
 agents: Claude Code, Codex, GitHub Copilot CLI, Gemini CLI and OpenCode. It
 compresses bulky tool output (logs, command output, JSON, source files, long
@@ -13,7 +19,7 @@ by 97–99% and source files by 72%. How much you save overall depends on how mu
 of your context is tool output: in everyday Claude Code use it has been about
 5% of all tokens sent (see [Performance](#performance)).
 
-![Siftctx dashboard showing dollars and tokens saved](https://raw.githubusercontent.com/niranravindran/siftctx/main/docs/images/dashboard.png)
+![siftctx bench: a 5,000-line build log shrinks from 145,062 to 1,159 tokens](https://raw.githubusercontent.com/niranravindran/siftctx/main/docs/images/demo.gif)
 
 ```sh
 siftctx setup            # once: finds your agents and connects them
@@ -142,6 +148,8 @@ the real CLIs yet. Reports are welcome.
   different API host. Set `SIFTCTX_COPILOT_UPSTREAM` to it.
 
 ## Dashboard
+
+![Siftctx dashboard showing dollars and tokens saved](https://raw.githubusercontent.com/niranravindran/siftctx/main/docs/images/dashboard.png)
 
 ```sh
 siftctx dashboard
