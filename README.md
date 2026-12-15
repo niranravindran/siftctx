@@ -7,6 +7,14 @@ documents, screenshots) before it reaches the model. It keeps the parts that
 matter (errors, warnings and anything matching what you asked) and stores the
 full original locally, so the model can fetch it back when it needs it.
 
+**A 5,000-line build log goes from 145,062 tokens to 1,159 (99% smaller)**, with
+the error lines kept. On the built-in samples, logs, JSON and grep output shrink
+by 97–99% and source files by 72%. How much you save overall depends on how much
+of your context is tool output: in everyday Claude Code use it has been about
+5% of all tokens sent (see [Performance](#performance)).
+
+![Siftctx dashboard showing dollars and tokens saved](https://raw.githubusercontent.com/niranravindran/siftctx/main/docs/images/dashboard.png)
+
 ```sh
 siftctx setup            # once: finds your agents and connects them
 claude                   # Claude Code and Codex then use Siftctx on their own
@@ -282,8 +290,8 @@ repetitive by design, so expect lower savings on real output:
 | Build log, 5,000 lines | 99% | yes |
 | JSON API response, 800 rows | 99% | yes |
 | grep results, 1,500 matches | 97% | yes |
-| Source file, 120 functions | 68% | yes |
-| Long document, 40 paragraphs | 94% | yes |
+| Source file, 120 functions | 72% | yes |
+| Long document, 40 paragraphs | 92% | yes |
 
 ## Configuration
 
