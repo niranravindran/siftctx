@@ -7,7 +7,7 @@ requires-python = ">=3.10"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "The Siftctx Authors" }]
-keywords = ["llm", "context", "compression", "tokens", "proxy", "mcp", "claude-code", "codex", "copilot"]
+keywords = ["llm", "context", "compression", "tokens", "proxy", "mcp", "claude-code", "codex", "copilot", "gemini", "opencode", "token-savings", "ai-agents"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",
@@ -38,6 +38,12 @@ prose = ["llmlingua>=0.2"]
 tray = ["pystray>=0.19", "pillow>=10"]
 all = ["mcp>=1.2", "tiktoken>=0.7", "pillow>=10"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "mcp>=1.2", "pillow>=10", "ruff>=0.6"]
+
+[project.urls]
+Homepage = "https://github.com/niranravindran/siftctx"
+Source = "https://github.com/niranravindran/siftctx"
+Issues = "https://github.com/niranravindran/siftctx/issues"
+Changelog = "https://github.com/niranravindran/siftctx/blob/main/CHANGELOG.md"
 
 [project.scripts]
 siftctx = "siftctx.cli:main"
