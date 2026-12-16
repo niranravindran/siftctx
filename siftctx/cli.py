@@ -13,10 +13,29 @@ from siftctx import __version__
 AGENT_CHOICES = ["claude", "codex", "copilot", "gemini", "opencode"]
 
 
+ACCOUNTS_HELP = """\
+several accounts (Claude Code, Codex, Gemini CLI, Copilot CLI):
+  siftctx accounts add claude work    make an account called "work"
+  siftctx claude work                 start Claude Code with it (log in the first time)
+  siftctx claude                      your normal login
+  siftctx accounts                    list accounts
+  siftctx accounts share claude work history   share chat history (also: instructions,
+                                               settings, extras) with your normal login
+  siftctx accounts remove claude work delete an account and its login
+
+  Repeat `accounts add` with other names for more accounts. To switch, exit the
+  agent and start it with another account (same terminal is fine); add
+  --continue to pick up the last chat if history is shared. Use codex, gemini or
+  copilot in place of claude for those agents. The dashboard's Accounts tab
+  does the same."""
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="siftctx",
         description="Spend fewer tokens on tool output. Start with: siftctx wrap claude",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=ACCOUNTS_HELP,
     )
     parser.add_argument("--version", action="version", version=f"siftctx {__version__}")
     sub = parser.add_subparsers(dest="cmd", metavar="command")
@@ -94,7 +113,10 @@ def build_parser() -> argparse.ArgumentParser:
     acc = sub.add_parser(
         "accounts",
         help="several logins for Claude Code, Codex, Gemini CLI or Copilot CLI",
-        description="Switch with `siftctx claude NAME` (or `siftctx codex NAME`).",
+        description="Several logins for the same agent, each in its own folder. "
+        "Siftctx never sees or stores the logins.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=ACCOUNTS_HELP,
     )
     acc_sub = acc.add_subparsers(dest="accounts_cmd")
     a_add = acc_sub.add_parser("add", help="make an account (log in on first start)")
@@ -250,7 +272,8 @@ def _home() -> int:
             "siftctx wrap claude",
             "run an agent through Siftctx (also codex, copilot, gemini, opencode)",
         ),
-        ("siftctx dashboard", "savings, memory, learned preferences and settings"),
+        ("siftctx claude work", "start Claude Code with another login (siftctx accounts)"),
+        ("siftctx dashboard", "savings, accounts, memory and settings"),
         ("siftctx doctor", "check your setup"),
         ("siftctx --help", "every command"),
     ]

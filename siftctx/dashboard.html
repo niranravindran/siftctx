@@ -577,7 +577,7 @@
 
     <h3>Useful commands</h3>
     <div class="cmds">
-      <div><span class="cmd" data-cmd="siftctx claude work"></span><span class="what">Start Claude Code with another login (add accounts in the Accounts tab). Also works for codex.</span></div>
+      <div><span class="cmd" data-cmd="siftctx claude work"></span><span class="what">Start Claude Code with another login (see Several accounts below). Also codex, gemini, copilot.</span></div>
       <div><span class="cmd" data-cmd="siftctx connect"></span><span class="what">Use Siftctx in every session, including IDE extensions.</span></div>
       <div><span class="cmd" data-cmd="siftctx tray --install"></span><span class="what">Show money saved in the menu bar (macOS), starting at login.</span></div>
       <div><span class="cmd" data-cmd="siftctx sessions on"></span><span class="what">Keep notes on each coding session.</span></div>
@@ -598,6 +598,24 @@
         day (pypi.org/pypi/siftctx/json). PyPI sees your IP address, as with any download; nothing else is
         sent. Turn it off in Settings.</dd>
     </dl>
+
+    <h3>Several accounts</h3>
+    <p class="step-text">Use another login when one reaches its usage limit, or keep work and personal apart.
+      Works for Claude Code, Codex, Gemini CLI and Copilot CLI.</p>
+    <ol>
+      <li>Open the <a href="#accounts">Accounts</a> tab, pick the agent, type a name (e.g. <code>personal</code>)
+        and press <b>Add account</b>. Or in a terminal:<br><span class="cmd" data-cmd="siftctx accounts add claude personal"></span></li>
+      <li>Start it once in a terminal and log in with that account:<br><span class="cmd" data-cmd="siftctx claude personal"></span></li>
+      <li>Repeat with other names for more accounts (<code>work</code>, <code>team</code>, …). Each keeps its own
+        login in its own folder; Siftctx never sees or stores it.</li>
+      <li>To switch, exit the agent (<code>/exit</code>) and start it with the other account, in the same terminal.
+        Plain <code>claude</code> keeps your normal login.</li>
+    </ol>
+    <p class="step-text">Each account starts fresh. In the Accounts tab, turn on what it should share with your
+      normal login: instructions, settings, commands, and chat history (then
+      <code>siftctx claude personal --continue</code> picks up your last chat). <b>Keep your place when you
+      switch</b> turns on session notes, so a new session sees what the last one did. Siftctx can't switch
+      accounts by itself when a limit is reached: that would mean storing your logins.</p>
 
     <h3>Troubleshooting</h3>
     <dl>
@@ -1125,6 +1143,7 @@ help.addEventListener("keydown", (e) => {  // keep Tab inside the open guide
 });
 document.getElementById("help-btn").addEventListener("click", openHelp);
 document.getElementById("help-close").addEventListener("click", closeHelp);
+help.addEventListener("click", (e) => { if (e.target.closest('a[href^="#"]')) closeHelp(); });
 scrim.addEventListener("click", closeHelp);
 document.getElementById("help-terms").append(...Object.values(INFO).flatMap(([t, x]) => [el("dt", {}, t), el("dd", {}, x)]));
 document.addEventListener("keydown", (e) => {
