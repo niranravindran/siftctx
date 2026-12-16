@@ -88,12 +88,21 @@ def install(port: int = 8787) -> str:
         _run(["systemctl", "--user", "enable", "--now", "siftctx.service"])
         return f"Installed and started ({path})."
     if sys.platform == "win32":
-        from siftctx import oscompat
-        from siftctx.wrap import proxy_healthy
+        from siftctx import oscompat, wrap
 
         args = ["proxy", "--port", str(port)]
+        oscompat.stop_background("proxy")  # an earlier install, maybe on another port
         oscompat.set_login_item(WINDOWS_NAME, args)
-        if not proxy_healthy(port):
+        managed = wrap._pidfile(port)
+        if wrap.proxy_healthy(port) and managed.exists():
+            # A `siftctx wrap` session started this proxy and would stop it when the
+            # last one exits. Adopt it so it keeps running.
+            try:
+                oscompat.record_pid("proxy", int(managed.read_text()))
+            except ValueError:
+                pass
+            managed.unlink(missing_ok=True)
+        elif not wrap.proxy_healthy(port):
             oscompat.start_background(args)
         return (
             "Starts at login and is running now "

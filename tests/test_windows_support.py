@@ -2,15 +2,17 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
+import time
 
 import pytest
 
-from siftctx import connect, oscompat, service, setup, tray
+from siftctx import connect, oscompat, service, setup, tray, wrap
 
 
 @pytest.fixture
-def fake_windows(monkeypatch):
+def fake_windows(monkeypatch, tmp_path):
     reg: dict[str, str] = {}
     started: list[list[str]] = []
     stopped: list[str] = []
@@ -24,7 +26,8 @@ def fake_windows(monkeypatch):
     monkeypatch.setattr(
         oscompat, "stop_background", lambda name: stopped.append(name) or name == "proxy"
     )
-    monkeypatch.setattr("siftctx.wrap.proxy_healthy", lambda port: False)
+    monkeypatch.setattr(wrap, "proxy_healthy", lambda port: False)
+    monkeypatch.setitem(sys.modules, "pystray", object())
     return reg, started, stopped
 
 
@@ -36,7 +39,18 @@ def test_service_on_windows(fake_windows):
     assert started == [["proxy", "--port", "8790"]]
     assert service.status().startswith("installed")
     assert service.uninstall() == "Stopped and removed."
-    assert service.status() == "not installed" and stopped == ["proxy"]
+    assert service.status() == "not installed"
+
+
+def test_service_adopts_a_proxy_started_by_wrap(fake_windows, monkeypatch):
+    """Otherwise the last `siftctx wrap` to exit would stop the always-on proxy."""
+    _, started, _ = fake_windows
+    monkeypatch.setattr(wrap, "proxy_healthy", lambda port: True)
+    monkeypatch.setattr(oscompat, "process_start_time", lambda pid: "t0")
+    wrap._pidfile(8787).write_text("4242")
+    service.install(8787)
+    assert started == [] and not wrap._pidfile(8787).exists()
+    assert oscompat.pidfile("proxy").read_text() == "4242\nt0"
 
 
 def test_tray_login_item_on_windows(fake_windows):
@@ -48,8 +62,17 @@ def test_tray_login_item_on_windows(fake_windows):
     assert tray.WINDOWS_NAME not in reg
 
 
+def test_tray_install_needs_the_extra(fake_windows, monkeypatch):
+    reg, _, _ = fake_windows
+    monkeypatch.setitem(sys.modules, "pystray", None)  # import fails
+    with pytest.raises(SystemExit):
+        tray.install_login_item(8787)
+    assert tray.WINDOWS_NAME not in reg
+
+
 def test_background_mode_logs_and_records_pid(monkeypatch, tmp_path):
     monkeypatch.setattr(oscompat, "home_dir", lambda: tmp_path)
+    monkeypatch.setattr(oscompat.atexit, "register", lambda fn: None)
     out, err = sys.stdout, sys.stderr
     try:
         oscompat.become_background("proxy")
@@ -59,31 +82,91 @@ def test_background_mode_logs_and_records_pid(monkeypatch, tmp_path):
         sys.stdout.close()
         sys.stdout, sys.stderr = out, err
     assert "hello from pythonw" in (tmp_path / "proxy.log").read_text()
-    assert (tmp_path / "proxy.pid").read_text().isdigit()
+    pid, _, started = (tmp_path / "proxy.pid").read_text().partition("\n")
+    assert pid.isdigit() and started
 
 
-def test_powershell_shortcuts(monkeypatch, tmp_path):
+def test_stop_never_kills_a_process_that_reused_the_pid(monkeypatch, tmp_path):
+    monkeypatch.setattr(oscompat, "home_dir", lambda: tmp_path)
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        time.sleep(0.2)
+        (tmp_path / "proxy.pid").write_text(f"{other.pid}\nsome other start time")
+        assert not oscompat.stop_background("proxy")
+        assert other.poll() is None  # still running
+        assert not (tmp_path / "proxy.pid").exists()
+        oscompat.record_pid("proxy", other.pid)  # really ours: stopped
+        assert oscompat.stop_background("proxy")
+        other.wait(timeout=10)
+    finally:
+        if other.poll() is None:
+            other.kill()
+
+
+def test_powershell_shortcuts_keep_encoding(monkeypatch, tmp_path):
     monkeypatch.setattr(setup.shutil, "which", lambda name: r"C:\Users\Chris O'Neil\siftctx.exe")
-    profile = tmp_path / "profile.ps1"
-    profile.write_text("\ufeffSet-Alias ll ls\n", encoding="utf-8")  # BOM, as Windows editors save
-    setup.write_aliases(profile, ["claude", "codex"])
-    text = profile.read_text(encoding="utf-8")
-    assert "function claude { & 'C:\\Users\\Chris O''Neil\\siftctx.exe' wrap claude @args }" in text
-    assert text.startswith("Set-Alias ll ls")
-    setup.write_aliases(profile, ["claude"])  # rewriting replaces, never duplicates
-    assert profile.read_text(encoding="utf-8").count("function claude") == 1
+    monkeypatch.setattr(setup, "_state_path", lambda: tmp_path / "state.txt")
+    bom = tmp_path / "bom.ps1"
+    bom.write_bytes("\ufeffSet-Alias ll ls # José\n".encode("utf-8"))
+    utf16 = tmp_path / "utf16.ps1"
+    utf16.write_bytes("Set-Alias ll ls\n".encode("utf-16"))  # what `>` makes in PowerShell 5.1
+    new = tmp_path / "new" / "profile.ps1"
+    for rc in (bom, utf16, new):
+        setup.write_aliases(rc, ["claude", "codex"])
+        setup.write_aliases(rc, ["claude"])  # rewriting replaces, never duplicates
+    assert bom.read_bytes().startswith(b"\xef\xbb\xbf")
+    text = bom.read_bytes().decode("utf-8-sig")
+    assert text.startswith("Set-Alias ll ls # José")
+    line = "function claude { & 'C:\\Users\\Chris O''Neil\\siftctx.exe' wrap claude @args }"
+    assert text.count("function claude") == 1 and line in text
+    assert utf16.read_bytes()[:2] in (b"\xff\xfe", b"\xfe\xff") and line in utf16.read_text(
+        "utf-16"
+    )
+    assert new.read_bytes().startswith(b"\xef\xbb\xbf")  # 5.1 needs a BOM to read UTF-8
+
+    monkeypatch.setattr(setup, "shell_rcs", lambda: [])  # shell changed since setup
+    assert set(setup.remove_aliases()) == {bom, utf16, new}
+    assert bom.read_bytes().decode("utf-8-sig") == "Set-Alias ll ls # José\n"
+    assert utf16.read_text("utf-16") == "Set-Alias ll ls\n"
 
 
-def test_windows_status_line_uses_double_quotes(monkeypatch):
+def test_powershell_profiles_for_both_versions(monkeypatch):
+    paths = {
+        "powershell": "C:\\Users\\José\\Documents\\WindowsPowerShell\\profile.ps1",
+        "pwsh": "C:\\Users\\José\\Documents\\PowerShell\\profile.ps1",
+    }
+    monkeypatch.setattr(setup.shutil, "which", lambda name: name)
+
+    def fake_run(cmd, **kw):
+        assert "UTF8" in cmd[-1]
+        return subprocess.CompletedProcess(cmd, 0, stdout=(paths[cmd[0]] + "\r\n").encode())
+
+    monkeypatch.setattr(setup.subprocess, "run", fake_run)
+    assert [str(p) for p in setup.powershell_profiles()] == list(paths.values())
+
+
+def test_git_bash_alias_keeps_windows_path(monkeypatch):
+    monkeypatch.setattr(setup.sys, "platform", "win32")
+    monkeypatch.setattr(setup.shutil, "which", lambda name: r"C:\Users\me\.local\bin\siftctx.exe")
+    block = setup.alias_block(["claude"])
+    assert 'alias claude="C:/Users/me/.local/bin/siftctx.exe wrap claude"' in block
+    monkeypatch.setattr(setup.shutil, "which", lambda name: r"C:\Program Files\x\siftctx.exe")
+    assert "alias claude=\"'C:/Program Files/x/siftctx.exe' wrap claude\"" in setup.alias_block(
+        ["claude"]
+    )
+
+
+def test_windows_status_line_quoting(monkeypatch):
     monkeypatch.setattr(oscompat, "WINDOWS", True)
-    monkeypatch.setattr(sys, "executable", r"C:\Program Files\Python\python.exe")
-    assert connect._statusline_command() == (
-        r'"C:\Program Files\Python\python.exe" -m siftctx statusline'
-    )
+    for exe, want in (
+        (r"C:\Users\me\.venv\Scripts\python.exe", '"C:/Users/me/.venv/Scripts/python.exe"'),
+        (r"C:\Program Files\Python\python.exe", '"C:/Program Files/Python/python.exe"'),
+    ):
+        monkeypatch.setattr(sys, "executable", exe)
+        assert connect._statusline_command() == want + " -m siftctx statusline"
     monkeypatch.setattr(oscompat, "WINDOWS", False)
-    assert connect._statusline_command() == (
-        "'C:\\Program Files\\Python\\python.exe' -m siftctx statusline"
-    )
+    monkeypatch.setattr(sys, "executable", "/opt/my py/python")
+    assert connect._statusline_command() == "'/opt/my py/python' -m siftctx statusline"
 
 
 windows_only = pytest.mark.skipif(sys.platform != "win32", reason="real Windows APIs")
@@ -119,8 +202,6 @@ def test_real_pid_check_and_pythonw():
 @windows_only
 def test_real_background_start_and_stop(tmp_path, monkeypatch):
     """A detached `siftctx proxy --background` starts, records its pid, and stops."""
-    import time
-
     import httpx
 
     monkeypatch.setenv("SIFTCTX_HOME", str(tmp_path))
@@ -132,7 +213,8 @@ def test_real_background_start_and_stop(tmp_path, monkeypatch):
                 if httpx.get("http://127.0.0.1:8797/siftctx/health", timeout=0.5).is_success:
                     break
             except httpx.HTTPError:
-                time.sleep(0.2)
+                pass
+            time.sleep(0.2)
         else:
             pytest.fail("background proxy didn't start: " + (tmp_path / "proxy.log").read_text())
     finally:

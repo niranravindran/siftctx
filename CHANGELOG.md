@@ -5,8 +5,11 @@
 - Windows support: `siftctx service install` and `siftctx tray --install`
   start the proxy and the system-tray icon at login (per-user Run key, no
   admin rights, no console window); `siftctx setup` adds PowerShell
-  shortcuts; the Claude Code status line command is quoted for Windows. CI
-  now runs the tests on Windows.
+  shortcuts (keeping the profile's encoding) and `--undo` removes them; the
+  Claude Code status line command works with Windows paths. CI now runs the
+  tests on Windows.
+- Fix: shell aliases from `siftctx setup` broke when the siftctx path needed
+  quoting (spaces, or Windows paths in Git Bash).
 
 - Fix: `siftctx wrap` crashed on Windows (`module 'signal' has no attribute
   'SIGHUP'`). Also on Windows: checking whether another wrapped session was

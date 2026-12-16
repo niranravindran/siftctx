@@ -102,6 +102,7 @@ def ensure_proxy(port: int) -> None:
         stdout=log,
         stderr=log,
         stdin=subprocess.DEVNULL,
+        cwd=str(home_dir()),  # don't lock or import from the user's project folder
         **_detached(),
     )
     _pidfile(port).write_text(str(proc.pid))

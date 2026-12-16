@@ -164,6 +164,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if raw[:1] in (["proxy"], ["tray"]) and "--background" in raw:
+        # Started at login with pythonw (Windows), which has no stdout/stderr:
+        # log to a file before anything (even argument errors) is printed.
+        from siftctx import oscompat
+
+        oscompat.become_background(raw[0])
     args = build_parser().parse_args(argv)
     if not args.cmd:
         return _home()
@@ -253,10 +260,6 @@ def _cmd_wrap(args) -> int:
 def _cmd_proxy(args) -> int:
     from siftctx.proxy import serve
 
-    if args.background:  # started at login (Windows): log to a file, record the pid
-        from siftctx import oscompat
-
-        oscompat.become_background("proxy")
     serve(args.host, args.port)
     return 0
 
@@ -652,10 +655,6 @@ def _cmd_tray(args) -> int:
     if args.uninstall:
         ui.ok(tray.uninstall_login_item())
         return 0
-    if args.background:
-        from siftctx import oscompat
-
-        oscompat.become_background("tray")
     tray.run(args.port)
     return 0
 

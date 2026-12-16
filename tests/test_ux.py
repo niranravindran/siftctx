@@ -146,7 +146,7 @@ def test_alias_block_add_and_remove(tmp_path):
     setup.write_aliases(rc, ["claude"])  # rewriting replaces, never duplicates
     text = rc.read_text()
     assert text.count(setup.BLOCK_START) == 1
-    assert "wrap claude'" in text and "wrap codex'" not in text
+    assert 'wrap claude"' in text and 'wrap codex"' not in text
     assert setup.remove_block(text) == "export A=1\n"
 
 

@@ -138,6 +138,12 @@ def install_login_item(port: int = 8787) -> str:
     if sys.platform == "win32":
         from siftctx import oscompat
 
+        try:
+            import pystray  # noqa: F401
+        except ImportError as exc:
+            raise SystemExit(
+                "The tray icon needs the 'tray' extra: pip install 'siftctx[tray]'"
+            ) from exc
         args = ["tray", "--port", str(port)]
         oscompat.stop_background("tray")
         oscompat.set_login_item(WINDOWS_NAME, args)

@@ -3,12 +3,14 @@
 On Windows, "start at login" is a value under the per-user Run key
 (HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run), which needs no admin
 rights. Programs started there run with pythonw.exe so no console window opens;
-they write their output to a log file under ~/.siftctx and record their pid so
+they write their output to a log file under ~/.siftctx and record their pid
+(with the process's start time, so a reused pid is never mistaken for ours) so
 they can be stopped again.
 """
 
 from __future__ import annotations
 
+import atexit
 import os
 import shlex
 import signal
@@ -23,9 +25,16 @@ RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
 def quote_command(args: list[str]) -> str:
-    """One command line for a shell: POSIX quoting, or Windows double quotes
-    (which cmd, PowerShell and Git Bash all read)."""
-    return subprocess.list2cmdline(args) if WINDOWS else shlex.join(args)
+    """One command line for a shell.
+
+    On Windows the program path is double-quoted with forward slashes, which
+    Git Bash (what Claude Code runs commands with), cmd and CreateProcess all
+    read the same way. Backslashes would be eaten by bash.
+    """
+    if not WINDOWS:
+        return shlex.join(args)
+    exe = '"' + str(args[0]).replace("\\", "/") + '"'
+    return " ".join([exe, *args[1:]]) if args[1:] else exe
 
 
 def pythonw() -> str:
@@ -43,7 +52,8 @@ def pythonw() -> str:
 def _reg_set(name: str, value: str) -> None:
     import winreg
 
-    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+    # CreateKeyEx: a fresh account may not have a Run key yet.
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
         winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)
 
 
@@ -87,6 +97,43 @@ def remove_login_item(name: str) -> bool:
     return _reg_delete(name)
 
 
+# ---------------------------------------------------------------- process identity
+
+
+def _win_start_time(pid: int) -> str | None:
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    try:
+        created, ex, kern, user = (wintypes.FILETIME() for _ in range(4))
+        ok = kernel32.GetProcessTimes(
+            handle, ctypes.byref(created), ctypes.byref(ex), ctypes.byref(kern), ctypes.byref(user)
+        )
+        return f"{created.dwHighDateTime}:{created.dwLowDateTime}" if ok else None
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def process_start_time(pid: int) -> str | None:
+    """When a process started, as an opaque string; None if it isn't running."""
+    if pid <= 0:
+        return None
+    if WINDOWS:
+        return _win_start_time(pid)
+    try:
+        out = subprocess.run(
+            ["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=5
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return out or None
+
+
 # ---------------------------------------------------------------- background processes
 
 
@@ -94,37 +141,51 @@ def pidfile(name: str) -> Path:
     return home_dir() / f"{name}.pid"
 
 
-def detached_flags() -> dict:
+def record_pid(name: str, pid: int) -> None:
+    """Remember a process as ours: its pid and start time."""
+    pidfile(name).write_text(f"{pid}\n{process_start_time(pid) or ''}")
+
+
+def detached_flags(breakaway: bool = True) -> dict:
     if WINDOWS:
-        flags = (
-            subprocess.CREATE_NEW_PROCESS_GROUP
-            | subprocess.CREATE_NO_WINDOW
-            | subprocess.DETACHED_PROCESS
-        )
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS
+        if breakaway:  # outlive a terminal or IDE that kills its job on close
+            flags |= 0x01000000  # CREATE_BREAKAWAY_FROM_JOB
         return {"creationflags": flags}
     return {"start_new_session": True}
 
 
 def start_background(args: list[str]) -> int:
-    """Start `siftctx <args> --background` now, detached from this terminal."""
-    proc = subprocess.Popen(
-        login_command(args),
+    """Start `siftctx <args> --background` now, detached from this terminal.
+
+    It runs from ~/.siftctx so it doesn't lock the current folder or import
+    modules from it.
+    """
+    kwargs = dict(
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
-        **detached_flags(),
+        cwd=str(home_dir()),
     )
+    try:
+        proc = subprocess.Popen(login_command(args), **kwargs, **detached_flags())
+    except OSError:  # the job doesn't allow breakaway
+        proc = subprocess.Popen(login_command(args), **kwargs, **detached_flags(False))
     return proc.pid
 
 
 def stop_background(name: str) -> bool:
-    """Stop a process started with --background, using the pid it recorded."""
+    """Stop a process started with --background, only if it's still the same process."""
     path = pidfile(name)
     try:
-        pid = int(path.read_text())
+        pid_line, _, started = path.read_text().partition("\n")
+        pid = int(pid_line)
     except (OSError, ValueError):
         return False
     path.unlink(missing_ok=True)
+    current = process_start_time(pid)
+    if not current or not started or current != started:
+        return False  # exited, or the pid now belongs to another program
     try:
         os.kill(pid, signal.SIGTERM)  # TerminateProcess on Windows
     except OSError:
@@ -136,8 +197,18 @@ def become_background(name: str) -> None:
     """For `--background`: send output to ~/.siftctx/<name>.log and record our pid.
 
     pythonw.exe has no stdout or stderr at all, so without this any log line or
-    traceback would fail.
+    traceback would be lost.
     """
     log = open(home_dir() / f"{name}.log", "a", buffering=1, encoding="utf-8")  # noqa: SIM115
     sys.stdout = sys.stderr = log
-    pidfile(name).write_text(str(os.getpid()))
+    record_pid(name, os.getpid())
+
+    def _forget() -> None:
+        path = pidfile(name)
+        try:
+            if path.read_text().split("\n", 1)[0] == str(os.getpid()):
+                path.unlink()
+        except OSError:
+            pass
+
+    atexit.register(_forget)

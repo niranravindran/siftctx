@@ -82,14 +82,21 @@ Run `siftctx` with no command any time to see status and the next steps.
 
 ### Windows
 
-Everything works on Windows, including the dashboard and the system-tray icon
-(`siftctx tray --install`). Starting the proxy and tray at login uses a value
-under your user's Run key in the registry, so no admin rights are needed;
-they run without a console window and log to `~/.siftctx/proxy.log` and
-`tray.log`. On macOS a crashed proxy restarts by itself; on Windows run
-`siftctx service install` again (or sign out and in). If PowerShell won't load
-the shortcuts `setup` adds, allow your own profile with
-`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+Siftctx runs on Windows: the proxy, `siftctx wrap`, the dashboard and the
+MCP tools are the same code on every platform, and the tests run on Windows in
+CI. Newer and less tried, so please report problems:
+
+- `siftctx service install` and `siftctx tray --install` start the proxy and
+  the system-tray icon at login, using a value under your user's Run key in
+  the registry (no admin rights). They run without a console window and log to
+  `~/.siftctx/proxy.log` and `tray.log`. Unlike macOS and Linux, a proxy that
+  crashes isn't restarted until you sign in again or run `siftctx service
+  install`.
+- `siftctx setup` adds shortcut functions to your PowerShell profiles (both
+  Windows PowerShell and PowerShell 7 if you have them). If PowerShell says
+  running scripts is disabled, it isn't loading your profile at all; running
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` lets your own scripts
+  run while downloaded ones still need a signature. That's your call.
 
 ## Use it with your agent
 
