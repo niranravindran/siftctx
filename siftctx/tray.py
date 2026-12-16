@@ -43,14 +43,12 @@ def summary_text() -> tuple[str, list[str]]:
     from siftctx.store import default_store
 
     m = savings.overview(default_store())
-    # Lead with the running total: the same figure the dashboard opens with.
-    if m["usd"] >= 0.005:
-        short = money(m["usd"])
-    else:
-        short = f"{_compact(m['tokens_saved'])} tok"
+    # Lead with tokens saved today: the same figure the popover opens with.
+    short = f"{_compact(m['tokens_saved_today'])} tokens"
     lines = [
-        f"Saved so far: {money(m['usd'])} (est. at API prices)",
-        f"Today: {money(m['usd_today'])}",
+        f"Tokens saved today: {_compact(m['tokens_saved_today'])}",
+        f"Tokens saved, all time: {_compact(m['tokens_saved'])}",
+        f"≈ {money(m['usd_today'])} today · {money(m['usd'])} so far (est. at API prices)",
     ]
     if m["month_estimate"] is not None:
         lines.append(f"At this rate: ≈{money(m['month_estimate'])} a month")

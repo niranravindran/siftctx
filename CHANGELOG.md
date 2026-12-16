@@ -5,6 +5,9 @@
 - Help: the dashboard's Guide has a "Several accounts" section (adding more
   accounts, switching, sharing), and `siftctx --help`, `siftctx accounts
   --help` and the `siftctx` home screen show how to add and switch accounts.
+- Menu bar and tray: show tokens saved today ("6.7M tokens") instead of
+  dollars; the menu lists tokens today, tokens all time, then the dollar
+  estimate.
 - Tray: the savings summary in the menu is now normal, readable text (it was a
   faint grey disabled item), one figure per line; clicking it opens the dashboard.
 - VS Code extension (`editors/vscode`): shows "saved … tokens ($…) today" in the

@@ -61,16 +61,18 @@ def test_unpriced_models_add_nothing_to_list_price(tmp_path):
     assert savings.list_price_value(store) == 0
 
 
-def test_tray_leads_with_running_total(monkeypatch, tmp_path):
+def test_tray_leads_with_tokens_saved_today(monkeypatch, tmp_path):
     store = Store(tmp_path / "s.db")
     import time
 
     _log(store, time.time() - 3 * DAY, 1000, 12.0)
     monkeypatch.setattr("siftctx.store.default_store", lambda: store)
+    _log(store, time.time(), 2_500_000, 1.0)
     short, lines = tray.summary_text()
-    assert short == "$12.00"
-    assert lines[0] == "Saved so far: $12.00 (est. at API prices)"
-    assert lines[1] == "Today: $0.00" and "a month" in lines[2]
+    assert short == "2.5M tokens"
+    assert lines[0] == "Tokens saved today: 2.5M"
+    assert lines[1].startswith("Tokens saved, all time:")
+    assert "$13.00 so far (est. at API prices)" in lines[2] and "a month" in lines[3]
 
 
 def test_dashboard_api_and_stats_include_money(capsys):
