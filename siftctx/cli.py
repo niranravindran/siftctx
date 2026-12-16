@@ -44,6 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("proxy", help="run the local compression proxy")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8787)
+    p.add_argument("--background", action="store_true", help=argparse.SUPPRESS)
 
     d = sub.add_parser("dashboard", help="open the savings dashboard in your browser")
     d.add_argument("--port", type=int, default=8787, help="port of the running proxy")
@@ -141,10 +142,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="show it in Claude Code's status bar in every session",
     )
     sl.add_argument("--uninstall", action="store_true", help="remove it from Claude Code")
-    tr = sub.add_parser("tray", help="show money saved in the menu bar")
+    tr = sub.add_parser("tray", help="show money saved in the menu bar or system tray")
     tr.add_argument("--port", type=int, default=8787)
     tr.add_argument("--install", action="store_true", help="start it at login, and now")
     tr.add_argument("--uninstall", action="store_true", help="stop it and remove from login")
+    tr.add_argument("--background", action="store_true", help=argparse.SUPPRESS)
 
     c = sub.add_parser("compress", help="compress a JSON message list from a file or stdin")
     c.add_argument("file", nargs="?", help="path to a JSON list of messages (default: stdin)")
@@ -251,6 +253,10 @@ def _cmd_wrap(args) -> int:
 def _cmd_proxy(args) -> int:
     from siftctx.proxy import serve
 
+    if args.background:  # started at login (Windows): log to a file, record the pid
+        from siftctx import oscompat
+
+        oscompat.become_background("proxy")
     serve(args.host, args.port)
     return 0
 
@@ -646,6 +652,10 @@ def _cmd_tray(args) -> int:
     if args.uninstall:
         ui.ok(tray.uninstall_login_item())
         return 0
+    if args.background:
+        from siftctx import oscompat
+
+        oscompat.become_background("tray")
     tray.run(args.port)
     return 0
 

@@ -15,7 +15,6 @@ import importlib.util
 import json
 import os
 import re
-import shlex
 import shutil
 import signal
 import subprocess
@@ -25,6 +24,7 @@ from pathlib import Path
 
 import httpx
 
+from siftctx.oscompat import quote_command
 from siftctx.store import home_dir
 
 # ---------------------------------------------------------------- shared proxy
@@ -309,9 +309,7 @@ def claude_command(
             command, args = _mcp_command()
             settings["statusLine"] = {
                 "type": "command",
-                "command": " ".join(
-                    shlex.quote(a) for a in [command, "-m", "siftctx", "statusline"]
-                ),
+                "command": quote_command([command, "-m", "siftctx", "statusline"]),
             }
         if settings:
             cmd += ["--settings", json.dumps(settings)]

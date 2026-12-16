@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Windows support: `siftctx service install` and `siftctx tray --install`
+  start the proxy and the system-tray icon at login (per-user Run key, no
+  admin rights, no console window); `siftctx setup` adds PowerShell
+  shortcuts; the Claude Code status line command is quoted for Windows. CI
+  now runs the tests on Windows.
+
 - Fix: `siftctx wrap` crashed on Windows (`module 'signal' has no attribute
   'SIGHUP'`). Also on Windows: checking whether another wrapped session was
   still running could end that process, and the shared proxy now starts in

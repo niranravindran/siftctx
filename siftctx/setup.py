@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import shlex
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -43,7 +44,29 @@ def detect() -> tuple[list[str], list[str]]:
     return wrappable, mcp_only
 
 
+def powershell_profile() -> Path | None:
+    """The PowerShell profile that applies to every PowerShell host for this user."""
+    for exe in ("pwsh", "powershell"):
+        path = shutil.which(exe)
+        if not path:
+            continue
+        try:
+            out = subprocess.run(
+                [path, "-NoProfile", "-Command", "$PROFILE.CurrentUserAllHosts"],
+                capture_output=True,
+                text=True,
+                timeout=15,
+            ).stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if out:
+            return Path(out)
+    return None
+
+
 def shell_rc() -> Path | None:
+    if sys.platform == "win32" and not os.environ.get("SHELL"):
+        return powershell_profile()
     shell = os.path.basename(os.environ.get("SHELL", ""))
     home = Path.home()
     if shell == "zsh":
@@ -60,19 +83,30 @@ def _siftctx_cmd() -> str:
     return shlex.quote(exe) if exe else f"{shlex.quote(sys.executable)} -m siftctx"
 
 
-def alias_block(agents: list[str]) -> str:
-    cmd = _siftctx_cmd()
-    lines = [f"alias {a}='{cmd} wrap {a}'" for a in agents]
+def _ps_quote(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def alias_block(agents: list[str], powershell: bool = False) -> str:
+    if powershell:
+        # Functions take precedence over claude.exe / claude.cmd; @args passes
+        # everything through. `siftctx wrap` itself still finds the real binary.
+        exe = shutil.which("siftctx")
+        call = f"& {_ps_quote(exe)}" if exe else f"& {_ps_quote(sys.executable)} -m siftctx"
+        lines = [f"function {a} {{ {call} wrap {a} @args }}" for a in agents]
+    else:
+        cmd = _siftctx_cmd()
+        lines = [f"alias {a}='{cmd} wrap {a}'" for a in agents]
     return "\n".join([BLOCK_START, *lines, BLOCK_END]) + "\n"
 
 
 def write_aliases(rc: Path, agents: list[str]) -> None:
-    text = rc.read_text() if rc.exists() else ""
+    text = rc.read_text(encoding="utf-8-sig") if rc.exists() else ""
     text = remove_block(text)
     if text and not text.endswith("\n"):
         text += "\n"
     rc.parent.mkdir(parents=True, exist_ok=True)
-    rc.write_text(text + alias_block(agents))
+    rc.write_text(text + alias_block(agents, powershell=rc.suffix == ".ps1"), encoding="utf-8")
 
 
 def remove_block(text: str) -> str:
@@ -156,6 +190,13 @@ def run(yes: bool = False, port: int = 8787) -> int:
         if ui.ask(f"Add aliases for {names} to {rc}?", False, False if yes else None):
             write_aliases(rc, wrappable)
             ui.ok("Added aliases (open a new terminal to use them; undo: siftctx setup --undo)")
+            if rc.suffix == ".ps1":
+                print(
+                    ui.dim(
+                        "   If PowerShell says running scripts is disabled, allow your own profile"
+                        " with:\n   Set-ExecutionPolicy -Scope CurrentUser RemoteSigned"
+                    )
+                )
 
     ui.step("Done")
     first = wrappable[0] if wrappable else "claude"

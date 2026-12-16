@@ -125,7 +125,9 @@ def disconnect_claude() -> str:
 
 
 def _statusline_command() -> str:
-    return f"{sys.executable} -m siftctx statusline"
+    from siftctx.oscompat import quote_command
+
+    return quote_command([sys.executable, "-m", "siftctx", "statusline"])
 
 
 def install_statusline() -> str:
