@@ -9,4 +9,9 @@ from siftctx.pipeline import (
 )
 
 __all__ = ["compress", "compress_input", "compress_contents", "CompressResult", "Settings"]
-__version__ = "0.2.1"
+try:  # one source of truth: the version in pyproject.toml, as installed
+    from importlib.metadata import PackageNotFoundError, version
+
+    __version__ = version("siftctx")
+except PackageNotFoundError:  # running from a source tree that isn't installed
+    __version__ = "0.0.0+unknown"

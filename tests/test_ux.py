@@ -273,3 +273,17 @@ def test_dashboard_defaults_to_today_like_the_tray():
     assert data["range"] == "today"
     assert abs(data["since"] - midnight) < 1
     assert _client().get("/siftctx/api/dashboard?range=bogus").json()["range"] == "today"
+
+
+def test_version_matches_pyproject():
+    from pathlib import Path
+
+    try:
+        import tomllib
+    except ImportError:  # Python 3.10
+        import tomli as tomllib
+
+    import siftctx
+
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    assert siftctx.__version__ == tomllib.loads(pyproject.read_text())["project"]["version"]
