@@ -7,6 +7,11 @@
   --help` and the `siftctx` home screen show how to add and switch accounts.
 - Tray: the savings summary in the menu is now normal, readable text (it was a
   faint grey disabled item), one figure per line; clicking it opens the dashboard.
+- VS Code extension (`editors/vscode`): shows "saved … tokens ($…) today" in the
+  status bar of VS Code, Cursor or Antigravity, for people who use Claude Code's
+  chat panel, which can't show a custom status line. Reads only the local service.
+- `/siftctx/api/status`: a small JSON summary (running total and today) for
+  editor status bars.
 
 ## 0.4.0 (2026-12-16)
 

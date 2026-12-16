@@ -287,3 +287,11 @@ def test_version_matches_pyproject():
 
     pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
     assert siftctx.__version__ == tomllib.loads(pyproject.read_text())["project"]["version"]
+
+
+def test_status_api_for_editor_status_bars():
+    data = _client().get("/siftctx/api/status").json()
+    assert {"usd", "usd_today", "tokens_saved"} <= set(data["money"])
+    assert set(data["today"]) == {"tokens_saved", "usd_saved"}
+    assert data["version"]
+    assert _client(host="evil.example").get("/siftctx/api/status").status_code == 403

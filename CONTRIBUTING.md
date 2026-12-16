@@ -65,6 +65,7 @@ uv run pytest
 | `siftctx/savings.py` | Dollars saved for the dashboard, tray and stats |
 | `siftctx/oscompat.py` | Windows and POSIX differences (login items, background processes) |
 | `sdk/typescript/` | TypeScript client |
+| `editors/vscode/` | VS Code status-bar extension (plain JS, `npm test`) |
 
 ## Debugging a client
 

@@ -333,6 +333,12 @@ a status line of your own. Anything else can show the same line with
 `siftctx statusline`, e.g. in tmux:
 `set -g status-right '#(siftctx statusline --today)'`.
 
+Claude Code's chat panel in VS Code (and Cursor, Antigravity) can't show a
+custom status line. The [Siftctx extension](editors/vscode) puts
+`siftctx · saved 4.8M tokens ($1.90) today` in the editor's status bar
+instead; click it for the dashboard. Install it from a clone with
+`cd editors/vscode && npx @vscode/vsce package && code --install-extension siftctx-*.vsix`.
+
 ## Memory and learning
 
 Agents get two tools: `siftctx_memory_save` and `siftctx_memory_search`.

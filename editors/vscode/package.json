@@ -1,0 +1,49 @@
+{
+  "name": "siftctx",
+  "displayName": "Siftctx",
+  "description": "Shows how much Siftctx saved today in the status bar. Works with the Claude Code chat panel.",
+  "version": "0.1.0",
+  "publisher": "siftctx",
+  "license": "Apache-2.0",
+  "icon": "icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/niranravindran/siftctx"
+  },
+  "homepage": "https://github.com/niranravindran/siftctx/tree/main/editors/vscode",
+  "engines": { "vscode": "^1.82.0" },
+  "categories": ["Other"],
+  "keywords": ["claude code", "tokens", "context", "savings"],
+  "main": "./extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "contributes": {
+    "commands": [
+      { "command": "siftctx.openDashboard", "title": "Siftctx: Open dashboard" },
+      { "command": "siftctx.refresh", "title": "Siftctx: Refresh status" }
+    ],
+    "configuration": {
+      "title": "Siftctx",
+      "properties": {
+        "siftctx.port": {
+          "type": "number",
+          "default": 8787,
+          "minimum": 1,
+          "maximum": 65535,
+          "scope": "machine",
+          "description": "Port of the local Siftctx service."
+        },
+        "siftctx.refreshSeconds": {
+          "type": "number",
+          "default": 15,
+          "minimum": 5,
+          "maximum": 3600,
+          "scope": "machine",
+          "description": "How often to update the status bar, in seconds."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "test": "node --test test/format.test.js"
+  }
+}

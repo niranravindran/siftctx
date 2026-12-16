@@ -53,6 +53,18 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm test
 
+  vscode-extension:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm test
+
   docker:
     runs-on: ubuntu-latest
     steps:

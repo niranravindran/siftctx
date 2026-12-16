@@ -344,6 +344,24 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
             }
         )
 
+    async def status(request: Request) -> Response:
+        """Small summary for editor status bars: running total and today.
+
+        Polled often, so it uses the same light query as the tray.
+        """
+        if not dashboard_api.page_ok(request):
+            return forbidden()
+        from siftctx import __version__, savings
+
+        m = savings.overview(store)
+        return JSONResponse(
+            {
+                "version": __version__,
+                "money": m,
+                "today": {"tokens_saved": m["tokens_saved_today"], "usd_saved": m["usd_today"]},
+            }
+        )
+
     async def page(request: Request) -> Response:
         # The page carries the write token, so only serve it to localhost names
         # (a DNS-rebinding site would otherwise be able to read it).
@@ -357,6 +375,7 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
         Route("/siftctx/health", health),
         Route("/siftctx/stats", stats),
         Route("/siftctx/api/dashboard", api),
+        Route("/siftctx/api/status", status),
         Route("/siftctx", page),
         Route("/siftctx/dashboard", page),
         *dashboard_api.routes(on_change, store),
