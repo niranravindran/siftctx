@@ -38,7 +38,15 @@ def proxy_healthy(port: int) -> bool:
         return False
 
 
+WINDOWS = sys.platform == "win32"
+
+
 def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    if WINDOWS:
+        # Never os.kill(pid, 0) on Windows: it calls TerminateProcess and ends the process.
+        return _win_pid_alive(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -46,6 +54,32 @@ def _pid_alive(pid: int) -> bool:
     except PermissionError:
         return True
     return True
+
+
+def _win_pid_alive(pid: int) -> bool:
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return ctypes.get_last_error() == 5  # access denied: it exists, owned by someone else
+    try:
+        code = wintypes.DWORD()
+        if not kernel32.GetExitCodeProcess(handle, ctypes.byref(code)):
+            return False
+        return code.value == 259  # STILL_ACTIVE
+    finally:
+        kernel32.CloseHandle(handle)
+
+
+def _detached() -> dict:
+    """Popen options so the proxy outlives this terminal's Ctrl-C."""
+    if WINDOWS:
+        flags = subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+        return {"creationflags": flags}
+    return {"start_new_session": True}
 
 
 def _sessions_dir() -> Path:
@@ -68,7 +102,7 @@ def ensure_proxy(port: int) -> None:
         stdout=log,
         stderr=log,
         stdin=subprocess.DEVNULL,
-        start_new_session=True,  # keeps running if this terminal gets Ctrl-C
+        **_detached(),
     )
     _pidfile(port).write_text(str(proc.pid))
     for _ in range(150):
@@ -104,8 +138,8 @@ def _release(port: int, marker: Path) -> None:
     if live or not pidfile.exists():
         return
     try:
-        os.kill(int(pidfile.read_text()), signal.SIGTERM)
-    except (ValueError, ProcessLookupError):
+        os.kill(int(pidfile.read_text()), signal.SIGTERM)  # TerminateProcess on Windows
+    except (ValueError, OSError):
         pass
     pidfile.unlink(missing_ok=True)
 
@@ -137,12 +171,15 @@ def run_agent(port: int, cmd: list[str], env: dict[str, str], label: str) -> int
         print("siftctx: 'mcp' not installed, so retrieval of originals is off.", file=sys.stderr)
 
     # Turn SIGTERM/SIGHUP (terminal closed, `kill`) into a normal exit so the
-    # finally block runs and a managed proxy isn't left behind.
+    # finally block runs and a managed proxy isn't left behind. Windows has no
+    # SIGHUP; closing a console window sends SIGBREAK there instead.
     def _exit(signum, _frame):
         raise SystemExit(128 + signum)
 
-    for sig in (signal.SIGTERM, signal.SIGHUP):
-        signal.signal(sig, _exit)
+    for name in ("SIGTERM", "SIGHUP", "SIGBREAK"):
+        sig = getattr(signal, name, None)
+        if sig is not None:
+            signal.signal(sig, _exit)
     try:
         return subprocess.call(cmd, env=env)
     except KeyboardInterrupt:

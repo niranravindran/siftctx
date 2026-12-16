@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix: `siftctx wrap` crashed on Windows (`module 'signal' has no attribute
+  'SIGHUP'`). Also on Windows: checking whether another wrapped session was
+  still running could end that process, and the shared proxy now starts in
+  its own process group without a console window.
+
 - Redesigned dashboard: light and dark themes (switch in the top bar), a
   built-in guide (`?`), an explanation behind every figure, a getting-started
   checklist, grouped settings with help text, and empty states that say what
