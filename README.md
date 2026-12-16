@@ -181,15 +181,18 @@ the real CLIs yet. Reports are welcome.
 siftctx dashboard
 ```
 
-Opens `http://127.0.0.1:8787/siftctx`. It has five tabs:
+Opens `http://127.0.0.1:8787/siftctx`. Light and dark themes; press `?` for
+the built-in guide (what each number means, commands, privacy), and every
+figure has an ⓘ explaining it. New installs get a short checklist to get
+started. It has five tabs:
 
-- **Savings:** how much smaller the compressed tool output is, the dollars and
-  tokens saved, and what share of everything your agents sent that is. Below
-  that: savings over time, by agent, by content type and by tool, recent
-  requests and the time Siftctx adds per request. Every chart has a table view.
-  It updates every 5 seconds.
-- **Memory:** search, add and delete the notes your agents share.
+- **Savings:** money saved so far, an estimate per month at your current rate,
+  and today. Below that, for the range you pick: how much smaller tool output
+  got, tokens saved and their share of everything sent, savings over time, by
+  agent and account, by content type and by tool, recent requests and the time
+  Siftctx adds. Every chart has a table view. It updates every 5 seconds.
 - **Sessions:** notes on earlier coding sessions (when session notes are on).
+- **Memory:** search, add and delete the notes your agents share.
 - **Learned:** corrections you've given your agents ("don't use mocks here").
   Keep one as a memory with a click, or dismiss it.
 - **Settings:** shorter answers, memory injection, compression thresholds,
@@ -207,6 +210,16 @@ later turns is usually a prompt-cache hit, so those repeats are counted at the
 cheaper cache-read price, not the full input price. On a subscription plan
 (Claude Pro/Max, ChatGPT, Copilot) it's what the same usage would cost on the
 API, not money you were billed.
+
+The dashboard and menu bar lead with the total saved so far. They also show:
+
+- **≈ per month:** your average daily saving over the last 7 days (or since
+  you started, if sooner) times 30, shown once there's a day of history.
+- **List-price value:** every saved token at the full input price, with no
+  cache discount. Useful for comparing with tools that count this way, but
+  it's an upper bound, not money taken off your bill.
+
+`siftctx stats` prints all of these under `money`.
 
 Claude model prices are built in. For other models, add them (USD per million
 tokens, `[input, cache read]`); the dashboard lists models without a price:

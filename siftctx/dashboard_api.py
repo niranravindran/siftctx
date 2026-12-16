@@ -49,6 +49,36 @@ EDITABLE = [
 ]
 
 
+# Groups and longer help shown under each setting in the dashboard.
+GROUPS = {
+    "compression": "Compression",
+    "steering": "Agent behaviour",
+    "learning": "Memory and learning",
+    "sessions": "Session notes",
+}
+HELP = {
+    "concise": "Adds a short instruction asking for brief answers. Fewer output tokens; "
+    "answers get terser.",
+    "inject_memories": "Adds your saved memories for the project to each conversation, so "
+    "agents follow your decisions without being told again. Sent to the model provider.",
+    "detect_corrections": "Spots messages like “don't use mocks here” and lists them under "
+    "Learned, so you can keep them as memories. Stays on this machine.",
+    "record": "Records what each session did: requests, files, commands and errors. Stored "
+    "only in ~/.siftctx/store.db. Text inside <private> tags is never stored.",
+    "inject": "When a new session starts, adds a short list of recent sessions in the same "
+    "project. The list is sent to that agent's model provider.",
+    "images": "Shrinks screenshots and images that are larger than the model can use.",
+    "aggressive": "Also compresses older tool results and older file reads; the latest 8 stay "
+    "untouched. Saves more, but agents may fetch details back with siftctx_retrieve more often.",
+    "min_tokens": "Tool results under this size are sent as they are. Lower it to compress more.",
+    "code_min_tokens": "Source files above this size are folded: signatures kept, long bodies "
+    "shortened. Recent file reads are never folded.",
+    "protect_recent": "The newest tool results are always sent in full, so the agent sees "
+    "exactly what it just did.",
+    "budget_tokens": "When a whole request is bigger than this, compress harder. 0 turns it off.",
+}
+
+
 def dashboard_token() -> str:
     path = home_dir() / "dashboard-token"
     if not path.exists():
@@ -95,6 +125,8 @@ def current_settings() -> dict:
                 "label": label,
                 "value": kind(value),
                 "default": default,
+                "group": GROUPS.get(section, section),
+                "help": HELP.get(key, ""),
             }
         )
     return {"settings": out, "path": str(config.config_path())}

@@ -230,6 +230,29 @@ class Store:
             "originals_stored": originals,
         }
 
+    def saved_by_model(self, since: float = 0.0) -> list[tuple[str, int]]:
+        """Tokens removed per model, for pricing at list rates."""
+        with self._lock:
+            return self._conn.execute(
+                "SELECT COALESCE(model,''), SUM(tokens_before - tokens_after) FROM request_log"
+                " WHERE ts >= ? AND tokens_before > tokens_after GROUP BY 1",
+                (since,),
+            ).fetchall()
+
+    def money_totals(self, since: float = 0.0) -> tuple[float, int]:
+        """(USD saved, tokens saved) since a time: a light query for frequent refreshes."""
+        with self._lock:
+            usd, saved = self._conn.execute(
+                "SELECT COALESCE(SUM(usd_saved),0), COALESCE(SUM(tokens_before - tokens_after),0)"
+                " FROM request_log WHERE ts >= ?",
+                (since,),
+            ).fetchone()
+        return usd, saved
+
+    def first_request_ts(self) -> float | None:
+        with self._lock:
+            return self._conn.execute("SELECT MIN(ts) FROM request_log").fetchone()[0]
+
     def perf(self, since: float = 0.0) -> dict:
         """Compression latency (time Siftctx adds before forwarding a request)."""
         with self._lock:

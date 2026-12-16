@@ -39,20 +39,18 @@ LABEL = "dev.siftctx.tray"
 
 def summary_text() -> tuple[str, str]:
     """(short text for the menu bar, longer line for the menu), from the local store."""
+    from siftctx import savings
     from siftctx.store import default_store
 
-    now = time.time()
-    midnight = time.mktime(time.localtime(now)[:3] + (0, 0, 0, 0, 0, -1))
-    s = default_store().stats(midnight)
-    if s["usd_saved"] >= 0.005:
-        short = money(s["usd_saved"])
+    m = savings.overview(default_store())
+    # Lead with the running total: the same figure the dashboard opens with.
+    if m["usd"] >= 0.005:
+        short = money(m["usd"])
     else:
-        short = f"{_compact(s['tokens_saved'])} tok"
-    detail = (
-        f"Saved today: {money(s['usd_saved'])} · "
-        f"{_compact(s['tokens_saved'])} tokens ({s['percent_saved']}% of all sent) · "
-        f"tool output {s['tool_percent_saved']:.0f}% smaller"
-    )
+        short = f"{_compact(m['tokens_saved'])} tok"
+    detail = f"Saved so far (est. at API prices): {money(m['usd'])} · today {money(m['usd_today'])}"
+    if m["month_estimate"] is not None:
+        detail += f" · ≈{money(m['month_estimate'])}/month at this rate"
     return short, detail
 
 

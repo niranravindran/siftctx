@@ -298,7 +298,16 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
             since = time.mktime(time.localtime(now)[:3] + (0, 0, 0, 0, 0, -1))
         else:
             since = now - back if back else 0.0
-        return JSONResponse({"range": key, "since": since, **store.dashboard(since, bucket)})
+        from siftctx import savings
+
+        return JSONResponse(
+            {
+                "range": key,
+                "since": since,
+                "money": savings.overview(store, now),
+                **store.dashboard(since, bucket),
+            }
+        )
 
     async def page(request: Request) -> Response:
         # The page carries the write token, so only serve it to localhost names

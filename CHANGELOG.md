@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Redesigned dashboard: light and dark themes (switch in the top bar), a
+  built-in guide (`?`), an explanation behind every figure, a getting-started
+  checklist, grouped settings with help text, and empty states that say what
+  to do next.
+- Money: the dashboard, menu bar and `siftctx stats` now lead with the total
+  saved so far, plus an estimate per month at your current rate and a
+  clearly labelled list-price value (no cache discount; an upper bound).
+
 - `siftctx wrap claude|codex --account NAME` runs the agent with its own login
   folder, so you can keep several accounts and switch by name. `siftctx
   accounts` lists them; the dashboard shows usage per account. The name stays
