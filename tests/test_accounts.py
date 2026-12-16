@@ -295,7 +295,8 @@ def test_relative_and_windows_style_links_are_recognised(home, monkeypatch):
     target.unlink()
     target.symlink_to(home / ".claude/CLAUDE.md")
     real = os.readlink
-    monkeypatch.setattr(accounts.os, "readlink", lambda p: "\\\\?\\" + real(p))
+    prefix = "\\\\?\\"  # what Windows can return; added once even where it already does
+    monkeypatch.setattr(accounts.os, "readlink", lambda p: prefix + real(p).removeprefix(prefix))
     assert accounts._ours(target, home / ".claude/CLAUDE.md")
 
 
