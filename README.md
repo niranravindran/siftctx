@@ -6,6 +6,8 @@
 [![CI](https://github.com/niranravindran/siftctx/actions/workflows/ci.yml/badge.svg)](https://github.com/niranravindran/siftctx/actions/workflows/ci.yml)
 [![MCP Registry](https://img.shields.io/badge/MCP%20Registry-io.github.niranravindran%2Fsiftctx-blue)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.niranravindran/siftctx)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-niranravindran-siftctx-2c10bf52/badge.svg)](https://www.tensorblock.co/mcp/servers/github-niranravindran-siftctx-2c10bf52)
+
 **Spend fewer tokens on tool output.** Siftctx is a local proxy for coding
 agents: Claude Code, Codex, GitHub Copilot CLI, Gemini CLI and OpenCode. It
 compresses bulky tool output (logs, command output, JSON, source files, long
