@@ -1,7 +1,8 @@
 """`siftctx service install|uninstall|status`: keep the proxy running in the background.
 
-macOS uses a launchd user agent, Linux a systemd user service. A proxy started
-this way is shared by every `siftctx wrap` session and is never stopped by one.
+macOS uses a launchd user agent, Linux a systemd user service, Windows a value
+under the per-user Run key (no admin rights needed). A proxy started this way
+is shared by every `siftctx wrap` session and is never stopped by one.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from pathlib import Path
 from siftctx.store import home_dir
 
 LABEL = "dev.siftctx.proxy"
+WINDOWS_NAME = "siftctx-proxy"
 
 
 def _launchd_path() -> Path:
@@ -85,7 +87,30 @@ def install(port: int = 8787) -> str:
         _run(["systemctl", "--user", "daemon-reload"])
         _run(["systemctl", "--user", "enable", "--now", "siftctx.service"])
         return f"Installed and started ({path})."
-    raise SystemExit("Background service install supports macOS and Linux.")
+    if sys.platform == "win32":
+        from siftctx import oscompat, wrap
+
+        args = ["proxy", "--port", str(port)]
+        oscompat.set_login_item(WINDOWS_NAME, args)
+        ours = oscompat.read_pid(oscompat.pidfile("proxy"))
+        if ours and ours[2] != str(port):
+            oscompat.stop_background("proxy")  # an earlier install on another port
+        healthy = wrap.proxy_healthy(port)
+        managed = oscompat.read_pid(wrap._pidfile(port))
+        if healthy and managed and oscompat.is_same_process(managed[0], managed[1]):
+            # A `siftctx wrap` session started this proxy and would stop it when the
+            # last one exits. Adopt it so it keeps running.
+            oscompat.record_pid("proxy", managed[0], port)
+            wrap._pidfile(port).unlink(missing_ok=True)
+        elif not healthy:
+            oscompat.start_background(args)
+        # Already running (ours, or one you started yourself): leave it alone, so
+        # re-running setup or connect never cuts off agents mid-response.
+        return (
+            "Starts at login and is running now "
+            f"(HKCU\\{oscompat.RUN_KEY}\\{WINDOWS_NAME}; log: {home_dir() / 'proxy.log'})."
+        )
+    raise SystemExit("Background service install supports macOS, Linux and Windows.")
 
 
 def uninstall() -> str:
@@ -104,9 +129,20 @@ def uninstall() -> str:
         path.unlink()
         _run(["systemctl", "--user", "daemon-reload"])
         return "Stopped and removed."
+    if sys.platform == "win32":
+        from siftctx import oscompat
+
+        removed = oscompat.remove_login_item(WINDOWS_NAME)
+        stopped = oscompat.stop_background("proxy")
+        return "Stopped and removed." if removed or stopped else "Not installed."
     return "Not supported on this platform."
 
 
 def status() -> str:
+    if sys.platform == "win32":
+        from siftctx import oscompat
+
+        line = oscompat.login_item(WINDOWS_NAME)
+        return f"installed (starts at login: {line})" if line else "not installed"
     path = _launchd_path() if sys.platform == "darwin" else _systemd_path()
     return f"installed ({path})" if path.exists() else "not installed"

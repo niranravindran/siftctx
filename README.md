@@ -74,10 +74,29 @@ download), `tray` (menu bar icon). `siftctx doctor` shows what's installed.
    Siftctx with no `siftctx wrap`. This also starts the proxy at login.
 4. Asks whether agents should give shorter answers, and whether your saved
    memories should be given to them automatically.
-5. Optionally adds shell aliases, so typing `claude` runs `siftctx wrap claude`.
+5. Optionally adds shell aliases, so typing `claude` runs `siftctx wrap claude`
+   (zsh, bash, fish, or PowerShell functions on Windows).
 
 Undo all of it with `siftctx setup --undo`. Your memories and history are kept.
 Run `siftctx` with no command any time to see status and the next steps.
+
+### Windows
+
+Siftctx runs on Windows: the proxy, `siftctx wrap`, the dashboard and the
+MCP tools are the same code on every platform, and the tests run on Windows in
+CI. Newer and less tried, so please report problems:
+
+- `siftctx service install` and `siftctx tray --install` start the proxy and
+  the system-tray icon at login, using a value under your user's Run key in
+  the registry (no admin rights). They run without a console window and log to
+  `~/.siftctx/proxy.log` and `tray.log`. Unlike macOS and Linux, a proxy that
+  crashes isn't restarted until you sign in again or run `siftctx service
+  install`.
+- `siftctx setup` adds shortcut functions to your PowerShell profiles (both
+  Windows PowerShell and PowerShell 7 if you have them). If PowerShell says
+  running scripts is disabled, it isn't loading your profile at all; running
+  `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` lets your own scripts
+  run while downloaded ones still need a signature. That's your call.
 
 ## Use it with your agent
 

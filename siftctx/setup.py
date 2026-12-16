@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import shlex
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -43,36 +44,156 @@ def detect() -> tuple[list[str], list[str]]:
     return wrappable, mcp_only
 
 
-def shell_rc() -> Path | None:
+def powershell_profiles() -> list[Path]:
+    """Every installed PowerShell's profile for this user (all hosts): Windows
+    PowerShell 5.1 and PowerShell 7 keep separate ones."""
+    found: list[Path] = []
+    for exe in ("powershell", "pwsh"):
+        path = shutil.which(exe)
+        if not path:
+            continue
+        try:
+            out = (
+                subprocess.run(
+                    [
+                        path,
+                        "-NoProfile",
+                        "-Command",
+                        "[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+                        " $PROFILE.CurrentUserAllHosts",
+                    ],
+                    capture_output=True,
+                    timeout=15,
+                )
+                .stdout.decode("utf-8", "replace")
+                .strip()
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if out and "�" not in out and Path(out) not in found:
+            found.append(Path(out))
+    return found
+
+
+def shell_rcs() -> list[Path]:
+    """Files to add shortcuts to: the shell's rc file, or PowerShell profiles on Windows."""
+    if sys.platform == "win32" and not os.environ.get("SHELL"):
+        return powershell_profiles()
     shell = os.path.basename(os.environ.get("SHELL", ""))
     home = Path.home()
     if shell == "zsh":
-        return home / ".zshrc"
+        return [home / ".zshrc"]
     if shell == "bash":
-        return home / (".bash_profile" if sys.platform == "darwin" else ".bashrc")
+        return [home / (".bash_profile" if sys.platform == "darwin" else ".bashrc")]
     if shell == "fish":
-        return home / ".config/fish/conf.d/siftctx.fish"
-    return None
+        return [home / ".config/fish/conf.d/siftctx.fish"]
+    return []
+
+
+def shell_rc() -> Path | None:
+    rcs = shell_rcs()
+    return rcs[0] if rcs else None
 
 
 def _siftctx_cmd() -> str:
     exe = shutil.which("siftctx")
+    if exe and sys.platform == "win32":
+        exe = exe.replace("\\", "/")  # Git Bash reads backslashes as escapes
     return shlex.quote(exe) if exe else f"{shlex.quote(sys.executable)} -m siftctx"
 
 
-def alias_block(agents: list[str]) -> str:
-    cmd = _siftctx_cmd()
-    lines = [f"alias {a}='{cmd} wrap {a}'" for a in agents]
+def _ps_quote(value: str) -> str:
+    return "'" + value.replace("'", "''") + "'"
+
+
+def _dq(value: str) -> str:
+    """Escape for inside double quotes in sh/bash/zsh/fish."""
+    return "".join("\\" + c if c in '\\$`"' else c for c in value)
+
+
+def alias_block(agents: list[str], powershell: bool = False) -> str:
+    if powershell:
+        # Functions take precedence over claude.exe / claude.cmd; @args passes
+        # everything through. `siftctx wrap` itself still finds the real binary.
+        exe = shutil.which("siftctx")
+        call = f"& {_ps_quote(exe)}" if exe else f"& {_ps_quote(sys.executable)} -m siftctx"
+        lines = [f"function {a} {{ {call} wrap {a} @args }}" for a in agents]
+    else:
+        # Double-quoted body, so a quoted path inside it stays intact.
+        cmd = _siftctx_cmd()
+        lines = [f'alias {a}="{_dq(f"{cmd} wrap {a}")}"' for a in agents]
     return "\n".join([BLOCK_START, *lines, BLOCK_END]) + "\n"
 
 
+# Encodings a profile can be in. PowerShell 5.1 writes UTF-16 with `>` and reads a
+# BOM-less .ps1 as the ANSI code page, so keep whatever a file already uses.
+_BOMS = ((b"\xef\xbb\xbf", "utf-8-sig"), (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16"))
+
+
+def read_rc(path: Path) -> tuple[str, str]:
+    """(text, encoding) of a shell rc or PowerShell profile."""
+    default = "utf-8-sig" if path.suffix == ".ps1" else "utf-8"
+    if not path.exists():
+        return "", default
+    raw = path.read_bytes()
+    for bom, enc in _BOMS:
+        if raw.startswith(bom):
+            return raw.decode(enc), enc
+    try:
+        return raw.decode("utf-8"), "utf-8"
+    except UnicodeDecodeError:
+        import locale
+
+        enc = locale.getpreferredencoding(False)
+        # surrogateescape: bytes that don't decode come back unchanged on write.
+        return raw.decode(enc, "surrogateescape"), enc
+
+
+def write_rc(path: Path, text: str, encoding: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(text.encode(encoding, "surrogateescape"))
+
+
 def write_aliases(rc: Path, agents: list[str]) -> None:
-    text = rc.read_text() if rc.exists() else ""
+    text, enc = read_rc(rc)
     text = remove_block(text)
     if text and not text.endswith("\n"):
         text += "\n"
-    rc.parent.mkdir(parents=True, exist_ok=True)
-    rc.write_text(text + alias_block(agents))
+    write_rc(rc, text + alias_block(agents, powershell=rc.suffix == ".ps1"), enc)
+    _remember(rc)
+
+
+def _state_path() -> Path:
+    from siftctx.store import home_dir
+
+    return home_dir() / "setup-shortcuts.txt"
+
+
+def _remember(rc: Path) -> None:
+    """Note which files got shortcuts, so undo finds them even if the shell changed."""
+    known = _remembered()
+    if rc not in known:
+        _state_path().write_text("\n".join(str(p) for p in [*known, rc]) + "\n", encoding="utf-8")
+
+
+def _remembered() -> list[Path]:
+    try:
+        lines = _state_path().read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    return [Path(x) for x in lines if x.strip()]
+
+
+def remove_aliases() -> list[Path]:
+    """Remove the shortcut block from every file it was added to."""
+    removed = []
+    for rc in dict.fromkeys([*_remembered(), *shell_rcs()]):
+        text, enc = read_rc(rc)
+        if BLOCK_START in text:
+            write_rc(rc, remove_block(text), enc)
+            removed.append(rc)
+    _state_path().unlink(missing_ok=True)
+    return removed
 
 
 def remove_block(text: str) -> str:
@@ -144,18 +265,29 @@ def run(yes: bool = False, port: int = 8787) -> int:
     path = config.save(updates)
     ui.ok(f"Saved preferences to {path}")
 
-    rc = shell_rc()
-    if wrappable and rc:
+    rcs = shell_rcs()
+    if wrappable and rcs:
         ui.step("5. Shortcuts")
         names = ", ".join(wrappable)
+        where = " and ".join(str(r) for r in rcs)
         print(
             ui.dim(
                 f"   Makes `{wrappable[0]}` mean `siftctx wrap {wrappable[0]}` in new terminals."
             )
         )
-        if ui.ask(f"Add aliases for {names} to {rc}?", False, False if yes else None):
-            write_aliases(rc, wrappable)
-            ui.ok("Added aliases (open a new terminal to use them; undo: siftctx setup --undo)")
+        if ui.ask(f"Add shortcuts for {names} to {where}?", False, False if yes else None):
+            for rc in rcs:
+                write_aliases(rc, wrappable)
+            ui.ok("Added shortcuts (open a new terminal to use them; undo: siftctx setup --undo)")
+            if any(rc.suffix == ".ps1" for rc in rcs):
+                print(
+                    ui.dim(
+                        "   If PowerShell says running scripts is disabled, it isn't loading your"
+                        " profile.\n   Running `Set-ExecutionPolicy -Scope CurrentUser"
+                        " RemoteSigned` lets your own\n   scripts run (downloaded ones still"
+                        " need a signature). That's your choice to make."
+                    )
+                )
 
     ui.step("Done")
     first = wrappable[0] if wrappable else "claude"
@@ -184,9 +316,7 @@ def undo() -> int:
         except SystemExit:
             pass
     ui.ok(f"Background service: {service.uninstall()}")
-    rc = shell_rc()
-    if rc and rc.exists() and BLOCK_START in rc.read_text():
-        rc.write_text(remove_block(rc.read_text()))
-        ui.ok(f"Removed aliases from {rc}")
+    for rc in remove_aliases():
+        ui.ok(f"Removed shortcuts from {rc}")
     print(ui.dim("Your saved memories, history and config were kept (in ~/.siftctx)."))
     return 0

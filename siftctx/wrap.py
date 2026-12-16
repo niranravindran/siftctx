@@ -15,7 +15,6 @@ import importlib.util
 import json
 import os
 import re
-import shlex
 import shutil
 import signal
 import subprocess
@@ -25,6 +24,7 @@ from pathlib import Path
 
 import httpx
 
+from siftctx.oscompat import quote_command
 from siftctx.store import home_dir
 
 # ---------------------------------------------------------------- shared proxy
@@ -102,9 +102,12 @@ def ensure_proxy(port: int) -> None:
         stdout=log,
         stderr=log,
         stdin=subprocess.DEVNULL,
+        cwd=str(home_dir()),  # don't lock or import from the user's project folder
         **_detached(),
     )
-    _pidfile(port).write_text(str(proc.pid))
+    from siftctx.oscompat import write_pid
+
+    write_pid(_pidfile(port), proc.pid, port)
     for _ in range(150):
         if proxy_healthy(port):
             return
@@ -137,10 +140,15 @@ def _release(port: int, marker: Path) -> None:
     pidfile = _pidfile(port)
     if live or not pidfile.exists():
         return
-    try:
-        os.kill(int(pidfile.read_text()), signal.SIGTERM)  # TerminateProcess on Windows
-    except (ValueError, OSError):
-        pass
+    from siftctx.oscompat import is_same_process, read_pid
+
+    found = read_pid(pidfile)
+    # Older pid files have no start time: trust them as before.
+    if found and (not found[1] or is_same_process(found[0], found[1])):
+        try:
+            os.kill(found[0], signal.SIGTERM)  # TerminateProcess on Windows
+        except OSError:
+            pass
     pidfile.unlink(missing_ok=True)
 
 
@@ -309,9 +317,7 @@ def claude_command(
             command, args = _mcp_command()
             settings["statusLine"] = {
                 "type": "command",
-                "command": " ".join(
-                    shlex.quote(a) for a in [command, "-m", "siftctx", "statusline"]
-                ),
+                "command": quote_command([command, "-m", "siftctx", "statusline"]),
             }
         if settings:
             cmd += ["--settings", json.dumps(settings)]

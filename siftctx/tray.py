@@ -127,13 +127,30 @@ def _plist_path():
     return Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
 
 
+WINDOWS_NAME = "siftctx-tray"
+
+
 def install_login_item(port: int = 8787) -> str:
-    """Start the menu-bar icon at login (macOS) and now."""
+    """Start the menu-bar (macOS) or system-tray (Windows) icon at login, and now."""
     import subprocess
     import sys
 
+    if sys.platform == "win32":
+        from siftctx import oscompat
+
+        try:
+            import pystray  # noqa: F401
+        except ImportError as exc:
+            raise SystemExit(
+                "The tray icon needs the 'tray' extra: pip install 'siftctx[tray]'"
+            ) from exc
+        args = ["tray", "--port", str(port)]
+        oscompat.stop_background("tray")
+        oscompat.set_login_item(WINDOWS_NAME, args)
+        oscompat.start_background(args)
+        return "System-tray icon starts at login, and is running now."
     if sys.platform != "darwin":
-        raise SystemExit("Starting the tray at login is supported on macOS only for now.")
+        raise SystemExit("Starting the tray at login is supported on macOS and Windows.")
     from siftctx.store import home_dir
 
     log = home_dir() / "tray.log"
@@ -162,6 +179,16 @@ def install_login_item(port: int = 8787) -> str:
 
 def uninstall_login_item() -> str:
     import subprocess
+    import sys
+
+    if sys.platform == "win32":
+        from siftctx import oscompat
+
+        removed = oscompat.remove_login_item(WINDOWS_NAME)
+        stopped = oscompat.stop_background("tray")
+        if not (removed or stopped):
+            return "System-tray icon wasn't set to start at login."
+        return "System-tray icon removed from login and stopped."
 
     path = _plist_path()
     if not path.exists():
