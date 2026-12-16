@@ -246,6 +246,14 @@
   .setting .def { color: var(--ink-3); font-size: 12px; margin-top: 4px; }
   .setting .changed { color: var(--accent); font-weight: 500; }
   .setting input[type=number] { width: 120px; text-align: right; }
+  .setting textarea { width: 260px; min-height: 64px; font: 12.5px/1.5 var(--mono); }
+  .setting .linkish { border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; padding: 0;
+                      cursor: pointer; text-decoration: underline; }
+  .setting .same { color: var(--ink-3); font-size: 12px; margin-top: 6px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .setting .note { color: var(--ink-2); font-size: 12px; margin-top: 4px; }
+  .settings-tools { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 4px 0 14px; }
+  .settings-tools input[type=search] { flex: 1; max-width: 360px; }
+  .settings-tools label { display: flex; gap: 8px; align-items: center; color: var(--ink-2); font-size: 13px; }
   .settings-bar { position: sticky; bottom: 16px; display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px;
                   padding: 10px; border-radius: 14px; background: color-mix(in srgb, var(--surface) 90%, transparent);
                   border: 1px solid var(--border); box-shadow: var(--shadow-lg); backdrop-filter: blur(10px); }
@@ -310,6 +318,7 @@
       <a href="#sessions" data-nav="sessions">Sessions</a>
       <a href="#memory" data-nav="memory">Memory</a>
       <a href="#learned" data-nav="learned">Learned<span class="count" id="learned-count" hidden></span></a>
+      <a href="#accounts" data-nav="accounts">Accounts</a>
       <a href="#settings" data-nav="settings">Settings</a>
     </nav>
     <div class="top-right">
@@ -494,13 +503,52 @@
   <section class="card"><div class="list" id="learned-list"></div></section>
 </div>
 
+<!-- ================================================================ Accounts -->
+<div data-tab="accounts" hidden>
+  <div class="callout">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 9v5M10 6.2v.1" stroke-linecap="round"/></svg>
+    <div><p>Use several logins for Claude Code, Codex, Gemini CLI or Copilot CLI, for example when one reaches its usage limit. Each
+      account keeps its own login in its own folder; Siftctx never sees or stores it. To switch, exit the
+      agent and start it with the other account's command, in the same terminal. Plain <code>claude</code>
+      keeps your normal login. Different accounts can also run at the same time in separate terminals.</p></div>
+  </div>
+  <section class="card">
+    <div class="card-head"><div><h2>Add an account</h2>
+      <p>Then run its command in a terminal once and log in.</p></div></div>
+    <form id="acct-form" class="form-row">
+      <select id="acct-agent" aria-label="Agent"><option value="claude">Claude Code</option><option value="codex">Codex</option><option value="gemini">Gemini CLI</option><option value="copilot">Copilot CLI</option></select>
+      <input type="text" id="acct-name" placeholder="Name, e.g. work or personal" aria-label="Account name"
+             pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,31}" maxlength="32" required>
+      <button class="btn primary" type="submit">Add account</button>
+    </form>
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h2>Keep your place when you switch</h2>
+      <p id="acct-notes-sub">Session notes show a new session what the last one did, whichever account it used.</p></div>
+      <div id="acct-notes-action"></div></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><div><h2>Your accounts</h2><p id="acct-sub">&nbsp;</p></div></div>
+    <div class="list" id="acct-list"></div>
+  </section>
+</div>
+
 <!-- ================================================================ Settings -->
 <div data-tab="settings" hidden>
   <div class="callout">
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 9v5M10 6.2v.1" stroke-linecap="round"/></svg>
-    <div><p>Changes apply right away to every agent, with no restart. They're saved to
-      <code id="cfg-path"></code>, which you can also edit by hand.</p></div>
+    <div><p>Connections switch on and off right away. Other settings apply to every agent as soon as you save,
+      with no restart (search by meaning applies to new agent sessions). They're stored in <code id="cfg-path"></code>, which you can also edit by hand.</p></div>
   </div>
+  <div class="settings-tools">
+    <input type="search" id="set-search" placeholder="Search settings" aria-label="Search settings">
+    <label><span class="switch"><input type="checkbox" id="set-advanced"><span></span></span>Show advanced settings</label>
+  </div>
+  <section class="card" id="conn-card">
+    <div class="card-head"><div><h2>Connections</h2>
+      <p>Where Siftctx is used and how it shows your savings. Switches apply right away; the command under each does the same from a terminal.</p></div></div>
+    <div id="conn-list"></div>
+  </section>
   <form id="settings-form">
     <div id="settings-list"></div>
     <div class="settings-bar">
@@ -529,7 +577,7 @@
 
     <h3>Useful commands</h3>
     <div class="cmds">
-      <div><span class="cmd" data-cmd="siftctx wrap claude --account work"></span><span class="what">Use a second Claude Code login. Switch by changing the name; also works for codex.</span></div>
+      <div><span class="cmd" data-cmd="siftctx claude work"></span><span class="what">Start Claude Code with another login (add accounts in the Accounts tab). Also works for codex.</span></div>
       <div><span class="cmd" data-cmd="siftctx connect"></span><span class="what">Use Siftctx in every session, including IDE extensions.</span></div>
       <div><span class="cmd" data-cmd="siftctx tray --install"></span><span class="what">Show money saved in the menu bar (macOS), starting at login.</span></div>
       <div><span class="cmd" data-cmd="siftctx sessions on"></span><span class="what">Keep notes on each coding session.</span></div>
@@ -573,7 +621,7 @@
       restarts the background proxy and tray.</p>
 
     <h3>Keyboard</h3>
-    <dd><kbd>?</kbd> guide · <kbd>1</kbd>–<kbd>5</kbd> switch tabs · <kbd>Esc</kbd> close</dd>
+    <dd><kbd>?</kbd> guide · <kbd>1</kbd>–<kbd>6</kbd> switch tabs · <kbd>Esc</kbd> close</dd>
   </div>
 </aside>
 
@@ -585,7 +633,7 @@
 const SVG = "http://www.w3.org/2000/svg";
 const state = { range: "today", data: null, tables: new Set(), everUsed: null, settings: null };
 const TOKEN = "__SIFTCTX_TOKEN__";
-const TABS = ["savings", "sessions", "memory", "learned", "settings"];
+const TABS = ["savings", "sessions", "memory", "learned", "accounts", "settings"];
 
 // Explanations for every figure; shown by the (i) buttons and in the guide.
 const INFO = {
@@ -1083,7 +1131,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { if (help.classList.contains("open")) closeHelp(); hideTip(); return; }
   if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "?") { e.preventDefault(); help.classList.contains("open") ? closeHelp() : openHelp(); }
-  else if (/^[1-5]$/.test(e.key) && !help.classList.contains("open")) location.hash = "#" + TABS[Number(e.key) - 1];
+  else if (/^[1-6]$/.test(e.key) && !help.classList.contains("open")) location.hash = "#" + TABS[Number(e.key) - 1];
 });
 
 // ---------------------------------------------------------------- management tabs
@@ -1181,15 +1229,179 @@ async function loadLearned() {
   } catch (e) { list.replaceChildren(emptyNote("Couldn't load: " + e.message)); }
 }
 
+// Accounts
+const AGENT_NAME = { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI", copilot: "Copilot CLI" };
+const SHARE_STATE = { on: "Shared", off: "Not shared", own: "Has its own copy", unavailable: "Nothing to share" };
+async function changeAccount(body, msg) {
+  try {
+    renderAccounts(await api("/siftctx/api/accounts", { method: "POST", body: JSON.stringify(body) }));
+    if (msg) toast(msg);
+    return true;
+  } catch (e) { toast(e.message); loadAccounts(); return false; }
+}
+function renderNotesCard() {
+  const rec = settingValue("record"), inj = settingValue("inject");
+  const slot = document.getElementById("acct-notes-action");
+  const sub = document.getElementById("acct-notes-sub");
+  if (rec && inj) {
+    sub.textContent = "On: new sessions start with notes on earlier ones, from any account. Turn off in Settings.";
+    slot.replaceChildren(el("span", { class: "tag" }, "On"));
+  } else {
+    sub.textContent = "Session notes show a new session what the last one did, whichever account it used. " +
+      "Stored on this machine; no model calls.";
+    slot.replaceChildren(button("Turn on", "primary", () => setSetting({ record: true, inject: true }, "Session notes on").then(renderNotesCard)));
+  }
+}
+function usageLine(u, tracked = true) {
+  if (!tracked) return "Usage for this agent isn't split by account";
+  if (!u) return "Not used through Siftctx yet";
+  return `${u.requests.toLocaleString()} requests · ${compact(u.tokens_saved)} tokens saved` +
+    (u.usd ? ` · ${usd(u.usd)}` : "") + ` · last used ${ago(u.last_used)}`;
+}
+function renderAccounts(d) {
+  const list = document.getElementById("acct-list");
+  document.getElementById("acct-sub").textContent = d.accounts.length
+    ? `${d.accounts.length} account${d.accounts.length > 1 ? "s" : ""}. Sharing links files from your normal login, so changes show up in both.`
+    : "None yet.";
+  const rows = [];
+  for (const agent of Object.keys(AGENT_NAME)) {
+    const u = d.default_usage[agent];
+    if (!u) continue;
+    const row = el("div", { class: "item" });
+    const body = el("div", { class: "body" });
+    body.append(el("div", { class: "text" }, `${AGENT_NAME[agent]} · normal login`),
+      el("div", { class: "meta" }, usageLine(u)), el("div", { class: "form-row" }));
+    body.lastChild.append(cmdChip(`siftctx ${agent}`));
+    row.append(body);
+    rows.push(row);
+  }
+  for (const a of d.accounts) {
+    const row = el("div", { class: "item" });
+    const body = el("div", { class: "body" });
+    body.append(el("div", { class: "text" }, `${AGENT_NAME[a.agent]} · ${a.name}`),
+      el("div", { class: "meta" }, `${usageLine(a.usage, a.tracked)} · ${a.folder}`));
+    const start = el("div", { class: "form-row" });
+    start.append(el("span", { class: "meta" }, "Start (and log in the first time):"), cmdChip(a.command));
+    body.append(start);
+    const opts = d.share_options[a.agent];
+    for (const [key, label] of Object.entries(opts)) {
+      const st = a.share[key];
+      const line = el("div", { class: "form-row" });
+      const id = `share-${a.agent}-${a.name}-${key}`;
+      const sw = el("label", { class: "switch" });
+      const input = el("input", { type: "checkbox", id });
+      input.checked = st === "on";
+      input.disabled = st === "own" || st === "unavailable";
+      input.addEventListener("change", async () => {
+        input.disabled = true;
+        await changeAccount({ action: "share", agent: a.agent, name: a.name, what: key, on: input.checked },
+          input.checked ? `Sharing ${label.split(" (")[0].toLowerCase()}` : "Stopped sharing");
+      });
+      sw.append(input, el("span"));
+      const text = el("label", { for: id }, label);
+      line.append(sw, text);
+      if (st === "own" || st === "unavailable") line.append(el("span", { class: "meta" }, SHARE_STATE[st]));
+      body.append(line);
+    }
+    const actions = el("div", { class: "actions" });
+    const del = button("Remove", "", async () => {
+      if (!del.dataset.armed) {
+        del.dataset.armed = "1";
+        del.textContent = "Delete login and folder?";
+        setTimeout(() => { delete del.dataset.armed; del.textContent = "Remove"; }, 5000);
+        return;
+      }
+      await changeAccount({ action: "remove", agent: a.agent, name: a.name }, `Removed ${a.name}`);
+    });
+    actions.append(del);
+    row.append(body, actions);
+    rows.push(row);
+  }
+  list.replaceChildren(...(rows.length ? rows : [emptyNote("Add an account above, then run its command to log in.", "No accounts yet")]));
+}
+async function loadAccounts() {
+  try {
+    renderAccounts(await api("/siftctx/api/accounts"));
+    if (!state.settings) state.settings = settingsData = await api("/siftctx/api/settings");
+    renderNotesCard();
+  } catch (e) { document.getElementById("acct-list").replaceChildren(emptyNote("Couldn't load: " + e.message)); }
+}
+document.getElementById("acct-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const agent = document.getElementById("acct-agent").value;
+  const name = document.getElementById("acct-name").value.trim();
+  if (await changeAccount({ action: "add", agent, name }, `Added. Run: siftctx ${agent} ${name}`)) {
+    document.getElementById("acct-name").value = "";
+  }
+});
+
 // Settings
 let settingsData = null;
+let connItems = null;
+const drafts = {};  // unsaved edits, kept while searching or toggling advanced
+function readInput(st, input) {
+  if (st.type === "bool") return input.checked;
+  if (st.type === "list") return input.value.split("\n").map((x) => x.trim()).filter(Boolean);
+  return Number(input.value);
+}
+const showAdvanced = () => document.getElementById("set-advanced").checked;
+const settingsQuery = () => document.getElementById("set-search").value.trim().toLowerCase();
+const matches = (...texts) => { const q = settingsQuery(); return !q || texts.join(" ").toLowerCase().includes(q); };
+
+function fmtSetting(st, v) {
+  if (st.type === "bool") return v ? "on" : "off";
+  if (st.type === "list") return v.length ? v.join(", ") : "none";
+  return Number(v).toLocaleString();
+}
+function sameValue(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+
+function renderConnections() {
+  const list = document.getElementById("conn-list");
+  const card = document.getElementById("conn-card");
+  if (!connItems) return;
+  const rows = connItems.filter((it) => matches(it.label, it.help, it.note));
+  card.hidden = !rows.length;
+  list.replaceChildren(...rows.map((it) => {
+    const row = el("div", { class: "setting" });
+    const id = `conn-${it.key}`;
+    const text = el("div");
+    text.append(el("label", { class: "name", for: id }, it.label), el("div", { class: "help" }, it.help));
+    if (it.note) text.append(el("div", { class: "note" }, it.note));
+    const same = el("div", { class: "same" }, "In a terminal:");
+    same.append(cmdChip(it.command));
+    text.append(same);
+    const sw = el("label", { class: "switch" });
+    const input = el("input", { type: "checkbox", id });
+    input.checked = it.state === "on";
+    input.disabled = it.state === "unavailable" || it.state === "other" || (it.key === "service" && it.state === "on" && !!it.note);
+    input.addEventListener("change", async () => {
+      input.disabled = true;
+      try {
+        const r = await api("/siftctx/api/integrations", { method: "POST", body: JSON.stringify({ key: it.key, on: input.checked }) });
+        connItems = r.items;
+        toast(r.message || "Done");
+      } catch (e) { toast(e.message); }
+      renderConnections();
+    });
+    sw.append(input, el("span"));
+    row.append(text, sw);
+    return row;
+  }));
+}
+
 function renderSettings() {
   const list = document.getElementById("settings-list");
   document.getElementById("cfg-path").textContent = settingsData.path;
   const groups = new Map();
   for (const st of settingsData.settings) {
+    if (st.advanced && !showAdvanced() && !settingsQuery()) continue;
+    if (!matches(st.label, st.help, st.group, st.key)) continue;
     if (!groups.has(st.group)) groups.set(st.group, []);
     groups.get(st.group).push(st);
+  }
+  if (!groups.size) {
+    list.replaceChildren(emptyNote(settingsQuery() ? "No settings match your search." : "Nothing to show."));
+    return;
   }
   list.replaceChildren(...[...groups].map(([name, items]) => {
     const card = el("section", { class: "card" });
@@ -1200,19 +1412,29 @@ function renderSettings() {
       const text = el("div");
       text.append(el("label", { class: "name", for: id }, st.label));
       if (st.help) text.append(el("div", { class: "help" }, st.help));
-      const def = st.type === "bool" ? (st.default ? "on" : "off") : st.default.toLocaleString();
-      const defRow = el("div", { class: "def" }, `Default: ${def}`);
-      if (st.value !== st.default) defRow.append(document.createTextNode(" · "), el("span", { class: "changed" }, "changed"));
+      const defRow = el("div", { class: "def" }, `Default: ${fmtSetting(st, st.default)}`);
+      if (!sameValue(st.value, st.default)) {
+        const reset = el("button", { type: "button", class: "linkish" }, "reset");
+        reset.addEventListener("click", () => saveSettings({ [st.key]: st.default }));
+        defRow.append(document.createTextNode(" · "), el("span", { class: "changed" }, "changed"),
+          document.createTextNode(" · "), reset);
+      }
       text.append(defRow);
+      const value = st.key in drafts ? drafts[st.key] : st.value;
       let control;
       if (st.type === "bool") {
         control = el("label", { class: "switch" });
         const input = el("input", { type: "checkbox", id, "data-key": st.key });
-        input.checked = st.value;
+        input.checked = value;
         control.append(input, el("span"));
+      } else if (st.type === "list") {
+        control = el("textarea", { id, "data-key": st.key, placeholder: "One per line", rows: "3" });
+        control.value = value.join("\n");
       } else {
-        control = el("input", { type: "number", id, min: "0", step: "1", "data-key": st.key });
-        control.value = st.value;
+        const attrs = { type: "number", id, "data-key": st.key, min: "0", step: st.type === "float" ? "any" : "1", required: "" };
+        if (st.limits) { attrs.min = String(st.limits[0]); attrs.max = String(st.limits[1]); }
+        control = el("input", attrs);
+        control.value = value;
       }
       row.append(text, control);
       card.append(row);
@@ -1221,21 +1443,27 @@ function renderSettings() {
   }));
 }
 async function loadSettings() {
-  try { state.settings = settingsData = await api("/siftctx/api/settings"); renderSettings(); }
-  catch (e) { document.getElementById("settings-list").replaceChildren(emptyNote("Couldn't load settings: " + e.message)); }
+  try {
+    state.settings = settingsData = await api("/siftctx/api/settings");
+    renderSettings();
+  } catch (e) { document.getElementById("settings-list").replaceChildren(emptyNote("Couldn't load settings: " + e.message)); }
+  try { connItems = (await api("/siftctx/api/integrations")).items; renderConnections(); }
+  catch (e) { document.getElementById("conn-list").replaceChildren(emptyNote("Couldn't load: " + e.message)); }
 }
 function collectSettings(useDefaults) {
   const out = {};
   for (const st of settingsData.settings) {
     if (useDefaults) { out[st.key] = st.default; continue; }
     const input = document.querySelector(`[data-key="${st.key}"]`);
-    out[st.key] = st.type === "bool" ? input.checked : Number(input.value);
+    if (input) out[st.key] = readInput(st, input);
+    else if (st.key in drafts) out[st.key] = drafts[st.key];  // hidden by search: keep the edit
   }
   return out;
 }
 async function saveSettings(values) {
   try {
     state.settings = settingsData = await api("/siftctx/api/settings", { method: "POST", body: JSON.stringify(values) });
+    for (const k of Object.keys(values)) delete drafts[k];
     renderSettings();
     toast("Settings saved. They apply right away.");
   } catch (err) { toast("Couldn't save: " + err.message); }
@@ -1243,9 +1471,34 @@ async function saveSettings(values) {
 document.getElementById("settings-form").addEventListener("submit", (e) => {
   e.preventDefault(); saveSettings(collectSettings(false));
 });
-document.getElementById("settings-reset").addEventListener("click", () => {
-  if (confirm("Reset all settings to their defaults?")) saveSettings(collectSettings(true));
+const resetBtn = document.getElementById("settings-reset");
+resetBtn.addEventListener("click", () => {
+  if (!resetBtn.dataset.armed) {
+    resetBtn.dataset.armed = "1";
+    resetBtn.textContent = "Reset every setting? Click again";
+    setTimeout(() => { delete resetBtn.dataset.armed; resetBtn.textContent = "Reset to defaults"; }, 5000);
+    return;
+  }
+  delete resetBtn.dataset.armed;
+  resetBtn.textContent = "Reset to defaults";
+  saveSettings(collectSettings(true));
 });
+document.getElementById("settings-list").addEventListener("input", (e) => {
+  const key = e.target.dataset && e.target.dataset.key;
+  const st = key && settingsData.settings.find((x) => x.key === key);
+  if (st) drafts[key] = readInput(st, e.target);
+});
+document.getElementById("settings-list").addEventListener("change", (e) => {
+  const key = e.target.dataset && e.target.dataset.key;
+  const st = key && settingsData.settings.find((x) => x.key === key);
+  if (st) drafts[key] = readInput(st, e.target);
+});
+document.getElementById("set-search").addEventListener("input", () => { renderSettings(); renderConnections(); });
+document.getElementById("set-advanced").addEventListener("change", (e) => {
+  localStorage.setItem("siftctx-advanced", e.target.checked ? "1" : "0");
+  renderSettings();
+});
+document.getElementById("set-advanced").checked = localStorage.getItem("siftctx-advanced") === "1";
 
 // Sessions
 let sesTimer;
@@ -1316,7 +1569,7 @@ document.getElementById("ver-check").addEventListener("click", async (e) => {
 });
 
 // Tabs
-const LOADERS = { memory: loadMemories, sessions: loadSessions, learned: loadLearned, settings: loadSettings };
+const LOADERS = { memory: loadMemories, sessions: loadSessions, learned: loadLearned, accounts: loadAccounts, settings: loadSettings };
 function showTab() {
   const name = (location.hash || "#savings").slice(1);
   const tab = TABS.includes(name) ? name : "savings";

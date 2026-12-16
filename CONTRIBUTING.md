@@ -59,6 +59,11 @@ uv run pytest
 | `siftctx/config.py` | `config.toml` loading and saving |
 | `siftctx/doctor.py`, `bench.py`, `service.py`, `tray.py` | Supporting commands |
 | `siftctx/integrations.py` | Anthropic/OpenAI Python SDK wrappers |
+| `siftctx/accounts.py` | Agent accounts (separate logins) and what they share |
+| `siftctx/connections.py` | The dashboard's Connections switches |
+| `siftctx/update.py` | `siftctx update` and automatic updates |
+| `siftctx/savings.py` | Dollars saved for the dashboard, tray and stats |
+| `siftctx/oscompat.py` | Windows and POSIX differences (login items, background processes) |
 | `sdk/typescript/` | TypeScript client |
 
 ## Debugging a client

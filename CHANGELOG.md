@@ -1,6 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-16)
+
+- Settings page: a Connections section with switches for routing every Claude
+  Code or Codex session through Siftctx, starting the proxy at login, the
+  tray icon and Claude Code's status line (each shows the matching command);
+  search; "Show advanced settings" with the options that were only in
+  config.toml (minimum saving, image size, tools never to compress, semantic
+  search); a reset link on each changed setting.
+
+- Accounts tab in the dashboard: add Claude Code, Codex, Gemini CLI or
+  Copilot CLI accounts, copy the
+  command to start each one, see usage per account, share instructions,
+  settings, commands/agents/skills and chat history with your normal login
+  (so `--continue` works after switching), turn on session notes, and remove
+  an account. Same from the terminal: `siftctx accounts add|share|remove`.
+- `siftctx claude work` (also codex, gemini, copilot) starts an agent with an account
+  (short for `siftctx wrap claude --account work`); `siftctx claude` uses
+  your normal login.
 
 - `siftctx update` upgrades Siftctx the way it was installed (uv, pipx or
   pip) and restarts the background proxy and tray; `--check` only checks.
@@ -14,6 +31,12 @@
   never auto-updated.
 - Fix: a provider dropping the connection mid-stream no longer leaves the
   upstream connection open.
+- Security: the dashboard page and its changes now also require the
+  connection to come from this machine (with `--host 0.0.0.0` the Host header
+  alone could be faked from the network). Docker sets
+  `SIFTCTX_DASHBOARD_ANY_CLIENT=1` since its port is published on 127.0.0.1.
+- Fix: special characters in a setting no longer write a config.toml that
+  can't be read.
 
 ## 0.3.0 (2026-12-16)
 

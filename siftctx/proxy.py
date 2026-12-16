@@ -347,7 +347,7 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
     async def page(request: Request) -> Response:
         # The page carries the write token, so only serve it to localhost names
         # (a DNS-rebinding site would otherwise be able to read it).
-        if not dashboard_api._host_ok(request):
+        if not dashboard_api.page_ok(request):
             return forbidden()
         html = resources.files("siftctx").joinpath("dashboard.html").read_text("utf-8")
         html = html.replace("__SIFTCTX_TOKEN__", dashboard_api.dashboard_token())
@@ -359,7 +359,7 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
         Route("/siftctx/api/dashboard", api),
         Route("/siftctx", page),
         Route("/siftctx/dashboard", page),
-        *dashboard_api.routes(on_change),
+        *dashboard_api.routes(on_change, store),
     ]
 
 

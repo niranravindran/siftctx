@@ -20,7 +20,12 @@ MAX_CHARS = 60_000
 def _use_embeddings() -> bool:
     from siftctx import config
 
-    return bool(config.current().get("retrieval", "embeddings", False))
+    # Fresh each time: this process runs for a whole agent session, and the
+    # dashboard can change the setting meanwhile.
+    try:
+        return bool(config.load().get("retrieval", "embeddings", False))
+    except Exception:
+        return bool(config.current().get("retrieval", "embeddings", False))
 
 
 def retrieve(ref: str, query: str = "", offset: int = 0) -> str:

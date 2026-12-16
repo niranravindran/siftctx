@@ -148,30 +148,64 @@ launch also gets Siftctx's MCP tools.
 All wrapped sessions share one proxy (port 8787 by default; set it with
 `--port`). It starts with the first session and stops when the last one exits.
 
-### Several Claude or Codex accounts: `--account`
+### Several accounts (Claude Code, Codex, Gemini CLI, Copilot CLI)
+
+Use another login when one reaches its usage limit, or keep work and personal
+apart. Manage them in the dashboard's **Accounts** tab, or:
 
 ```sh
-siftctx wrap claude --account work       # first run asks you to log in
-siftctx wrap claude --account personal   # a different account
-siftctx wrap codex --account work
-siftctx accounts                         # list them
+siftctx accounts add claude work     # then run `siftctx claude work` once and log in
+siftctx claude work                  # start Claude Code with that account
+siftctx claude                       # your normal login
+siftctx codex personal               # same for codex, gemini and copilot
+siftctx accounts                     # list them
 ```
 
-Each account gets the agent's own config folder: `~/.claude-<name>` (through
-`CLAUDE_CONFIG_DIR`) or `~/.codex-<name>` (through `CODEX_HOME`). The agent
-keeps that account's login there. Siftctx never reads or stores logins, and
-the account name isn't sent to the provider. Codex accounts always use their
-own login, even if `OPENAI_API_KEY` is set. Without `--account` you get your
-normal login.
+To switch in the same terminal, exit the agent and start it with the other
+account; arguments pass through (`siftctx claude work --continue`). Different
+accounts can also run at the same time in separate terminals. The long form is
+`siftctx wrap claude --account work`.
 
-An account starts fresh: it doesn't have your usual `~/.claude/settings.json`,
-global `CLAUDE.md`, user-level MCP servers or hooks (for Codex,
-`~/.codex/config.toml` and `AGENTS.md`). Project files like `.claude/` and
-`.mcp.json` still load, and so do Siftctx's own tools. Copy or symlink the
-files you want, e.g. `ln -s ~/.claude/CLAUDE.md ~/.claude-work/CLAUDE.md`.
+Each account is the agent's own config folder, set with the agent's own
+setting: `~/.claude-<name>` (`CLAUDE_CONFIG_DIR`), `~/.codex-<name>`
+(`CODEX_HOME`), `~/.gemini-<name>` (`GEMINI_CLI_HOME`), `~/.copilot-<name>`
+(`COPILOT_HOME`). The agent keeps that account's login there. Siftctx never
+reads or stores logins. Codex accounts always use their own login, even if
+`OPENAI_API_KEY` is set. Usage per account shows in the dashboard for Claude
+Code and Codex.
 
-The dashboard shows each account as its own line, e.g. "Claude Code (work)".
-Siftctx doesn't switch accounts for you when one reaches its usage limit.
+An account starts fresh. To give it what your normal login has, share it
+(dashboard switches, or `siftctx accounts share claude work <what>`):
+
+| Share | Claude Code | Codex | Gemini CLI | Copilot CLI |
+|---|---|---|---|---|
+| `instructions` | `CLAUDE.md` | `AGENTS.md` | `GEMINI.md` | – |
+| `settings` | `settings.json` | – | `settings.json` | `mcp-config.json` |
+| `extras` | `commands`, `agents`, `skills` | `prompts` | `commands`, `extensions` | – |
+| `history` | `projects` | `sessions` | – | – |
+
+Sharing puts links in the account folder pointing at `~/.claude` (and so on),
+so a change shows up in both. It never replaces the account's own copy; chats
+from an account's first sessions are moved into the shared folder when you
+share history (never overwriting). Claude deletes old chats based on the running
+account's `cleanupPeriodDays`, so sharing Claude's history also shares its
+settings; if the account has its own settings, both must have the same
+`cleanupPeriodDays`, and settings can't be unshared while history is shared.
+Claude can replace a shared settings file with its own copy when it saves
+settings; the dashboard then shows it as the account's own. Shared settings include any `env` entries, such as an API
+key, which would then apply to the account too. On Windows, folders are
+shared with junctions; files need Developer Mode.
+
+`siftctx accounts remove claude work` deletes the account's folder and login,
+never the files it shared. Session notes (`siftctx sessions on`) help when you
+switch: a new session sees what the last one did, whichever account or agent it
+used.
+
+Siftctx doesn't switch accounts for you when one reaches its limit: that would
+mean storing your logins. OpenCode and Antigravity aren't supported here:
+OpenCode can only separate accounts by moving its whole data folder, and
+Antigravity keeps its login in the system keychain with no supported way to
+have a second one.
 
 ### Terminal and IDE: `siftctx connect`
 
@@ -234,7 +268,7 @@ siftctx dashboard
 Opens `http://127.0.0.1:8787/siftctx`. Light and dark themes; press `?` for
 the built-in guide (what each number means, commands, privacy), and every
 figure has an ⓘ explaining it. New installs get a short checklist to get
-started. It has five tabs:
+started. It has six tabs:
 
 - **Savings:** money saved so far, an estimate per month at your current rate,
   and today. Below that, for the range you pick: how much smaller tool output
@@ -245,12 +279,24 @@ started. It has five tabs:
 - **Memory:** search, add and delete the notes your agents share.
 - **Learned:** corrections you've given your agents ("don't use mocks here").
   Keep one as a memory with a click, or dismiss it.
-- **Settings:** shorter answers, memory injection, compression thresholds,
-  aggressive mode.
-  Changes apply right away, with no restart.
+- **Accounts:** add logins for Claude Code, Codex, Gemini CLI or Copilot CLI,
+  copy the command that starts each one, choose what each shares with your
+  normal login, and see usage per account (see
+  [Several accounts](#several-accounts-claude-code-codex-gemini-cli-copilot-cli)).
+- **Settings:** a **Connections** section with switches for using Siftctx in
+  every Claude Code or Codex session, starting the proxy at login, the tray
+  icon and Claude Code's status bar, each with the matching terminal command.
+  Below it: shorter answers, memory injection, session notes, aggressive mode
+  and automatic updates, with help text and the default for each. **Show
+  advanced settings** adds the compression thresholds, image size, tools never
+  to compress and search by meaning. Search finds any setting; each changed
+  setting has a reset link. Changes apply right away, with no restart.
 
-The dashboard only answers on `127.0.0.1`/`localhost`, and changes need a token
-that's embedded in the page, so other websites can't read or change anything.
+The dashboard only answers to connections from this machine on
+`127.0.0.1`/`localhost`, and changes need a token that's embedded in the page,
+so other websites and other machines can't read or change anything. (The Docker
+image publishes the port on the host's `127.0.0.1` only and sets
+`SIFTCTX_DASHBOARD_ANY_CLIENT=1`.)
 
 ## Dollars saved and the status bar
 
@@ -377,6 +423,9 @@ runs in Docker: `docker compose up` (it's published on `127.0.0.1:8787` only).
 | Command | What it does |
 |---|---|
 | `siftctx connect` / `disconnect` | Use Siftctx in every Claude Code / Codex session, including IDE extensions |
+| `siftctx claude\|codex\|gemini\|copilot [account]` | Start an agent through Siftctx, optionally with another login |
+| `siftctx accounts [add\|share\|remove]` | Manage those logins |
+| `siftctx update [--check]` | Update Siftctx the way you installed it |
 | `siftctx doctor` | Check Python, optional extras, the proxy and installed agents |
 | `siftctx perf` | Time Siftctx adds per request (median, p90, p99) |
 | `siftctx bench` | Compression on built-in sample outputs |

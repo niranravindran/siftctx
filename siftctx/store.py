@@ -249,6 +249,18 @@ class Store:
             ).fetchone()
         return usd, saved
 
+    def usage_by_account(self) -> dict[str, dict]:
+        """Per agent and account ("claude", "claude:work"): requests, savings, last use."""
+        with self._lock:
+            rows = self._conn.execute(
+                f"SELECT {_AGENT_LABEL}, COUNT(*), SUM(tokens_before - tokens_after),"
+                " COALESCE(SUM(usd_saved), 0), MAX(ts) FROM request_log GROUP BY 1"
+            ).fetchall()
+        return {
+            r[0]: {"requests": r[1], "tokens_saved": r[2] or 0, "usd": r[3], "last_used": r[4]}
+            for r in rows
+        }
+
     def first_request_ts(self) -> float | None:
         with self._lock:
             return self._conn.execute("SELECT MIN(ts) FROM request_log").fetchone()[0]

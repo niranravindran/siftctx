@@ -233,6 +233,10 @@ PROFILE_MARKER = ".siftctx-profile"  # only folders Siftctx made are listed as p
 
 def make_profile_dir(agent: str, profile: str) -> Path:
     path = profile_dir(agent, profile)
+    if path.is_symlink():
+        raise SystemExit(f"{path} is a link to another folder; Siftctx won't use it as an account.")
+    if path.exists() and not (path / PROFILE_MARKER).is_file():
+        raise SystemExit(f"{path} already exists and wasn't made by Siftctx; pick another name.")
     path.mkdir(mode=0o700, exist_ok=True)
     (path / PROFILE_MARKER).touch()
     return path
@@ -251,7 +255,7 @@ def list_profiles() -> dict[str, list[str]]:
     return found
 
 
-PROFILE_AGENTS = ("claude", "codex")
+PROFILE_AGENTS = ("claude", "codex", "gemini", "copilot")
 
 
 # ---------------------------------------------------------------- Claude Code
@@ -440,6 +444,9 @@ def copilot_command(
         )
         cmd += ["--additional-mcp-config", f"@{path}"]
     env = {k: v for k, v in os.environ.items() if k not in COPILOT_BYOK_VARS}
+    profile = check_profile(options.get("profile"))
+    if profile:
+        env["COPILOT_HOME"] = str(make_profile_dir("copilot", profile))
     byok = options.get("byok")
     if byok:
         key_var = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}[byok]
@@ -471,6 +478,13 @@ def gemini_command(
     """
     cmd = [_require("gemini", "Install Gemini CLI: npm install -g @google/gemini-cli")]
     env = dict(os.environ)
+    profile = check_profile((options or {}).get("profile"))
+    if profile:
+        # GEMINI_CLI_HOME stands in for your home folder: Gemini keeps its login
+        # and settings in $GEMINI_CLI_HOME/.gemini.
+        home = make_profile_dir("gemini", profile)
+        (home / ".gemini").mkdir(mode=0o700, exist_ok=True)
+        env["GEMINI_CLI_HOME"] = str(home)
     env["GOOGLE_GEMINI_BASE_URL"] = f"http://127.0.0.1:{port}/gemini"
     env["CODE_ASSIST_ENDPOINT"] = f"http://127.0.0.1:{port}/gemini-code-assist"
     return cmd + extra, env

@@ -57,7 +57,7 @@ def test_cli_parses_profile_before_or_after_agent(monkeypatch):
     cli.main(["wrap", "codex", "--account=home", "--", "exec", "hi"])
     assert seen["profile"] == "home"
     with pytest.raises(SystemExit):
-        cli.main(["wrap", "gemini", "--account", "work"])
+        cli.main(["wrap", "opencode", "--account", "work"])
 
 
 def test_list_profiles(home):

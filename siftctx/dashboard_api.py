@@ -8,6 +8,9 @@ it can't change anything here.
 
 from __future__ import annotations
 
+import ipaddress
+import os
+import re
 import secrets
 from collections.abc import Callable
 from urllib.parse import urlparse
@@ -47,8 +50,25 @@ EDITABLE = [
     ("compression", "code_min_tokens", int, "Fold source code only above this size (tokens)"),
     ("compression", "protect_recent", int, "Leave this many latest tool results untouched"),
     ("compression", "budget_tokens", int, "Compress harder above this request size (0 = off)"),
+    ("compression", "min_saving", float, "Only replace a result if it gets this much smaller"),
+    ("compression", "image_max_edge", int, "Longest image side after downscaling (pixels)"),
+    ("compression", "protected_tools", list, "Never compress these tools"),
+    ("retrieval", "embeddings", bool, "Search stored originals by meaning, not just words"),
     ("updates", "auto", bool, "Update Siftctx automatically"),
 ]
+
+# Shown under "Show advanced settings": fine-tuning most people never need.
+ADVANCED = {
+    "min_tokens",
+    "code_min_tokens",
+    "protect_recent",
+    "budget_tokens",
+    "min_saving",
+    "image_max_edge",
+    "protected_tools",
+    "embeddings",
+}
+LIMITS = {"min_saving": (0.0, 0.9), "image_max_edge": (256, 8000)}
 
 
 # Groups and longer help shown under each setting in the dashboard.
@@ -56,6 +76,7 @@ GROUPS = {
     "compression": "Compression",
     "steering": "Agent behaviour",
     "learning": "Memory and learning",
+    "retrieval": "Memory and learning",
     "sessions": "Session notes",
     "updates": "Updates",
 }
@@ -79,10 +100,17 @@ HELP = {
     "protect_recent": "The newest tool results are always sent in full, so the agent sees "
     "exactly what it just did.",
     "budget_tokens": "When a whole request is bigger than this, compress harder. 0 turns it off.",
+    "min_saving": "0.2 means a result must shrink by at least 20%, otherwise the original is "
+    "sent unchanged.",
+    "image_max_edge": "Images are scaled down so their longest side is at most this many pixels.",
+    "protected_tools": "Tool names whose results are always sent in full, one per line. Edits, "
+    "writes and recent file reads are already protected.",
+    "embeddings": "Lets siftctx_search find stored output by meaning. Needs the 'embeddings' "
+    "extra (pip install 'siftctx[embeddings]'); runs on this machine.",
     "auto": "Once a day the background service asks PyPI (pypi.org) for the latest version; "
     "PyPI sees your IP address, nothing else is sent. A new version is installed while no "
     "agent request is in progress, then the proxy restarts. Only for uv or pipx installs. "
-    "Turn off to update yourself with `siftctx update`.",
+    "Turn off to update yourself with: siftctx update.",
 }
 
 
@@ -99,8 +127,27 @@ def _host_ok(request: Request) -> bool:
     return host in LOCAL_HOSTS
 
 
+def _client_ok(request: Request) -> bool:
+    """The connection itself comes from this machine. With `--host 0.0.0.0` the
+    Host header alone could be faked from the network. In Docker (whose port is
+    published on the host's 127.0.0.1 only) set SIFTCTX_DASHBOARD_ANY_CLIENT=1."""
+    if os.environ.get("SIFTCTX_DASHBOARD_ANY_CLIENT") == "1":
+        return True
+    client = request.client.host if request.client else ""
+    if client in ("testclient", "testserver"):  # Starlette's test client
+        return True
+    try:
+        return ipaddress.ip_address(client.split("%")[0]).is_loopback
+    except ValueError:
+        return False
+
+
+def page_ok(request: Request) -> bool:
+    return _host_ok(request) and _client_ok(request)
+
+
 def _write_ok(request: Request) -> bool:
-    if not _host_ok(request):
+    if not page_ok(request):
         return False
     origin = request.headers.get("origin")
     if origin and (urlparse(origin).hostname or "") not in LOCAL_HOSTS:
@@ -112,34 +159,70 @@ def _forbidden() -> Response:
     return JSONResponse({"error": "forbidden"}, status_code=403)
 
 
+def _default(section: str, key: str, kind: type):
+    if section == "compression":
+        value = getattr(Settings(), key)
+        if key == "protected_tools":
+            return []  # added to the built-in list, which isn't editable
+        return value
+    return key in ("detect_corrections", "auto")
+
+
 def current_settings() -> dict:
     cfg = config.load()
-    defaults = Settings()
     out = []
     for section, key, kind, label in EDITABLE:
-        if section == "compression":
-            default = getattr(defaults, key)
-        elif key in ("detect_corrections", "auto"):
-            default = True
-        else:
-            default = False
+        default = _default(section, key, kind)
         value = cfg.get(section, key, default)
+        value = [str(v) for v in value] if kind is list else kind(value)
         out.append(
             {
                 "section": section,
                 "key": key,
                 "type": kind.__name__,
                 "label": label,
-                "value": kind(value),
+                "value": value,
                 "default": default,
                 "group": GROUPS.get(section, section),
                 "help": HELP.get(key, ""),
+                "advanced": key in ADVANCED,
+                "limits": LIMITS.get(key),
             }
         )
     return {"settings": out, "path": str(config.config_path())}
 
 
-def routes(on_change: Callable[[], None] | None = None) -> list[Route]:
+def _parse_setting(key: str, kind: type, raw):
+    """A value from the dashboard, checked; raises ValueError with a message."""
+    if kind is list:
+        items = raw.splitlines() if isinstance(raw, str) else raw
+        if not isinstance(items, list) or not all(isinstance(i, str) for i in items):
+            raise ValueError(f"{key} must be a list of names")
+        names = sorted({i.strip() for i in items if i.strip()})
+        bad = [n for n in names if not re.fullmatch(r"[A-Za-z0-9_.:\-]{1,128}", n)]
+        if bad:
+            raise ValueError(f"Not a tool name: {bad[0]!r} (letters, numbers, _ . : -)")
+        return names
+    if kind is bool:
+        if not isinstance(raw, bool):
+            raise ValueError(f"{key} must be on or off")
+        return raw
+    if isinstance(raw, bool) or not isinstance(raw, (int, float)):
+        raise ValueError(f"{key} must be a number")
+    if raw != raw or raw in (float("inf"), float("-inf")):
+        raise ValueError(f"{key} must be a number")
+    if kind is int and raw != int(raw):
+        raise ValueError(f"{key} must be a whole number")
+    value = kind(raw)
+    if value < 0:
+        raise ValueError(f"{key} can't be negative")
+    low, high = LIMITS.get(key, (None, None))
+    if low is not None and not low <= value <= high:
+        raise ValueError(f"{key} must be between {low} and {high}")
+    return value
+
+
+def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Route]:
     def changed() -> None:
         if on_change:
             on_change()
@@ -237,22 +320,93 @@ def routes(on_change: Callable[[], None] | None = None) -> list[Route]:
     async def save_settings(request: Request) -> Response:
         if not _write_ok(request):
             return _forbidden()
-        data = await request.json()
+        try:
+            data = await request.json()
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            return JSONResponse({"error": "expected a JSON object"}, status_code=400)
         updates: dict[str, dict] = {}
         for section, key, kind, _ in EDITABLE:
             if key in data:
                 try:
-                    value = kind(data[key])
-                except (TypeError, ValueError):
-                    return JSONResponse(
-                        {"error": f"{key} must be {kind.__name__}"}, status_code=400
-                    )
-                if kind is int and value < 0:
-                    return JSONResponse({"error": f"{key} can't be negative"}, status_code=400)
+                    value = _parse_setting(key, kind, data[key])
+                except ValueError as exc:
+                    return JSONResponse({"error": str(exc)}, status_code=400)
                 updates.setdefault(section, {})[key] = value
         config.save(updates)
         changed()
         return JSONResponse(current_settings())
+
+    async def get_accounts(request: Request) -> Response:
+        if not _host_ok(request):
+            return _forbidden()
+        from siftctx import accounts
+
+        return JSONResponse(await run_in_threadpool(accounts.overview, store))
+
+    async def change_account(request: Request) -> Response:
+        if not _write_ok(request):
+            return _forbidden()
+        from siftctx import accounts
+
+        try:
+            data = await request.json()
+        except ValueError:
+            data = None
+        if not isinstance(data, dict):
+            return JSONResponse({"error": "expected a JSON object"}, status_code=400)
+        action, agent, name = data.get("action"), data.get("agent"), data.get("name")
+        if not all(isinstance(v, str) for v in (action, agent, name)) or (
+            "on" in data and not isinstance(data["on"], bool)
+        ):
+            return JSONResponse({"error": "expected action, agent, name"}, status_code=400)
+        try:
+            if action == "add":
+                await run_in_threadpool(accounts.create, agent, name.strip())
+            elif action == "share":
+                await run_in_threadpool(
+                    accounts.set_share, agent, name, str(data.get("what")), bool(data.get("on"))
+                )
+            elif action == "remove":
+                await run_in_threadpool(accounts.remove, agent, name)
+            else:
+                raise accounts.AccountError("Unknown action")
+        except accounts.AccountError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        except OSError as exc:
+            return JSONResponse({"error": f"Couldn't change the files: {exc}"}, status_code=400)
+        return JSONResponse(await run_in_threadpool(accounts.overview, store))
+
+    async def get_integrations(request: Request) -> Response:
+        if not _host_ok(request):
+            return _forbidden()
+        from siftctx import connections
+
+        return JSONResponse({"items": await run_in_threadpool(connections.status)})
+
+    async def change_integration(request: Request) -> Response:
+        if not _write_ok(request):
+            return _forbidden()
+        from siftctx import connections
+
+        try:
+            data = await request.json()
+        except ValueError:
+            data = None
+        if not isinstance(data, dict) or not isinstance(data.get("on"), bool):
+            return JSONResponse({"error": "expected {key, on}"}, status_code=400)
+        server = request.scope.get("server") or ("", 8787)
+        port = int(server[1] or 8787)  # the port this proxy listens on, not the Host header
+        try:
+            message = await run_in_threadpool(
+                connections.change, str(data.get("key")), data["on"], port
+            )
+        except connections.IntegrationError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse(
+            {"message": message, "items": await run_in_threadpool(connections.status)}
+        )
 
     async def get_version(request: Request) -> Response:
         if not _host_ok(request):
@@ -265,6 +419,10 @@ def routes(on_change: Callable[[], None] | None = None) -> list[Route]:
 
     return [
         Route("/siftctx/api/version", get_version, methods=["GET"]),
+        Route("/siftctx/api/integrations", get_integrations, methods=["GET"]),
+        Route("/siftctx/api/integrations", change_integration, methods=["POST"]),
+        Route("/siftctx/api/accounts", get_accounts, methods=["GET"]),
+        Route("/siftctx/api/accounts", change_account, methods=["POST"]),
         Route("/siftctx/api/sessions", get_sessions, methods=["GET"]),
         Route("/siftctx/api/sessions/{sid}", delete_session, methods=["DELETE"]),
         Route("/siftctx/api/memories", get_memories, methods=["GET"]),

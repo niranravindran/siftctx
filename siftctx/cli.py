@@ -91,7 +91,23 @@ def build_parser() -> argparse.ArgumentParser:
     up = sub.add_parser("update", help="update Siftctx and restart its background services")
     up.add_argument("--check", action="store_true", help="only check for a newer version")
     up.add_argument("-y", "--yes", action="store_true", help="don't ask before updating")
-    sub.add_parser("accounts", help="list logins made with `siftctx wrap --account`")
+    acc = sub.add_parser(
+        "accounts",
+        help="several logins for Claude Code, Codex, Gemini CLI or Copilot CLI",
+        description="Switch with `siftctx claude NAME` (or `siftctx codex NAME`).",
+    )
+    acc_sub = acc.add_subparsers(dest="accounts_cmd")
+    a_add = acc_sub.add_parser("add", help="make an account (log in on first start)")
+    a_share = acc_sub.add_parser(
+        "share", help="share instructions, settings, extras or history with your normal login"
+    )
+    a_rm = acc_sub.add_parser("remove", help="delete an account folder and its login")
+    for p_ in (a_add, a_share, a_rm):
+        p_.add_argument("agent", choices=["claude", "codex", "gemini", "copilot"])
+        p_.add_argument("name")
+    a_share.add_argument("what", choices=["instructions", "settings", "extras", "history"])
+    a_share.add_argument("--off", action="store_true", help="stop sharing")
+    a_rm.add_argument("-y", "--yes", action="store_true")
     se = sub.add_parser("sessions", help="notes on earlier coding sessions")
     se_sub = se.add_subparsers(dest="sessions_cmd", required=True)
     se_on = se_sub.add_parser("on", help="record sessions and show agents earlier ones")
@@ -174,11 +190,33 @@ def main(argv: list[str] | None = None) -> int:
         from siftctx import oscompat
 
         oscompat.become_background(raw[0])
-    args = build_parser().parse_args(argv)
+    raw = _account_shortcut(raw)
+    args = build_parser().parse_args(raw)
     if not args.cmd:
         return _home()
     handler = globals()[f"_cmd_{args.cmd}"]
     return handler(args) or 0
+
+
+def _account_shortcut(raw: list[str]) -> list[str]:
+    """`siftctx claude work ...` = `siftctx wrap claude --account work ...`;
+    `siftctx claude ...` = `siftctx wrap claude ...` (same for codex, gemini,
+    copilot). The first word counts as an account only if that account exists."""
+    from siftctx import wrap
+
+    if not raw or raw[0] not in wrap.PROFILE_AGENTS:
+        return raw
+    agent, rest = raw[0], raw[1:]
+    names = wrap.list_profiles().get(agent, [])
+    if rest and rest[0] in names:
+        return ["wrap", agent, "--account", rest[0], *rest[1:]]
+    if names and rest and wrap._PROFILE_NAME.fullmatch(rest[0]):
+        print(
+            f"siftctx: no {agent} account named {rest[0]!r}, so this uses your normal login "
+            f"(accounts: {', '.join(names)}).",
+            file=sys.stderr,
+        )
+    return ["wrap", agent, *rest]
 
 
 def _home() -> int:
@@ -255,7 +293,7 @@ def _cmd_wrap(args) -> int:
     if byok and args.agent != "copilot":
         raise SystemExit("--byok only applies to `siftctx wrap copilot`.")
     if profile and args.agent not in wrap.PROFILE_AGENTS:
-        raise SystemExit("--account works with `siftctx wrap claude` and `siftctx wrap codex`.")
+        raise SystemExit("--account works with claude, codex, gemini and copilot.")
     profile = wrap.check_profile(profile)
     return wrap.wrap(args.agent, port, extra, {"byok": byok, "profile": profile})
 
@@ -401,15 +439,46 @@ def _cmd_update(args) -> int:
 
 
 def _cmd_accounts(args) -> int:
-    from siftctx import wrap
+    from siftctx import accounts, ui, wrap
 
-    found = wrap.list_profiles()
-    if not found:
-        print("No accounts yet. Make one with: siftctx wrap claude --account work")
+    if args.accounts_cmd == "add":
+        try:
+            path = accounts.create(args.agent, args.name)
+        except accounts.AccountError as exc:
+            ui.warn(str(exc))
+            return 1
+        ui.ok(f"Made {path}. Log in once with: {accounts.login_command(args.agent, args.name)}")
         return 0
-    for agent, names in found.items():
-        for name in names:
-            print(f"{agent:7} {name:20} {wrap.profile_dir(agent, name)}")
+    if args.accounts_cmd == "share":
+        try:
+            state = accounts.set_share(args.agent, args.name, args.what, not args.off)
+        except accounts.AccountError as exc:
+            ui.warn(str(exc))
+            return 1
+        print(f"{args.what}: {state[args.what]}")
+        return 0
+    if args.accounts_cmd == "remove":
+        if not ui.ask(
+            f"Delete {wrap.profile_dir(args.agent, args.name)} and its login?",
+            False,
+            True if args.yes else None,
+        ):
+            return 0
+        try:
+            accounts.remove(args.agent, args.name)
+        except accounts.AccountError as exc:
+            ui.warn(str(exc))
+            return 1
+        ui.ok("Removed. Shared files were links; the originals are untouched.")
+        return 0
+    found = accounts.overview()["accounts"]
+    if not found:
+        print("No accounts yet. Make one with: siftctx accounts add claude work")
+        return 0
+    for a in found:
+        shared = ", ".join(k for k, v in a["share"].items() if v == "on") or "nothing"
+        print(f"{a['agent']:7} {a['name']:16} start: {a['command']:28} shares: {shared}")
+    print("\nManage them in the dashboard (Accounts tab) or with `siftctx accounts --help`.")
     return 0
 
 

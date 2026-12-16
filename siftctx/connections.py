@@ -1,0 +1,195 @@
+"""What the dashboard's Settings > Connections section shows and changes: which agents
+send every session through Siftctx, the background service, the tray icon and the
+Claude Code status line. Each item wraps the same function its CLI command uses.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from dataclasses import dataclass
+
+
+class IntegrationError(Exception):
+    """A problem to show the user as is."""
+
+
+@dataclass(frozen=True)
+class Item:
+    key: str
+    label: str
+    help: str
+    command_on: str
+    command_off: str
+
+
+ITEMS = [
+    Item(
+        "connect_claude",
+        "Claude Code: every session",
+        "Routes all Claude Code sessions through Siftctx, including the VS Code and JetBrains "
+        "extensions, by editing ~/.claude/settings.json (a backup is kept). Also starts the "
+        "proxy at login. Off restores your previous settings.",
+        "siftctx connect claude",
+        "siftctx disconnect claude",
+    ),
+    Item(
+        "connect_codex",
+        "Codex: every session",
+        "Routes all Codex sessions through Siftctx by adding a provider to "
+        "~/.codex/config.toml (a backup is kept). Also starts the proxy at login. Off removes "
+        "only what Siftctx added and leaves the proxy running.",
+        "siftctx connect codex",
+        "siftctx disconnect codex",
+    ),
+    Item(
+        "service",
+        "Start the proxy at login",
+        "Keeps Siftctx running in the background so connected agents and this dashboard "
+        "always work. Without it, siftctx wrap starts the proxy when you need it.",
+        "siftctx service install",
+        "siftctx service uninstall",
+    ),
+    Item(
+        "tray",
+        "Savings in the menu bar or system tray",
+        "Shows dollars saved in the macOS menu bar or the Windows system tray, starting at login.",
+        "siftctx tray --install",
+        "siftctx tray --uninstall",
+    ),
+    Item(
+        "statusline",
+        "Savings in Claude Code's status bar",
+        "Shows what Siftctx saved under Claude Code's prompt. Won't replace a status line you "
+        "already have.",
+        "siftctx statusline --install",
+        "siftctx statusline --uninstall",
+    ),
+]
+
+
+def _tray_state() -> str:
+    from siftctx import tray
+
+    if sys.platform == "win32":
+        from siftctx import oscompat
+
+        return "on" if oscompat.login_item(tray.WINDOWS_NAME) else "off"
+    if sys.platform == "darwin":
+        try:
+            import pystray  # noqa: F401
+        except ImportError:
+            return "unavailable"
+        return "on" if tray._plist_path().exists() else "off"
+    return "unavailable"
+
+
+def _statusline_state() -> str:
+    from siftctx import connect
+
+    path = connect.claude_settings_path()
+    try:
+        data = json.loads(path.read_text()) if path.exists() else {}
+    except (OSError, ValueError):
+        return "off"
+    line = data.get("statusLine")
+    if not line:
+        return "off"
+    return "on" if "siftctx" in json.dumps(line) else "other"
+
+
+def status() -> list[dict]:
+    from siftctx import connect, service
+
+    connected = connect.connected()
+    states = {
+        "connect_claude": "on" if "claude" in connected else "off",
+        "connect_codex": "on" if "codex" in connected else "off",
+        "service": "on" if service.status().startswith("installed") else "off",
+        "tray": _tray_state(),
+        "statusline": _statusline_state(),
+    }
+    out = []
+    for item in ITEMS:
+        state = states[item.key]
+        note = ""
+        if item.key == "service" and state == "on" and connected:
+            note = "Needed by the connected agents; disconnect them first to turn this off."
+        elif item.key == "tray" and state == "unavailable":
+            note = (
+                "Needs the 'tray' extra: pip install 'siftctx[tray]'"
+                if sys.platform in ("darwin", "win32")
+                else "Available on macOS and Windows."
+            )
+        elif item.key == "statusline" and state == "other":
+            note = "You already have a status line; Siftctx leaves it alone."
+        out.append(
+            {
+                "key": item.key,
+                "label": item.label,
+                "help": item.help,
+                "state": state,
+                "note": note,
+                "command": item.command_off if state == "on" else item.command_on,
+            }
+        )
+    return out
+
+
+def _is_service() -> bool:
+    from siftctx import update
+
+    return update._running_as_service()
+
+
+def change(key: str, on: bool, port: int = 8787) -> str:
+    """Turn one item on or off; returns the message the CLI would print.
+
+    Never stops or reinstalls the background service from inside it: launchd and
+    systemd would kill this process mid-change, leaving agents pointing at a proxy
+    that isn't running.
+    """
+    from siftctx import connect, service, tray
+
+    installed = service.status().startswith("installed")
+    try:
+        if key in ("connect_claude", "connect_codex"):
+            agent = key.split("_", 1)[1]
+            if not on:
+                return " ".join(connect.disconnect([agent], remove_service=False))
+            if installed and not _is_service():
+                raise IntegrationError(
+                    "The background proxy is installed; open its dashboard "
+                    "(http://127.0.0.1:8787/siftctx) to connect agents, so they use it."
+                )
+            msgs = connect.connect([agent], port, install_service=False)  # checks first
+            if not installed:
+                msgs.append(service.install(port))
+            return " ".join(msgs)
+        if key == "service":
+            if on:
+                if installed:
+                    return "The proxy already starts at login."
+                return service.install(port)
+            if connect.connected():
+                raise IntegrationError(
+                    "Connected agents need the proxy. Disconnect them first, or they stop working."
+                )
+            if _is_service():
+                raise IntegrationError(
+                    "This page is served by that background proxy, so it can't stop itself. "
+                    "Run in a terminal: siftctx service uninstall"
+                )
+            return service.uninstall()
+        if key == "tray":
+            return tray.install_login_item(port) if on else tray.uninstall_login_item()
+        if key == "statusline":
+            return connect.install_statusline() if on else connect.uninstall_statusline()
+    except SystemExit as exc:  # the CLI functions report problems this way
+        raise IntegrationError(str(exc)) from None
+    except (ValueError, OSError, AttributeError) as exc:
+        raise IntegrationError(
+            f"Couldn't change the agent's settings file ({type(exc).__name__}: {exc}). "
+            "Check that it's valid JSON or TOML."
+        ) from None
+    raise IntegrationError(f"Unknown item {key!r}")
