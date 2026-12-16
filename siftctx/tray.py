@@ -81,6 +81,12 @@ def _set_menu_bar_text(icon, text: str) -> None:
 
 
 def run(port: int = 8787) -> None:
+    if sys.platform == "darwin":
+        from siftctx import tray_mac
+
+        if tray_mac.available():
+            tray_mac.run(port)
+            return
     try:
         import pystray
     except ImportError as exc:

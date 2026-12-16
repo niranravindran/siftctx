@@ -327,6 +327,11 @@ tokens, `[input, cache read]`); the dashboard lists models without a price:
 "gpt-5" = [1.25, 0.125]   # applies to any model name containing "gpt-5"
 ```
 
+On macOS, clicking the menu-bar icon (`siftctx tray --install`) opens a panel
+with tokens saved today, an hourly chart, all-time tokens and the tools that
+saved most; right-click for the menu. On Windows the tray menu shows money saved
+so far and today.
+
 `siftctx wrap claude` shows savings in Claude Code's status bar
 (`siftctx ↓ $0.38 saved this session | $4.10 today`), unless you already have
 a status line of your own. Anything else can show the same line with

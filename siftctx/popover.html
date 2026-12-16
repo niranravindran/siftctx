@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Siftctx</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --text: #1d1d1f; --dim: #6e6e73; --card: rgba(0,0,0,.045); --line: rgba(0,0,0,.08);
+    --accent: #257de0; --good: #1f9d55; --bad: #d64545; --bar: rgba(37,125,224,.75);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --text: #f5f5f7; --dim: #a1a1a6; --card: rgba(255,255,255,.07); --line: rgba(255,255,255,.1);
+            --good: #4cd17e; --bad: #ff6b6b; --bar: rgba(96,165,250,.8); }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; }
+  body { font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+         color: var(--text); padding: 18px 18px 16px; -webkit-user-select: none; user-select: none; cursor: default; }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .logo { width: 30px; height: 30px; border-radius: 8px; background: var(--accent); display: grid; place-content: center; gap: 3px; padding: 0 7px; }
+  .logo i { display: block; height: 3px; border-radius: 2px; background: #fff; }
+  h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  .state { font-size: 12px; font-weight: 600; color: var(--good); }
+  .state.off { color: var(--bad); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .label { font-size: 11.5px; color: var(--dim); font-weight: 500; }
+  .hero .big { font-size: 38px; font-weight: 700; letter-spacing: -.5px; line-height: 1.1; margin: 2px 0 2px; font-variant-numeric: tabular-nums; }
+  .hero .big small { font-size: 16px; font-weight: 600; color: var(--dim); margin-left: 4px; letter-spacing: 0; }
+  .sub { color: var(--dim); font-size: 12px; }
+  .bars { display: flex; align-items: flex-end; gap: 2px; height: 34px; margin-top: 12px; }
+  .bars span { flex: 1; background: var(--bar); border-radius: 2px 2px 0 0; min-height: 1px; opacity: .9; }
+  .bars span.empty { background: var(--line); }
+  .bars span.later { opacity: .35; }
+  .axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--dim); margin-top: 3px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .grid .card { padding: 11px 12px; }
+  .grid .num { font-size: 19px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .tools { margin-top: 8px; }
+  .tools .row { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; font-size: 12px; }
+  .tools .row b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .money { margin-top: 10px; font-size: 11.5px; color: var(--dim); text-align: center; }
+  footer { display: flex; gap: 8px; margin-top: 14px; }
+  button { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+           height: 36px; padding: 0 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  button:hover { filter: brightness(1.08); }
+  button.primary { flex: 1; font-weight: 600; }
+  button.icon { width: 36px; padding: 0; }
+  button svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" aria-hidden="true"><i style="width:16px"></i><i style="width:12px"></i><i style="width:7px"></i></div>
+  <div>
+    <h1>Siftctx</h1>
+    <div id="state" class="state">Loading…</div>
+  </div>
+</header>
+
+<div id="on">
+  <div class="card hero">
+    <div class="label">Tokens saved today</div>
+    <div class="big" id="today">–</div>
+    <div class="sub" id="today-sub"></div>
+    <div class="bars" id="bars" aria-hidden="true"></div>
+    <div class="axis"><span>00:00</span><span>12:00</span><span>24:00</span></div>
+  </div>
+  <div class="grid">
+    <div class="card"><div class="label">Tokens saved, all time</div><div class="num" id="total">–</div></div>
+    <div class="card"><div class="label">Results compressed today</div><div class="num" id="results">–</div></div>
+  </div>
+  <div class="card tools" id="tools-card">
+    <div class="label">Most saved today</div>
+    <div id="tools"></div>
+  </div>
+  <div class="money" id="money"></div>
+</div>
+
+<div id="off" class="card hidden">
+  <div class="sub">Siftctx isn't answering on this computer. Start it with
+    <b>siftctx service install</b> or <b>siftctx proxy</b>.</div>
+</div>
+
+<footer>
+  <button class="primary" data-act="dashboard">Open dashboard</button>
+  <button class="icon" data-act="refresh" title="Refresh" aria-label="Refresh">
+    <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></button>
+  <button class="icon" data-act="settings" title="Settings" aria-label="Settings">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  <button class="icon" data-act="quit" title="Quit the menu-bar icon" aria-label="Quit the menu-bar icon">
+    <svg viewBox="0 0 24 24"><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/><path d="M12 2v10"/></svg></button>
+</footer>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+function compact(n) {
+  const a = Math.abs(n);
+  if (a >= 1e9) return [(n / 1e9).toFixed(1), "B"];
+  if (a >= 1e6) return [(n / 1e6).toFixed(1), "M"];
+  if (a >= 1e3) return [(n / 1e3).toFixed(1), "K"];
+  return [String(n), ""];
+}
+function tokens(n) { const [v, u] = compact(n); return v + u; }
+function money(v) {
+  if (v < 0.01) return v > 0 ? "<$0.01" : "$0.00";
+  return "$" + v.toLocaleString("en-US", v < 100
+    ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : { maximumFractionDigits: 0 });
+}
+
+// In the macOS menu-bar popover the buttons talk to the tray; in a browser they are links.
+function act(name) {
+  const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.siftctx;
+  if (name === "refresh") return load();
+  if (bridge) return bridge.postMessage(name);
+  if (name === "dashboard") location.href = "/siftctx";
+  if (name === "settings") location.href = "/siftctx#settings";
+}
+document.querySelectorAll("button[data-act]").forEach((b) => b.addEventListener("click", () => act(b.dataset.act)));
+
+// The server groups savings into whole UTC hours; start from the hour that
+// contains local midnight so half-hour time zones line up (as the dashboard does).
+function bars(series, since) {
+  const start = Math.floor(since / 3600) * 3600;
+  const hours = Math.ceil((since + 86400 - start) / 3600);
+  const nowIndex = Math.floor((Date.now() / 1000 - start) / 3600);
+  const per = new Array(hours).fill(0);
+  for (const p of series) {
+    const i = Math.floor((p.t - start) / 3600);
+    if (i >= 0 && i < hours) per[i] += p.saved;
+  }
+  const max = Math.max(...per, 1);
+  $("bars").replaceChildren(...per.map((v, i) => {
+    const s = document.createElement("span");
+    if (v > 0) s.style.height = Math.max(6, (v / max) * 100) + "%";
+    else s.className = i > nowIndex ? "empty later" : "empty";
+    s.title = tokens(v) + " tokens";
+    return s;
+  }));
+}
+
+async function load() {
+  let d;
+  try {
+    const r = await fetch("/siftctx/api/dashboard?range=today", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    d = await r.json();
+  } catch {
+    $("state").textContent = "Not running";
+    $("state").className = "state off";
+    $("on").classList.add("hidden");
+    $("off").classList.remove("hidden");
+    fitPopover();
+    return;
+  }
+  $("on").classList.remove("hidden");
+  $("off").classList.add("hidden");
+  $("state").className = "state";
+  $("state").textContent = "● Running · compressing tool output";
+
+  const s = d.summary, m = d.money;
+  const [v, u] = compact(m.tokens_saved_today);
+  $("today").innerHTML = "";
+  $("today").append(v + u);
+  const unit = document.createElement("small");
+  unit.textContent = "tokens";
+  $("today").append(unit);
+  $("today-sub").textContent = s.tool_tokens_before
+    ? `${s.tool_percent_saved}% less tool output · ${s.requests.toLocaleString()} requests`
+    : "Nothing compressed yet today";
+  bars(d.series, d.since);
+  $("total").textContent = tokens(m.tokens_saved);
+  $("results").textContent = s.results_compressed.toLocaleString();
+
+  const top = d.by_tool.filter((t) => t.saved > 0).slice(0, 3);
+  $("tools-card").classList.toggle("hidden", !top.length);
+  $("tools").replaceChildren(...top.map((t) => {
+    const row = document.createElement("div");
+    row.className = "row";
+    const name = document.createElement("span");
+    name.textContent = t.name;
+    const val = document.createElement("b");
+    const pct = t.before ? Math.round((t.saved / t.before) * 100) : 0;
+    val.textContent = `${tokens(t.saved)} · ${pct}% smaller`;
+    row.append(name, val);
+    return row;
+  }));
+  $("money").textContent = `≈ ${money(m.usd_today)} today · ${money(m.usd)} so far (est. at API prices)`;
+  fitPopover();
+}
+
+// Tell the menu-bar popover how tall the page is, so it fits without scrolling.
+function fitPopover() {
+  const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.siftctx;
+  if (bridge) bridge.postMessage("size:" + Math.ceil(document.body.getBoundingClientRect().height));
+}
+
+load();
+setInterval(() => { if (document.visibilityState === "visible") load(); }, 10000);
+</script>
+</body>
+</html>

@@ -35,7 +35,11 @@ tokens = ["tiktoken>=0.7"]
 images = ["pillow>=10"]
 embeddings = ["fastembed>=0.3"]
 prose = ["llmlingua>=0.2"]
-tray = ["pystray>=0.19", "pillow>=10"]
+tray = [
+    "pystray>=0.19",
+    "pillow>=10",
+    "pyobjc-framework-WebKit>=10; sys_platform == 'darwin'",
+]
 all = ["mcp>=1.2", "tiktoken>=0.7", "pillow>=10"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "mcp>=1.2", "pillow>=10", "ruff>=0.6"]
 

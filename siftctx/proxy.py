@@ -371,8 +371,16 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
         html = html.replace("__SIFTCTX_TOKEN__", dashboard_api.dashboard_token())
         return HTMLResponse(html, headers={"cache-control": "no-store"})
 
+    async def popover(request: Request) -> Response:
+        # The menu-bar popover: read-only, carries no write token.
+        if not dashboard_api.page_ok(request):
+            return forbidden()
+        html = resources.files("siftctx").joinpath("popover.html").read_text("utf-8")
+        return HTMLResponse(html, headers={"cache-control": "no-store"})
+
     return [
         Route("/siftctx/health", health),
+        Route("/siftctx/popover", popover),
         Route("/siftctx/stats", stats),
         Route("/siftctx/api/dashboard", api),
         Route("/siftctx/api/status", status),

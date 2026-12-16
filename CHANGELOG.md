@@ -10,6 +10,10 @@
 - VS Code extension (`editors/vscode`): shows "saved … tokens ($…) today" in the
   status bar of VS Code, Cursor or Antigravity, for people who use Claude Code's
   chat panel, which can't show a custom status line. Reads only the local service.
+- macOS menu bar: clicking the Siftctx icon opens a popover with tokens saved
+  today (large), an hourly chart, all-time tokens, results compressed and the
+  tools that saved most; dollars are a small estimate line. Right-click for the
+  menu. The `tray` extra now installs PyObjC's WebKit on macOS.
 - `/siftctx/api/status`: a small JSON summary (running total and today) for
   editor status bars.
 

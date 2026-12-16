@@ -295,3 +295,21 @@ def test_status_api_for_editor_status_bars():
     assert set(data["today"]) == {"tokens_saved", "usd_saved"}
     assert data["version"]
     assert _client(host="evil.example").get("/siftctx/api/status").status_code == 403
+
+
+def test_popover_page_is_local_only_and_has_no_token():
+    ok = _client().get("/siftctx/popover")
+    assert ok.status_code == 200 and "Tokens saved today" in ok.text
+    assert dashboard_api.dashboard_token() not in ok.text
+    assert _client(host="evil.example").get("/siftctx/popover").status_code == 403
+
+
+def test_macos_tray_uses_the_popover(monkeypatch):
+    from siftctx import tray, tray_mac
+
+    calls = []
+    monkeypatch.setattr(tray.sys, "platform", "darwin")
+    monkeypatch.setattr(tray_mac, "available", lambda: True)
+    monkeypatch.setattr(tray_mac, "run", lambda port: calls.append(port))
+    tray.run(9001)
+    assert calls == [9001]
