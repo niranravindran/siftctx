@@ -194,7 +194,7 @@ the real CLIs yet. Reports are welcome.
 
 ## Dashboard
 
-![Siftctx dashboard showing dollars and tokens saved](https://raw.githubusercontent.com/niranravindran/siftctx/main/docs/images/dashboard.png)
+![Siftctx dashboard: money saved so far, monthly estimate, today, and tool-output savings](https://raw.githubusercontent.com/niranravindran/siftctx/main/docs/images/dashboard.png)
 
 ```sh
 siftctx dashboard
