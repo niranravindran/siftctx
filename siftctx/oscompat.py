@@ -16,6 +16,7 @@ import shlex
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from siftctx.store import home_dir
@@ -141,9 +142,27 @@ def pidfile(name: str) -> Path:
     return home_dir() / f"{name}.pid"
 
 
-def record_pid(name: str, pid: int) -> None:
-    """Remember a process as ours: its pid and start time."""
-    pidfile(name).write_text(f"{pid}\n{process_start_time(pid) or ''}")
+def write_pid(path: Path, pid: int, port: int | None = None) -> None:
+    """Remember a process as ours: pid, start time, and the port it serves."""
+    path.write_text(f"{pid}\n{process_start_time(pid) or ''}\n{port or ''}")
+
+
+def read_pid(path: Path) -> tuple[int, str, str] | None:
+    """(pid, start time, port) from a pid file; None if missing or unreadable."""
+    try:
+        lines = path.read_text().split("\n") + ["", ""]
+        return int(lines[0]), lines[1], lines[2]
+    except (OSError, ValueError):
+        return None
+
+
+def is_same_process(pid: int, started: str) -> bool:
+    """True only if pid is still the process that was recorded (not a reused pid)."""
+    return bool(started) and process_start_time(pid) == started
+
+
+def record_pid(name: str, pid: int, port: int | None = None) -> None:
+    write_pid(pidfile(name), pid, port)
 
 
 def detached_flags(breakaway: bool = True) -> dict:
@@ -177,19 +196,22 @@ def start_background(args: list[str]) -> int:
 def stop_background(name: str) -> bool:
     """Stop a process started with --background, only if it's still the same process."""
     path = pidfile(name)
-    try:
-        pid_line, _, started = path.read_text().partition("\n")
-        pid = int(pid_line)
-    except (OSError, ValueError):
+    found = read_pid(path)
+    if found is None:
         return False
+    pid, started, _ = found
     path.unlink(missing_ok=True)
-    current = process_start_time(pid)
-    if not current or not started or current != started:
+    if not is_same_process(pid, started):
         return False  # exited, or the pid now belongs to another program
     try:
         os.kill(pid, signal.SIGTERM)  # TerminateProcess on Windows
     except OSError:
         return False
+    # TerminateProcess returns before the process is gone; wait so its port is free.
+    for _ in range(50):
+        if not is_same_process(pid, started):
+            break
+        time.sleep(0.1)
     return True
 
 
@@ -201,7 +223,9 @@ def become_background(name: str) -> None:
     """
     log = open(home_dir() / f"{name}.log", "a", buffering=1, encoding="utf-8")  # noqa: SIM115
     sys.stdout = sys.stderr = log
-    record_pid(name, os.getpid())
+    argv = sys.argv
+    port = argv[argv.index("--port") + 1] if "--port" in argv[:-1] else None
+    record_pid(name, os.getpid(), int(port) if port and port.isdigit() else None)
 
     def _forget() -> None:
         path = pidfile(name)

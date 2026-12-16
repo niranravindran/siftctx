@@ -145,12 +145,13 @@ def read_rc(path: Path) -> tuple[str, str]:
         import locale
 
         enc = locale.getpreferredencoding(False)
-        return raw.decode(enc, "replace"), enc
+        # surrogateescape: bytes that don't decode come back unchanged on write.
+        return raw.decode(enc, "surrogateescape"), enc
 
 
 def write_rc(path: Path, text: str, encoding: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(text.encode(encoding))
+    path.write_bytes(text.encode(encoding, "surrogateescape"))
 
 
 def write_aliases(rc: Path, agents: list[str]) -> None:

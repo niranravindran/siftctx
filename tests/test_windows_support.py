@@ -47,10 +47,29 @@ def test_service_adopts_a_proxy_started_by_wrap(fake_windows, monkeypatch):
     _, started, _ = fake_windows
     monkeypatch.setattr(wrap, "proxy_healthy", lambda port: True)
     monkeypatch.setattr(oscompat, "process_start_time", lambda pid: "t0")
-    wrap._pidfile(8787).write_text("4242")
+    wrap._pidfile(8787).write_text("4242\nt0\n8787")
     service.install(8787)
     assert started == [] and not wrap._pidfile(8787).exists()
-    assert oscompat.pidfile("proxy").read_text() == "4242\nt0"
+    assert oscompat.read_pid(oscompat.pidfile("proxy")) == (4242, "t0", "8787")
+
+
+def test_service_wont_adopt_a_reused_pid(fake_windows, monkeypatch):
+    monkeypatch.setattr(wrap, "proxy_healthy", lambda port: True)
+    monkeypatch.setattr(oscompat, "process_start_time", lambda pid: "now someone else")
+    wrap._pidfile(8787).write_text("4242\nt0\n8787")
+    service.install(8787)
+    assert not oscompat.pidfile("proxy").exists()
+
+
+def test_reinstall_leaves_a_running_proxy_alone(fake_windows, monkeypatch):
+    """Re-running setup or connect must not cut off agents mid-response."""
+    _, started, stopped = fake_windows
+    monkeypatch.setattr(wrap, "proxy_healthy", lambda port: True)
+    oscompat.pidfile("proxy").write_text("4242\nt0\n8787")
+    service.install(8787)
+    assert stopped == [] and started == []
+    service.install(8790)  # moved to another port: the old one is stopped
+    assert stopped == ["proxy"]
 
 
 def test_tray_login_item_on_windows(fake_windows):
@@ -96,6 +115,9 @@ def test_stop_never_kills_a_process_that_reused_the_pid(monkeypatch, tmp_path):
         assert other.poll() is None  # still running
         assert not (tmp_path / "proxy.pid").exists()
         oscompat.record_pid("proxy", other.pid)  # really ours: stopped
+        import threading
+
+        threading.Thread(target=other.wait, daemon=True).start()  # reap, as Windows would
         assert oscompat.stop_background("proxy")
         other.wait(timeout=10)
     finally:
@@ -128,6 +150,21 @@ def test_powershell_shortcuts_keep_encoding(monkeypatch, tmp_path):
     assert set(setup.remove_aliases()) == {bom, utf16, new}
     assert bom.read_bytes().decode("utf-8-sig") == "Set-Alias ll ls # José\n"
     assert utf16.read_text("utf-16") == "Set-Alias ll ls\n"
+
+
+def test_profile_in_an_unknown_encoding_round_trips(monkeypatch, tmp_path):
+    """A cp1252 profile read with a UTF-8 fallback must come back byte for byte."""
+    import locale
+
+    monkeypatch.setattr(locale, "getpreferredencoding", lambda do_setlocale=True: "utf-8")
+    monkeypatch.setattr(setup, "_state_path", lambda: tmp_path / "state.txt")
+    rc = tmp_path / "old.ps1"
+    original = b"# caf\xe9\n"  # cp1252 "café"
+    rc.write_bytes(original)
+    setup.write_aliases(rc, ["claude"])
+    assert rc.read_bytes().startswith(original)
+    setup.remove_aliases()
+    assert rc.read_bytes() == original
 
 
 def test_powershell_profiles_for_both_versions(monkeypatch):

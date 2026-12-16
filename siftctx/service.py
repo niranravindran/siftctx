@@ -91,19 +91,21 @@ def install(port: int = 8787) -> str:
         from siftctx import oscompat, wrap
 
         args = ["proxy", "--port", str(port)]
-        oscompat.stop_background("proxy")  # an earlier install, maybe on another port
         oscompat.set_login_item(WINDOWS_NAME, args)
-        managed = wrap._pidfile(port)
-        if wrap.proxy_healthy(port) and managed.exists():
+        ours = oscompat.read_pid(oscompat.pidfile("proxy"))
+        if ours and ours[2] != str(port):
+            oscompat.stop_background("proxy")  # an earlier install on another port
+        healthy = wrap.proxy_healthy(port)
+        managed = oscompat.read_pid(wrap._pidfile(port))
+        if healthy and managed and oscompat.is_same_process(managed[0], managed[1]):
             # A `siftctx wrap` session started this proxy and would stop it when the
             # last one exits. Adopt it so it keeps running.
-            try:
-                oscompat.record_pid("proxy", int(managed.read_text()))
-            except ValueError:
-                pass
-            managed.unlink(missing_ok=True)
-        elif not wrap.proxy_healthy(port):
+            oscompat.record_pid("proxy", managed[0], port)
+            wrap._pidfile(port).unlink(missing_ok=True)
+        elif not healthy:
             oscompat.start_background(args)
+        # Already running (ours, or one you started yourself): leave it alone, so
+        # re-running setup or connect never cuts off agents mid-response.
         return (
             "Starts at login and is running now "
             f"(HKCU\\{oscompat.RUN_KEY}\\{WINDOWS_NAME}; log: {home_dir() / 'proxy.log'})."
