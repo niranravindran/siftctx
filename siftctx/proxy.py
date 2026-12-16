@@ -34,7 +34,7 @@ from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingR
 from starlette.routing import Route
 
 from siftctx import config as config_mod
-from siftctx import learn, memory, sessions
+from siftctx import learn, limits, memory, sessions
 from siftctx.pipeline import Settings, compress, compress_contents, compress_input
 from siftctx.store import default_store
 
@@ -217,6 +217,9 @@ def build_app(
             request.method, url, headers=_forward_headers(request.headers, drop), content=body
         )
         upstream = await client.send(upstream_req, stream=True)
+        label = agent_for(upstream_name, request.headers)
+        profile = _profile_name(request.headers.get(PROFILE_HEADER, ""))
+        limits.record(f"{label}:{profile}" if profile else label, upstream.headers)
         headers = {k: v for k, v in upstream.headers.items() if k.lower() not in HOP_BY_HOP}
 
         async def body():

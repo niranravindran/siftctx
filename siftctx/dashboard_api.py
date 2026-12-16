@@ -339,7 +339,8 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
         return JSONResponse(current_settings())
 
     async def get_accounts(request: Request) -> Response:
-        if not _host_ok(request):
+        # Carries login emails: local clients only, like the page itself.
+        if not page_ok(request):
             return _forbidden()
         from siftctx import accounts
 

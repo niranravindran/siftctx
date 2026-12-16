@@ -233,6 +233,18 @@
   .item .body { flex: 1; min-width: 0; }
   .item .text { white-space: pre-wrap; word-break: break-word; }
   .item .meta { color: var(--ink-3); font-size: 12px; margin-top: 4px; }
+  .login { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-top: 6px; }
+  .login .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); flex: none; }
+  .login.out .dot { background: var(--warn); }
+  .login .who { font-weight: 600; }
+  .limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 16px; margin: 10px 0 4px; max-width: 560px; }
+  .limit-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-2); }
+  .limit-head b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .limit-bar { height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; margin-top: 4px; }
+  .limit-bar span { display: block; height: 100%; border-radius: 3px; background: var(--good); }
+  .limit-bar span.high { background: var(--warn); }
+  .limit-bar span.full { background: #dc2626; }
+  .limit-badge { display: inline-block; font-size: 11px; font-weight: 600; color: #fff; background: #dc2626; border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
   .item .actions { display: flex; gap: 6px; flex-shrink: 0; }
   .note-text { white-space: pre-wrap; word-break: break-word; font: 12px/1.5 var(--mono); margin: 10px 0 0;
                padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; }
@@ -1274,8 +1286,50 @@ function renderNotesCard() {
 function usageLine(u, tracked = true) {
   if (!tracked) return "Usage for this agent isn't split by account";
   if (!u) return "Not used through Siftctx yet";
-  return `${u.requests.toLocaleString()} requests · ${compact(u.tokens_saved)} tokens saved` +
+  return `${u.requests.toLocaleString()} request${u.requests === 1 ? "" : "s"} · ${compact(u.tokens_saved)} tokens saved` +
     (u.usd ? ` · ${usd(u.usd)}` : "") + ` · last used ${ago(u.last_used)}`;
+}
+function loginRow(login, command) {
+  if (!login) return null;
+  const row = el("div", { class: "login" + (login.logged_in ? "" : " out") });
+  row.append(el("span", { class: "dot" }));
+  if (login.logged_in) {
+    row.append(el("span", {}, "Logged in as "), el("span", { class: "who" }, login.email));
+    if (login.org && !login.org.includes(login.email)) row.append(el("span", { class: "meta" }, ` · ${login.org}`));
+  } else {
+    // No subscription login: either not logged in yet, or it uses an API key.
+    row.append(el("span", {}, `No subscription login found. To log in, run ${command}. (Accounts using an API key show this too.)`));
+  }
+  return row;
+}
+function resetText(ts) {
+  if (!ts) return "";
+  const d = new Date(ts * 1000);
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return d - Date.now() < 86400000 ? `resets ${time}` : `resets ${d.toLocaleDateString([], { weekday: "short" })} ${time}`;
+}
+function limitsBlock(lim, agent) {
+  if (agent !== "claude") return null;
+  if (!lim || !lim.windows || !lim.windows.length)
+    return el("div", { class: "meta" }, "Usage limits show here after this account's next request through Siftctx.");
+  const wrap = el("div");
+  const grid = el("div", { class: "limits" });
+  for (const w of lim.windows) {
+    const pct = Math.round(w.used * 100);
+    const cell = el("div");
+    const head = el("div", { class: "limit-head" });
+    head.append(el("span", {}, `${w.label} limit`), el("b", {}, `${100 - pct}% left`));
+    const bar = el("div", { class: "limit-bar" });
+    const fill = el("span", { class: w.status === "rejected" || pct >= 100 ? "full" : pct >= 80 ? "high" : "" });
+    fill.style.width = Math.max(pct, 2) + "%";
+    bar.append(fill);
+    cell.append(head, bar, el("div", { class: "meta" }, `${pct}% used${w.reset ? " · " + resetText(w.reset) : ""}`));
+    grid.append(cell);
+  }
+  const note = el("div", { class: "meta" }, `Limits as of ${ago(lim.seen)}, from Claude's own replies.`);
+  if (lim.status === "rejected") note.prepend(el("span", { class: "limit-badge" }, "Limit reached: switch account"), " ");
+  wrap.append(grid, note);
+  return wrap;
 }
 function renderAccounts(d) {
   const list = document.getElementById("acct-list");
@@ -1285,11 +1339,16 @@ function renderAccounts(d) {
   const rows = [];
   for (const agent of Object.keys(AGENT_NAME)) {
     const u = d.default_usage[agent];
-    if (!u) continue;
+    const info = (d.default_info || {})[agent] || {};
+    if (!u && !(info.login && info.login.logged_in)) continue;
     const row = el("div", { class: "item" });
     const body = el("div", { class: "body" });
-    body.append(el("div", { class: "text" }, `${AGENT_NAME[agent]} · normal login`),
-      el("div", { class: "meta" }, usageLine(u)), el("div", { class: "form-row" }));
+    body.append(el("div", { class: "text" }, `${AGENT_NAME[agent]} · normal login`));
+    const who = loginRow(info.login, `siftctx ${agent}`);
+    if (who) body.append(who);
+    const lim = limitsBlock(info.limits, agent);
+    if (lim) body.append(lim);
+    body.append(el("div", { class: "meta" }, usageLine(u)), el("div", { class: "form-row" }));
     body.lastChild.append(cmdChip(`siftctx ${agent}`));
     row.append(body);
     rows.push(row);
@@ -1297,8 +1356,16 @@ function renderAccounts(d) {
   for (const a of d.accounts) {
     const row = el("div", { class: "item" });
     const body = el("div", { class: "body" });
-    body.append(el("div", { class: "text" }, `${AGENT_NAME[a.agent]} · ${a.name}`),
-      el("div", { class: "meta" }, `${usageLine(a.usage, a.tracked)} · ${a.folder}`));
+    body.append(el("div", { class: "text" }, `${AGENT_NAME[a.agent]} · ${a.name}`));
+    const who = loginRow(a.login, a.command);
+    if (who) body.append(who);
+    const main = ((d.default_info || {})[a.agent] || {}).login;
+    const same = a.login && a.login.email && main && main.email === a.login.email;
+    if (same) body.append(el("div", { class: "meta" },
+      "Same login as your normal one, so it shares the same usage limits. Log in with another account to get separate limits."));
+    const lim = limitsBlock(a.limits, a.agent);
+    if (lim) body.append(lim);
+    body.append(el("div", { class: "meta" }, `${usageLine(a.usage, a.tracked)} · ${a.folder}`));
     const start = el("div", { class: "form-row" });
     start.append(el("span", { class: "meta" }, "Start (and log in the first time):"), cmdChip(a.command));
     body.append(start);

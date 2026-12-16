@@ -163,6 +163,13 @@ siftctx codex personal               # same for codex, gemini and copilot
 siftctx accounts                     # list them
 ```
 
+Each account in the tab shows which email it's logged in as (Claude Code and
+Gemini CLI) and, for Claude Code, how much of the 5-hour and weekly limits is
+left and when they reset. The limits come from the
+`anthropic-ratelimit-unified-*` headers on Claude's own replies, so they
+update whenever that account makes a request through Siftctx; only those
+numbers are kept (`~/.siftctx/limits.json`).
+
 To switch in the same terminal, exit the agent and start it with the other
 account; arguments pass through (`siftctx claude work --continue`). Different
 accounts can also run at the same time in separate terminals. The long form is

@@ -14,6 +14,13 @@
   today (large), an hourly chart, all-time tokens, results compressed and the
   tools that saved most; dollars are a small estimate line. Right-click for the
   menu. The `tray` extra now installs PyObjC's WebKit on macOS.
+- Accounts tab: each account shows the email it's logged in as (Claude Code,
+  Gemini CLI) or that it isn't logged in yet, and for Claude Code how much of
+  the 5-hour and weekly limits is left, when they reset, and "Limit reached"
+  when one is hit. Limits are read from the `anthropic-ratelimit-unified-*`
+  headers on Claude's replies as they pass through. A note appears when an
+  account uses the same login as the normal one. `/siftctx/api/accounts` now
+  answers local clients only, since it includes emails.
 - `/siftctx/api/status`: a small JSON summary (running total and today) for
   editor status bars.
 

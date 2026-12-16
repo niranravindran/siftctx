@@ -12,6 +12,7 @@ point at your normal folder; it never deletes a real file there.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import sys
@@ -358,7 +359,49 @@ def remove(agent: str, name: str) -> None:
     shutil.rmtree(path)  # doesn't follow links or junctions
 
 
+def _text(value) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def login_info(agent: str, name: str | None = None) -> dict | None:
+    """Who an account is logged in as, from the agent's own files (no credentials read).
+
+    Claude Code keeps the signed-in email in .claude.json, Gemini CLI in
+    google_accounts.json. Returns None when the agent doesn't say.
+    """
+    if agent == "claude":
+        if name:
+            path = wrap.profile_dir(agent, name) / ".claude.json"
+        else:
+            env = os.environ.get("CLAUDE_CONFIG_DIR")
+            path = Path(env) / ".claude.json" if env else Path.home() / ".claude.json"
+        try:
+            account = json.loads(path.read_text("utf-8")).get("oauthAccount")
+        except (OSError, ValueError, AttributeError):
+            account = None
+        if not isinstance(account, dict):
+            account = {}
+        email = _text(account.get("emailAddress"))
+        return {
+            "logged_in": bool(email),
+            "email": email,
+            "org": _text(account.get("organizationName")),
+        }
+    if agent == "gemini":
+        folder = config_dir(agent, name) if name else main_dir(agent)
+        try:
+            email = _text(
+                json.loads((folder / "google_accounts.json").read_text("utf-8")).get("active")
+            )
+        except (OSError, ValueError, AttributeError):
+            email = None
+        return {"logged_in": bool(email), "email": email, "org": None}
+    return None
+
+
 def overview(store=None) -> dict:
+    from siftctx import limits
+
     usage = store.usage_by_account() if store is not None else {}
     accounts = []
     for agent, names in wrap.list_profiles().items():
@@ -374,6 +417,8 @@ def overview(store=None) -> dict:
                     "share": share_state(agent, name),
                     "usage": usage.get(f"{agent}:{name}") if spec.tracked else None,
                     "tracked": spec.tracked,
+                    "login": login_info(agent, name),
+                    "limits": limits.latest(f"{agent}:{name}"),
                 }
             )
     return {
@@ -381,4 +426,5 @@ def overview(store=None) -> dict:
         "agents": {a: s.label for a, s in AGENTS.items()},
         "share_options": {a: {k: v[0] for k, v in s.share.items()} for a, s in AGENTS.items()},
         "default_usage": {a: usage.get(a) for a in AGENTS},
+        "default_info": {a: {"login": login_info(a), "limits": limits.latest(a)} for a in AGENTS},
     }
