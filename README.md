@@ -153,6 +153,8 @@ All wrapped sessions share one proxy (port 8787 by default; set it with
 Use another login when one reaches its usage limit, or keep work and personal
 apart. Manage them in the dashboard's **Accounts** tab, or:
 
+![The dashboard's Accounts tab: add an account, the command that starts each one, and switches for what it shares with your normal login](https://raw.githubusercontent.com/niranravindran/siftctx/main/docs/images/accounts.png)
+
 ```sh
 siftctx accounts add claude work     # then run `siftctx claude work` once and log in
 siftctx claude work                  # start Claude Code with that account
