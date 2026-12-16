@@ -98,6 +98,31 @@ launch also gets Siftctx's MCP tools.
 All wrapped sessions share one proxy (port 8787 by default; set it with
 `--port`). It starts with the first session and stops when the last one exits.
 
+### Several Claude or Codex accounts: `--account`
+
+```sh
+siftctx wrap claude --account work       # first run asks you to log in
+siftctx wrap claude --account personal   # a different account
+siftctx wrap codex --account work
+siftctx accounts                         # list them
+```
+
+Each account gets the agent's own config folder: `~/.claude-<name>` (through
+`CLAUDE_CONFIG_DIR`) or `~/.codex-<name>` (through `CODEX_HOME`). The agent
+keeps that account's login there. Siftctx never reads or stores logins, and
+the account name isn't sent to the provider. Codex accounts always use their
+own login, even if `OPENAI_API_KEY` is set. Without `--account` you get your
+normal login.
+
+An account starts fresh: it doesn't have your usual `~/.claude/settings.json`,
+global `CLAUDE.md`, user-level MCP servers or hooks (for Codex,
+`~/.codex/config.toml` and `AGENTS.md`). Project files like `.claude/` and
+`.mcp.json` still load, and so do Siftctx's own tools. Copy or symlink the
+files you want, e.g. `ln -s ~/.claude/CLAUDE.md ~/.claude-work/CLAUDE.md`.
+
+The dashboard shows each account as its own line, e.g. "Claude Code (work)".
+Siftctx doesn't switch accounts for you when one reaches its usage limit.
+
 ### Terminal and IDE: `siftctx connect`
 
 `siftctx wrap` covers one launch. To use Siftctx in **every** session,

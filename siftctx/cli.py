@@ -34,6 +34,11 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["anthropic", "openai"],
         help="copilot only: use your own API key instead of your Copilot seat",
     )
+    w.add_argument(
+        "--account",
+        dest="profile",
+        help="claude and codex: use a separate login (e.g. work); switch by changing the name",
+    )
     w.add_argument("args", nargs=argparse.REMAINDER, help="arguments passed to the agent")
 
     p = sub.add_parser("proxy", help="run the local compression proxy")
@@ -82,6 +87,7 @@ def build_parser() -> argparse.ArgumentParser:
     mf = mem_sub.add_parser("forget", help="delete a memory")
     mf.add_argument("id", type=int)
 
+    sub.add_parser("accounts", help="list logins made with `siftctx wrap --account`")
     se = sub.add_parser("sessions", help="notes on earlier coding sessions")
     se_sub = se.add_subparsers(dest="sessions_cmd", required=True)
     se_on = se_sub.add_parser("on", help="record sessions and show agents earlier ones")
@@ -215,20 +221,31 @@ def _cmd_setup(args) -> int:
 def _cmd_wrap(args) -> int:
     from siftctx import wrap
 
-    extra, port, byok = list(args.args), args.port, args.byok
+    extra, port, byok, profile = list(args.args), args.port, args.byok, args.profile
     # Siftctx's own options may also come right after the agent name.
-    while extra[:1] and (extra[0].startswith("--port") or extra[0].startswith("--byok")):
+    own = ("--port", "--byok", "--account")
+    while extra[:1] and extra[0].split("=", 1)[0] in own:
         opt = extra.pop(0)
-        value = opt.split("=", 1)[1] if "=" in opt else extra.pop(0)
+        if "=" in opt:
+            value = opt.split("=", 1)[1]
+        elif extra:
+            value = extra.pop(0)
+        else:
+            raise SystemExit(f"{opt} needs a value.")
         if opt.startswith("--port"):
             port = int(value)
-        else:
+        elif opt.startswith("--byok"):
             byok = value
+        else:
+            profile = value
     if extra[:1] == ["--"]:
         extra = extra[1:]
     if byok and args.agent != "copilot":
         raise SystemExit("--byok only applies to `siftctx wrap copilot`.")
-    return wrap.wrap(args.agent, port, extra, {"byok": byok})
+    if profile and args.agent not in wrap.PROFILE_AGENTS:
+        raise SystemExit("--account works with `siftctx wrap claude` and `siftctx wrap codex`.")
+    profile = wrap.check_profile(profile)
+    return wrap.wrap(args.agent, port, extra, {"byok": byok, "profile": profile})
 
 
 def _cmd_proxy(args) -> int:
@@ -349,6 +366,19 @@ def _cmd_memory(args) -> int:
         _print_memories(memory.list_memories(None if args.all else memory.current_project()))
     elif args.memory_cmd == "forget":
         print("Deleted." if memory.forget(args.id) else f"No memory #{args.id}.")
+    return 0
+
+
+def _cmd_accounts(args) -> int:
+    from siftctx import wrap
+
+    found = wrap.list_profiles()
+    if not found:
+        print("No accounts yet. Make one with: siftctx wrap claude --account work")
+        return 0
+    for agent, names in found.items():
+        for name in names:
+            print(f"{agent:7} {name:20} {wrap.profile_dir(agent, name)}")
     return 0
 
 

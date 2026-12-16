@@ -537,6 +537,8 @@ function barChart(container, groups, nameOf = (g) => g.name) {
 
 const KIND_NAMES = { lines: "Logs & command output", json: "JSON", code: "Source code", prose: "Documents & long text", image: "Images" };
 const AGENT_NAMES = { claude: "Claude Code", codex: "Codex", copilot: "Copilot CLI", gemini: "Gemini CLI", opencode: "OpenCode", other: "Other clients" };
+// "claude:work" -> "Claude Code (work)": requests from `siftctx wrap claude --profile work`.
+const agentName = (n) => { const [a, p] = String(n).split(/:(.*)/s); return (AGENT_NAMES[a] || a) + (p ? ` (${p})` : ""); };
 
 function renderChart(id, draw, emptyText) {
   const card = document.getElementById(id);
@@ -604,7 +606,7 @@ function render() {
 
   const noData = "No requests in this range. Start an agent with  siftctx wrap claude | codex | copilot | gemini | opencode";
   renderChart("c-time", (c) => (d.series.length ? columnChart(c, d) : null), noData);
-  renderChart("c-agent", (c) => (d.by_agent.length ? barChart(c, d.by_agent, (g) => AGENT_NAMES[g.name] || g.name) : null), noData);
+  renderChart("c-agent", (c) => (d.by_agent.length ? barChart(c, d.by_agent, (g) => agentName(g.name)) : null), noData);
   renderChart("c-kind", (c) => (d.by_kind.length ? barChart(c, d.by_kind, (g) => KIND_NAMES[g.name] || g.name) : null),
     "No tool output was large enough to compress in this range.");
   renderChart("c-tool", (c) => (d.by_tool.length ? barChart(c, d.by_tool) : null),
@@ -614,7 +616,7 @@ function render() {
   recent.replaceChildren(d.recent.length
     ? table([["Time"], ["Agent"], ["Model"], ["Before", 1], ["After", 1], ["Saved", 1], ["Saved ($)", 1], ["Results compressed", 1]],
         d.recent.map((r) => [new Date(r.ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }),
-          AGENT_NAMES[r.agent] || r.agent, r.model || "–", full(r.before), full(r.after), full(r.before - r.after), r.usd == null ? "–" : usd(r.usd), full(r.items)]))
+          agentName(r.agent), r.model || "–", full(r.before), full(r.after), full(r.before - r.after), r.usd == null ? "–" : usd(r.usd), full(r.items)]))
     : emptyNote("No requests in this range yet."));
 }
 

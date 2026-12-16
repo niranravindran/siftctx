@@ -255,12 +255,12 @@ def test_wrapper_adds_claude_statusline(monkeypatch, tmp_path):
     from siftctx import wrap
 
     monkeypatch.setattr(wrap, "_require", lambda *a: "claude")
-    monkeypatch.setattr(wrap, "_claude_has_statusline", lambda: False)
+    monkeypatch.setattr(wrap, "_claude_has_statusline", lambda *_: False)
     cmd, _ = wrap.claude_command(8787, [], {})
     settings = json.loads(cmd[cmd.index("--settings") + 1])
     assert "statusline" in settings["statusLine"]["command"]
     assert settings["bashOutputMaxChars"] == 128000
-    monkeypatch.setattr(wrap, "_claude_has_statusline", lambda: True)
+    monkeypatch.setattr(wrap, "_claude_has_statusline", lambda *_: True)
     cmd, _ = wrap.claude_command(8787, [], {})
     assert "statusLine" not in json.loads(cmd[cmd.index("--settings") + 1])
 

@@ -80,7 +80,15 @@ _MIGRATIONS = [
     ("request_log", "latency_ms", "REAL"),
     ("request_log", "project", "TEXT"),
     ("request_log", "usd_saved", "REAL"),
+    ("request_log", "profile", "TEXT"),
 ]
+
+
+# Agent name for the dashboard, with the profile when there is one: "claude:work".
+_AGENT_LABEL = (
+    "COALESCE(NULLIF(agent,''),'other')"
+    " || CASE WHEN COALESCE(profile,'') != '' THEN ':' || profile ELSE '' END"
+)
 
 
 class Store:
@@ -150,13 +158,14 @@ class Store:
         latency_ms: float | None = None,
         project: str = "",
         usd_saved: float | None = None,
+        profile: str = "",
     ) -> None:
         now = time.time()
         with self._lock:
             self._conn.execute(
                 "INSERT INTO request_log (ts, agent, upstream, model, tokens_before,"
-                " tokens_after, items, latency_ms, project, usd_saved)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " tokens_after, items, latency_ms, project, usd_saved, profile)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     now,
                     agent,
@@ -168,6 +177,7 @@ class Store:
                     latency_ms,
                     project,
                     usd_saved,
+                    profile,
                 ),
             )
             self._conn.executemany(
@@ -257,7 +267,7 @@ class Store:
                 (bucket_seconds, bucket_seconds, since),
             ).fetchall()
             by_agent = q(
-                "SELECT COALESCE(NULLIF(agent,''),'other'), COUNT(*),"
+                f"SELECT {_AGENT_LABEL}, COUNT(*),"
                 " SUM(tokens_before), SUM(tokens_after), SUM(usd_saved)"
                 " FROM request_log WHERE ts >= ? GROUP BY 1",
                 (since,),
@@ -275,7 +285,7 @@ class Store:
                 (since,),
             ).fetchall()
             recent = q(
-                "SELECT ts, agent, model, tokens_before, tokens_after, items, usd_saved"
+                f"SELECT ts, {_AGENT_LABEL}, model, tokens_before, tokens_after, items, usd_saved"
                 " FROM request_log WHERE ts >= ? ORDER BY ts DESC LIMIT 25",
                 (since,),
             ).fetchall()

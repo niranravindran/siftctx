@@ -14,6 +14,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
@@ -157,6 +158,57 @@ def _require(binary: str, hint: str) -> str:
     return path
 
 
+# ---------------------------------------------------------------- profiles
+
+PROFILE_HEADER = "X-Siftctx-Profile"
+_PROFILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}")
+
+
+def check_profile(name: str | None) -> str:
+    """A profile name, or a clear error. Empty means the agent's normal login."""
+    name = (name or "").strip()
+    if name and not _PROFILE_NAME.fullmatch(name):
+        raise SystemExit(
+            f"Profile names use letters, numbers, - and _ (up to 32 characters): {name!r}"
+        )
+    return name
+
+
+def profile_dir(agent: str, profile: str) -> Path:
+    """Where a profile keeps its own login and settings: ~/.claude-<name>, ~/.codex-<name>.
+
+    These are the agents' own folders (CLAUDE_CONFIG_DIR, CODEX_HOME), so the
+    agent stores the login itself; Siftctx never sees or saves it.
+    """
+    return Path.home() / f".{agent}-{profile}"
+
+
+PROFILE_MARKER = ".siftctx-profile"  # only folders Siftctx made are listed as profiles
+
+
+def make_profile_dir(agent: str, profile: str) -> Path:
+    path = profile_dir(agent, profile)
+    path.mkdir(mode=0o700, exist_ok=True)
+    (path / PROFILE_MARKER).touch()
+    return path
+
+
+def list_profiles() -> dict[str, list[str]]:
+    found: dict[str, list[str]] = {}
+    for agent in PROFILE_AGENTS:
+        names = sorted(
+            p.name[len(agent) + 2 :]
+            for p in Path.home().glob(f".{agent}-*")
+            if (p / PROFILE_MARKER).is_file() and _PROFILE_NAME.fullmatch(p.name[len(agent) + 2 :])
+        )
+        if names:
+            found[agent] = names
+    return found
+
+
+PROFILE_AGENTS = ("claude", "codex")
+
+
 # ---------------------------------------------------------------- Claude Code
 
 
@@ -166,9 +218,15 @@ def _project() -> str:
     return current_project()
 
 
-def _claude_has_statusline() -> bool:
+def _claude_user_settings() -> Path:
+    from siftctx.connect import claude_settings_path
+
+    return claude_settings_path()
+
+
+def _claude_has_statusline(config_dir: Path | None = None) -> bool:
     candidates = [
-        Path.home() / ".claude" / "settings.json",
+        (config_dir / "settings.json") if config_dir else _claude_user_settings(),
         Path.cwd() / ".claude" / "settings.json",
         Path.cwd() / ".claude" / "settings.local.json",
     ]
@@ -188,6 +246,10 @@ def claude_command(
     port: int, extra: list[str], options: dict | None = None
 ) -> tuple[list[str], dict[str, str]]:
     cmd = [_require("claude", "Install Claude Code: https://claude.com/claude-code")]
+    profile = check_profile((options or {}).get("profile"))
+    config_dir = None
+    if profile:
+        config_dir = make_profile_dir("claude", profile)
     if _mcp_available():
         path = home_dir() / "mcp-claude.json"
         command, args = _mcp_command()
@@ -206,7 +268,7 @@ def claude_command(
         if CLAUDE_BASH_OUTPUT_CHARS:
             settings["bashOutputMaxChars"] = CLAUDE_BASH_OUTPUT_CHARS
         # Show savings in Claude Code's status bar, unless you have your own.
-        if not _claude_has_statusline():
+        if not _claude_has_statusline(config_dir):
             command, args = _mcp_command()
             settings["statusLine"] = {
                 "type": "command",
@@ -220,6 +282,9 @@ def claude_command(
     # Tag requests with the project, for the dashboard and project memories.
     headers = [h for h in env.get("ANTHROPIC_CUSTOM_HEADERS", "").splitlines() if h.strip()]
     headers.append(f"X-Siftctx-Project: {_project()}")
+    if profile:
+        env["CLAUDE_CONFIG_DIR"] = str(config_dir)
+        headers.append(f"{PROFILE_HEADER}: {profile}")
     env["ANTHROPIC_CUSTOM_HEADERS"] = "\n".join(headers)
     return cmd + extra, env
 
@@ -249,13 +314,23 @@ def codex_command(
     Codex backend and API-key traffic to api.openai.com.
     """
     cmd = [_require("codex", "Install Codex: npm install -g @openai/codex")]
-    codex_home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
+    profile = check_profile((options or {}).get("profile"))
+    env = dict(os.environ)
+    if profile:
+        codex_home = make_profile_dir("codex", profile)
+        env["CODEX_HOME"] = str(codex_home)
+    else:
+        codex_home = Path(os.environ.get("CODEX_HOME", Path.home() / ".codex"))
     base = _toml_str(f"http://127.0.0.1:{port}/v1")
-    if (codex_home / "auth.json").exists() or not os.environ.get("OPENAI_API_KEY"):
+    # An account always uses its own login, even if OPENAI_API_KEY is set.
+    if profile or (codex_home / "auth.json").exists() or not os.environ.get("OPENAI_API_KEY"):
         auth = "requires_openai_auth=true"
     else:
         auth = 'env_key="OPENAI_API_KEY"'
-    headers = f'http_headers={{"X-Siftctx-Project"={_toml_str(_project())}}}'
+    tags = {"X-Siftctx-Project": _project()} | ({PROFILE_HEADER: profile} if profile else {})
+    headers = (
+        "http_headers={" + ",".join(f"{_toml_str(k)}={_toml_str(v)}" for k, v in tags.items()) + "}"
+    )
     provider = f'{{name="Siftctx",base_url={base},wire_api="responses",{auth},{headers}}}'
     cmd += ["-c", f"model_providers.siftctx={provider}", "-c", 'model_provider="siftctx"']
     # Codex cuts long tool output to its first and last lines before sending,
@@ -271,7 +346,7 @@ def codex_command(
             f'default_tools_approval_mode="approve",env={_toml_table(_mcp_env())}}}'
         )
         cmd += ["-c", f"mcp_servers.siftctx={server}"]
-    return cmd + extra, dict(os.environ)
+    return cmd + extra, env
 
 
 # ---------------------------------------------------------------- Copilot CLI

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `siftctx wrap claude|codex --account NAME` runs the agent with its own login
+  folder, so you can keep several accounts and switch by name. `siftctx
+  accounts` lists them; the dashboard shows usage per account. The name stays
+  on this machine.
+
 - Dashboard, tray and `siftctx doctor` lead with how much smaller compressed
   tool output is, next to dollars saved and the share of everything sent.
   `siftctx stats` adds `tool_tokens_before`, `tool_tokens_after` and

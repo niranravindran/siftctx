@@ -21,6 +21,7 @@ import gzip
 import json
 import logging
 import os
+import re
 import time
 from importlib import resources
 
@@ -69,6 +70,7 @@ PREFIX_ROUTES = (  # path prefix -> (upstream name, base URL)
 )
 AGENT_HEADER = "x-siftctx-agent"
 PROJECT_HEADER = "x-siftctx-project"
+PROFILE_HEADER = "x-siftctx-profile"
 
 HOP_BY_HOP = {
     "host",
@@ -83,6 +85,7 @@ HOP_BY_HOP = {
     "proxy-authenticate",
     AGENT_HEADER,
     PROJECT_HEADER,
+    PROFILE_HEADER,
 }
 
 RANGES = {  # range -> (seconds back, bucket size); "today" starts at local midnight
@@ -122,6 +125,12 @@ def agent_for(upstream: str, headers) -> str:
         if name in ua:
             return name
     return "other"
+
+
+def _profile_name(value: str) -> str:
+    """The profile a wrapped agent tagged its request with; anything malformed is ignored."""
+    value = value.strip()
+    return value if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}", value) else ""
 
 
 def _forward_headers(headers, drop: set[str] = frozenset()) -> dict[str, str]:
@@ -198,6 +207,7 @@ def build_app(
                     agent=agent_for(upstream_name, request.headers),
                     upstream=upstream_name,
                     project=request.headers.get(PROJECT_HEADER, ""),
+                    profile=_profile_name(request.headers.get(PROFILE_HEADER, "")),
                 )
                 if new is not plain or encoding:
                     body = new
@@ -334,6 +344,7 @@ def process_request(
     agent: str,
     upstream: str,
     project: str = "",
+    profile: str = "",
 ) -> bytes:
     started = time.perf_counter()
     try:
@@ -387,7 +398,16 @@ def process_request(
     from siftctx import pricing
 
     usd = pricing.dollars_saved(model, result.fresh_saved, result.repeat_saved, cfg)
-    store.record(agent, upstream, model, result, latency_ms=latency, project=project, usd_saved=usd)
+    store.record(
+        agent,
+        upstream,
+        model,
+        result,
+        latency_ms=latency,
+        project=project,
+        usd_saved=usd,
+        profile=profile,
+    )
     _debug_dump(payload, agent)
     if not changed:
         return body
