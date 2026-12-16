@@ -4,14 +4,15 @@ Shows how much [Siftctx](https://github.com/niranravindran/siftctx) saved today
 in the editor's status bar:
 
 ```
-siftctx · saved 4.8M tokens ($1.90) today
+siftctx · 4.8M tokens saved today
 ```
 
 Claude Code's chat panel can't show a custom status line (that is a terminal
 feature), so this puts the figure in the status bar under it instead. It works
 in VS Code and editors built on it, such as Cursor and Antigravity.
 
-- Hover for the running total and the monthly estimate.
+- Hover for a panel: tokens saved today, an hourly chart, all-time tokens,
+  results compressed, the tools that saved most, and links to the dashboard.
 - Click to open the Siftctx dashboard.
 - Shows "siftctx off" when the local service isn't running.
 

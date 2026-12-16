@@ -35,29 +35,100 @@ function localUrl(port, path) {
   return `http://127.0.0.1:${validPort(port)}${path}`;
 }
 
-/** Status bar text, tooltip lines and state from /siftctx/api/status (or null when off). */
-function describe(data) {
+// Tool names come from agent traffic: escape them before they go into Markdown.
+function md(text) {
+  return String(text)
+    .replace(/[\r\n]+/g, " ")
+    .replace(/[\\`*_{}\[\]()#+\-.!|<>&~$]/g, (c) => "\\" + c);
+}
+
+const BLOCKS = "▁▂▃▄▅▆▇█";
+
+/** Hourly savings as a one-line chart. The server groups by whole UTC hours,
+ * so start at the hour holding local midnight (as the dashboard does). */
+function sparkline(series, since, nowSec) {
+  const start = Math.floor(since / 3600) * 3600;
+  const nowIndex = Math.floor((nowSec - start) / 3600);
+  // A day can be 23 or 25 hours (daylight saving): never drop the current hour.
+  const hours = Math.max(Math.ceil((since + 86400 - start) / 3600), nowIndex + 1);
+  const per = new Array(hours).fill(0);
+  for (const p of series || []) {
+    const i = Math.floor((p.t - start) / 3600);
+    if (i >= 0 && i < hours) per[i] += p.saved;
+  }
+  const max = Math.max(...per, 1);
+  return per
+    .map((v, i) => (i > nowIndex ? " " : v <= 0 ? "▁" : BLOCKS[Math.min(7, 1 + Math.floor((v / max) * 7))]))
+    .join("");
+}
+
+const LINKS =
+  "[$(link-external) Open dashboard](command:siftctx.openDashboard)" +
+  " · [$(refresh) Refresh](command:siftctx.refresh)" +
+  " · [$(settings-gear) Settings](command:siftctx.openSettings)";
+
+/** Status bar text and a Copilot-style hover panel from /siftctx/api/dashboard?range=today. */
+function describe(data, nowSec = Date.now() / 1000) {
   if (!data) {
     return {
       on: false,
       text: "$(circle-slash) siftctx off",
-      lines: [
-        "Siftctx isn't running on this computer.",
-        "Start it with `siftctx service install` or `siftctx proxy`.",
-      ],
+      tooltip: [
+        "**Siftctx** · $(circle-slash) Not running",
+        "",
+        "Siftctx isn't answering on this computer. Start it with `siftctx service install` or `siftctx proxy`.",
+        "",
+        "[$(refresh) Try again](command:siftctx.refresh)",
+      ].join("\n"),
     };
   }
-  const t = data.today || {};
+  const s = data.summary || {};
   const m = data.money || {};
-  let saved = compact(t.tokens_saved || 0) + " tokens";
-  if ((t.usd_saved || 0) >= 0.005) saved += " (" + money(t.usd_saved) + ")";
+  const today = m.tokens_saved_today || 0;
   const lines = [
-    "**Saved today:** " + saved,
-    "**Saved so far:** " + money(m.usd || 0) + " (est. at API prices)",
+    "**Siftctx** · $(pass-filled) Running",
+    "",
+    "---",
+    "",
+    "Tokens saved today",
+    "",
+    `## ${compact(today)} tokens`,
+    "",
+    s.tool_tokens_before
+      ? `${Number(s.tool_percent_saved) || 0}% less tool output · ${(s.requests || 0).toLocaleString("en-US")} requests`
+      : "Nothing compressed yet today",
+    "",
+    "`" + sparkline(data.series, data.since, nowSec) + "`  ",
+    "`00:00` … `12:00` … `24:00`",
+    "",
+    "---",
+    "",
+    "| Tokens saved, all time | Results compressed today |",
+    "| :-- | :-- |",
+    `| **${compact(m.tokens_saved || 0)}** | **${(s.results_compressed || 0).toLocaleString("en-US")}** |`,
+    "",
   ];
-  if (m.month_estimate != null) lines.push("**At this rate:** ≈" + money(m.month_estimate) + " a month");
-  lines.push("Siftctx " + (data.version || "") + " · click to open the dashboard");
-  return { on: true, text: "$(pulse) siftctx · saved " + saved + " today", lines };
+  const top = (data.by_tool || []).filter((t) => t.saved > 0).slice(0, 3);
+  if (top.length) {
+    lines.push("**Most saved today**", "", "| | |", "| :-- | --: |");
+    for (const t of top) {
+      const pct = t.before ? Math.round((t.saved / t.before) * 100) : 0;
+      lines.push(`| ${md(t.name)} | ${compact(t.saved)} · ${pct}% smaller |`);
+    }
+    lines.push("");
+  }
+  lines.push(
+    "---",
+    "",
+    `≈ ${money(m.usd_today || 0)} today · ${money(m.usd || 0)} so far (est. at API prices)`,
+    "",
+    LINKS,
+  );
+  return {
+    on: true,
+    text: `$(pulse) siftctx · ${compact(today)} tokens saved today`,
+    tooltip: lines.join("\n"),
+  };
 }
 
-module.exports = { compact, money, describe, readSettings, localUrl };
+module.exports = { compact, money, md, sparkline, describe, readSettings, localUrl };

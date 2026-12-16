@@ -520,13 +520,13 @@
   <div class="callout">
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 9v5M10 6.2v.1" stroke-linecap="round"/></svg>
     <div><p>Use several logins for Claude Code, Codex, Gemini CLI or Copilot CLI, for example when one reaches its usage limit. Each
-      account keeps its own login in its own folder; Siftctx never sees or stores it. To switch, exit the
-      agent and start it with the other account's command, in the same terminal. Plain <code>claude</code>
-      keeps your normal login. Different accounts can also run at the same time in separate terminals.</p></div>
+      account keeps its own login in its own folder; Siftctx never sees or stores it. To switch, press
+      <b>Switch to this account</b>: a new terminal window opens with that account (log in there the first
+      time), then type <code>/exit</code> in the old session. Different accounts can also run side by side.</p></div>
   </div>
   <section class="card">
     <div class="card-head"><div><h2>Add an account</h2>
-      <p>Then run its command in a terminal once and log in.</p></div></div>
+      <p>Then press <b>Switch to this account</b> on it and log in once in the window that opens.</p></div></div>
     <form id="acct-form" class="form-row">
       <select id="acct-agent" aria-label="Agent"><option value="claude">Claude Code</option><option value="codex">Codex</option><option value="gemini">Gemini CLI</option><option value="copilot">Copilot CLI</option></select>
       <input type="text" id="acct-name" placeholder="Name, e.g. work or personal" aria-label="Account name"
@@ -541,6 +541,10 @@
   </section>
   <section class="card">
     <div class="card-head"><div><h2>Your accounts</h2><p id="acct-sub">&nbsp;</p></div></div>
+    <div class="form-row" id="acct-folder-row">
+      <label for="acct-folder" class="meta">“Switch to this account” opens a new terminal window in</label>
+      <select id="acct-folder" aria-label="Folder for the new terminal window"></select>
+    </div>
     <div class="list" id="acct-list"></div>
   </section>
 </div>
@@ -617,11 +621,12 @@
     <ol>
       <li>Open the <a href="#accounts">Accounts</a> tab, pick the agent, type a name (e.g. <code>personal</code>)
         and press <b>Add account</b>. Or in a terminal:<br><span class="cmd" data-cmd="siftctx accounts add claude personal"></span></li>
-      <li>Start it once in a terminal and log in with that account:<br><span class="cmd" data-cmd="siftctx claude personal"></span></li>
+      <li>Press <b>Switch to this account</b> on it. A terminal window opens with that account; log in there
+        the first time. (Or run <span class="cmd" data-cmd="siftctx claude personal"></span> yourself.)</li>
       <li>Repeat with other names for more accounts (<code>work</code>, <code>team</code>, …). Each keeps its own
         login in its own folder; Siftctx never sees or stores it.</li>
-      <li>To switch, exit the agent (<code>/exit</code>) and start it with the other account, in the same terminal.
-        Plain <code>claude</code> keeps your normal login.</li>
+      <li>To switch later, press <b>Switch to this account</b> on the one you want, pick the project folder at the
+        top of the list, and type <code>/exit</code> in the old session. Plain <code>claude</code> keeps your normal login.</li>
     </ol>
     <p class="step-text">Each account starts fresh. In the Accounts tab, turn on what it should share with your
       normal login: instructions, settings, commands, and chat history (then
@@ -1298,7 +1303,7 @@ function loginRow(login, command) {
     if (login.org && !login.org.includes(login.email)) row.append(el("span", { class: "meta" }, ` · ${login.org}`));
   } else {
     // No subscription login: either not logged in yet, or it uses an API key.
-    row.append(el("span", {}, `No subscription login found. To log in, run ${command}. (Accounts using an API key show this too.)`));
+    row.append(el("span", {}, `No subscription login found. Press "Switch to this account" to log in. (Accounts using an API key show this too.)`));
   }
   return row;
 }
@@ -1331,7 +1336,35 @@ function limitsBlock(lim, agent) {
   wrap.append(grid, note);
   return wrap;
 }
+function fillFolders(folders) {
+  const sel = document.getElementById("acct-folder");
+  const keep = sel.value || localStorage.getItem("siftctx-folder");
+  sel.replaceChildren(...(folders || []).map((f) =>
+    el("option", { value: f }, f.replace(/^(\/Users|\/home)\/[^/]+|^[A-Za-z]:\\Users\\[^\\]+/, "~"))));
+  if (keep && (folders || []).includes(keep)) sel.value = keep;
+  else { // default: the most recent project, not the home folder itself
+    const project = (folders || []).find((f) => !/^((\/Users|\/home)\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)[\\/]?$/.test(f));
+    if (project) sel.value = project;
+  }
+}
+function switchButton(agent, name) {
+  const cmd = `siftctx ${agent}${name ? " " + name : ""}`;
+  const b = button("Switch to this account", "primary", async () => {
+    const folder = document.getElementById("acct-folder").value;
+    localStorage.setItem("siftctx-folder", folder);
+    b.disabled = true;
+    try {
+      const r = await api("/siftctx/api/accounts", { method: "POST",
+        body: JSON.stringify({ action: "open", agent, name, folder }) });
+      toast(`${r.note} It runs ${cmd}. Type /exit in the old session.`);
+    } catch (e) { toast(e.message); }
+    setTimeout(() => { b.disabled = false; }, 2000);
+  });
+  b.title = `Opens a new terminal window running ${cmd}`;
+  return b;
+}
 function renderAccounts(d) {
+  fillFolders(d.folders);
   const list = document.getElementById("acct-list");
   document.getElementById("acct-sub").textContent = d.accounts.length
     ? `${d.accounts.length} account${d.accounts.length > 1 ? "s" : ""}. Sharing links files from your normal login, so changes show up in both.`
@@ -1350,7 +1383,9 @@ function renderAccounts(d) {
     if (lim) body.append(lim);
     body.append(el("div", { class: "meta" }, usageLine(u)), el("div", { class: "form-row" }));
     body.lastChild.append(cmdChip(`siftctx ${agent}`));
-    row.append(body);
+    const acts = el("div", { class: "actions" });
+    acts.append(switchButton(agent, ""));
+    row.append(body, acts);
     rows.push(row);
   }
   for (const a of d.accounts) {
@@ -1399,7 +1434,7 @@ function renderAccounts(d) {
       }
       await changeAccount({ action: "remove", agent: a.agent, name: a.name }, `Removed ${a.name}`);
     });
-    actions.append(del);
+    actions.append(switchButton(a.agent, a.name), del);
     row.append(body, actions);
     rows.push(row);
   }
@@ -1647,12 +1682,32 @@ document.getElementById("ver-check").addEventListener("click", async (e) => {
   try {
     const v = await api("/siftctx/api/version?check=1");
     if (v.error) out.textContent = v.error;
-    else if (v.update_available) {
-      out.replaceChildren(document.createTextNode(`${v.latest} is available. Run `), cmdChip("siftctx update"));
+    else if (v.update_available && !v.can_update) {
+      out.replaceChildren(document.createTextNode(`${v.latest} is available. `),
+        button("Update now", "primary", () => updateNow(v.installed, out)));
+    } else if (v.update_available) {
+      out.replaceChildren(document.createTextNode(`${v.latest} is available. ${v.can_update} `), cmdChip("siftctx update"));
     } else out.textContent = `You have the latest version (${v.installed}).`;
   } catch (err) { out.textContent = "Couldn't check: " + err.message; }
   finally { btn.disabled = false; }
 });
+
+async function updateNow(from, out) {
+  out.textContent = "Starting the update…";
+  try {
+    await api("/siftctx/api/update", { method: "POST", body: "{}" });
+  } catch (e) { out.textContent = "Couldn't update: " + e.message; return; }
+  for (let i = 0; i < 120; i++) {  // up to 6 minutes
+    await new Promise((r) => setTimeout(r, 3000));
+    try {
+      const v = await api("/siftctx/api/version");
+      if (v.installed !== from) { out.textContent = `Updated to ${v.installed}.`; toast(`Siftctx updated to ${v.installed}`); return; }
+      if (v.now && v.now.state === "done") { out.textContent = `No update installed: ${v.now.result}.`; return; }
+      if (v.now && v.now.result) out.textContent = `Updating: ${v.now.result}… Siftctx restarts when it's done; this page reconnects by itself.`;
+    } catch { /* restarting */ }
+  }
+  out.textContent = "Still not finished. Check again in a few minutes, or see update.log in ~/.siftctx.";
+}
 
 // Tabs
 const LOADERS = { memory: loadMemories, sessions: loadSessions, learned: loadLearned, accounts: loadAccounts, settings: loadSettings };

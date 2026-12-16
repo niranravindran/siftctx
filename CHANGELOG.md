@@ -21,6 +21,15 @@
   headers on Claude's replies as they pass through. A note appears when an
   account uses the same login as the normal one. `/siftctx/api/accounts` now
   answers local clients only, since it includes emails.
+- Accounts tab: **Switch to this account** opens a new terminal window already
+  running that account (log in there the first time), in a project folder you
+  pick from the ones Claude Code has been used in, most recent first.
+- Dashboard: **Update now** installs a new version and restarts the background
+  service, after "Check for updates" finds one (uv tool and pipx installs).
+- VS Code extension 0.2.0: hovering the status-bar item shows a panel like the
+  macOS one: tokens saved today, an hourly chart, all-time tokens, results
+  compressed, top tools, and links to the dashboard. The status bar leads with
+  tokens.
 - `/siftctx/api/status`: a small JSON summary (running total and today) for
   editor status bars.
 

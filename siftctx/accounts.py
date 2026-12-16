@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -399,6 +400,67 @@ def login_info(agent: str, name: str | None = None) -> dict | None:
     return None
 
 
+_FOLDERS_CACHE: dict = {}
+
+
+def recent_folders(limit: int = 15) -> list[str]:
+    """Folders Claude Code has been used in, most recent first.
+
+    The paths come from Claude Code's own list in .claude.json; how recent each
+    is comes from its session folder (projects/<path with - for symbols>).
+    """
+    import re
+
+    places = [(Path.home() / ".claude.json", main_dir("claude") / "projects")]
+    for n in wrap.list_profiles().get("claude", []):
+        folder = wrap.profile_dir("claude", n)
+        places.append((folder / ".claude.json", folder / "projects"))
+    try:  # .claude.json can be large: re-read only when one of them changes
+        key = tuple((str(c), c.stat().st_mtime) for c, _ in places if c.exists())
+    except OSError:
+        key = None
+    if key is not None and _FOLDERS_CACHE.get("key") == key:
+        return _FOLDERS_CACHE["folders"][:limit]
+    seen: dict[str, float] = {}
+    for config, sessions in places:
+        try:
+            projects = json.loads(config.read_text("utf-8")).get("projects")
+        except (OSError, ValueError, AttributeError):
+            continue
+        if not isinstance(projects, dict):
+            continue
+        for path in projects:
+            if not (isinstance(path, str) and os.path.isabs(path)):
+                continue
+            try:
+                used = (sessions / re.sub(r"[^A-Za-z0-9]", "-", path)).stat().st_mtime
+            except OSError:
+                used = 0.0
+            seen[path] = max(seen.get(path, 0.0), used)
+    folders = [p for p in sorted(seen, key=lambda p: -seen[p]) if os.path.isdir(p)]
+    home = str(Path.home())
+    if home not in folders:
+        folders.append(home)
+    _FOLDERS_CACHE.update(key=key, folders=folders)
+    return folders[:limit]
+
+
+def open_in_terminal(agent: str, name: str, folder: str) -> str:
+    """The dashboard's Switch button: start this account in a new terminal window."""
+    from siftctx import terminal
+
+    if agent not in AGENTS:
+        raise AccountError(f"Unknown agent: {agent}")
+    if name and name not in wrap.list_profiles().get(agent, []):
+        raise AccountError(f"No {AGENTS[agent].label} account called {name!r}.")
+    try:
+        return terminal.open_window(agent, name, Path(folder))
+    except terminal.TerminalError as exc:
+        raise AccountError(str(exc)) from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise AccountError(f"Couldn't open a terminal: {exc}") from exc
+
+
 def overview(store=None) -> dict:
     from siftctx import limits
 
@@ -426,5 +488,6 @@ def overview(store=None) -> dict:
         "agents": {a: s.label for a, s in AGENTS.items()},
         "share_options": {a: {k: v[0] for k, v in s.share.items()} for a, s in AGENTS.items()},
         "default_usage": {a: usage.get(a) for a in AGENTS},
+        "folders": recent_folders(),
         "default_info": {a: {"login": login_info(a), "limits": limits.latest(a)} for a in AGENTS},
     }

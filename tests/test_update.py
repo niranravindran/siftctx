@@ -277,3 +277,73 @@ def test_update_check_command(pypi, monkeypatch, capsys):
     pypi("0.3.0")
     assert main(["update", "--check"]) == 0
     assert "latest version" in capsys.readouterr().out
+
+
+def test_update_now_runs_even_when_auto_is_off_or_checked_recently(auto):
+    ran, restarted = auto
+    config.save({"updates": {"auto": False}})
+    import time
+
+    recent = lambda: (0, time.time() - 30)  # noqa: E731  (quiet 30 s: enough for Update now only)
+    assert update.auto_update_once(recent, now=1e9) == "off"
+    assert update.auto_update_once(recent, now=1e9, force=True) == "updated to 0.4.0"
+    assert ran == [["uv", "up"]] and restarted == [1]
+    assert update.auto_update_once(recent, now=1e9 + 60, force=True) != "checked recently"
+
+
+def test_update_now_gives_up_after_five_minutes_of_busy_agents(auto):
+    waits = []
+    busy = lambda: (1, 0.0)  # noqa: E731
+    got = update.auto_update_once(busy, now=1e9, sleep=waits.append, force=True)
+    assert got.startswith("agents stayed busy") and sum(waits) <= 300
+    assert auto[0] == []
+
+
+def test_update_now_reports_progress_and_failures(auto, monkeypatch):
+    import time
+
+    update.NOW.update(state="idle", result="")
+    update.update_now(lambda: (0, 0.0))
+    for _ in range(100):
+        if update.NOW["state"] == "done":
+            break
+        time.sleep(0.02)
+    assert update.NOW == {"state": "done", "result": "updated to 0.4.0"}
+
+    def boom(*a, **k):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(update, "auto_update_once", boom)
+    update.update_now(lambda: (0, 0.0))
+    for _ in range(100):
+        if update.NOW["state"] == "done":
+            break
+        time.sleep(0.02)
+    assert update.NOW["result"] == "failed: disk full"
+
+
+def test_update_now_respects_offline(monkeypatch):
+    monkeypatch.setenv("SIFTCTX_OFFLINE", "1")
+    assert "OFFLINE" in update.can_update_now()
+
+
+def test_version_api_reports_update_state():
+    from tests.test_ux import _client
+
+    v = _client().get("/siftctx/api/version").json()
+    assert set(v) == {"installed", "now"} and set(v["now"]) == {"state", "result"}
+
+
+def test_update_now_api_needs_the_token_and_the_service(monkeypatch):
+    from tests.test_ux import _auth, _client
+
+    c = _client()
+    assert c.post("/siftctx/api/update").status_code == 403
+    monkeypatch.setattr(update, "_running_as_service", lambda: False)
+    r = c.post("/siftctx/api/update", headers=_auth())
+    assert r.status_code == 400 and "siftctx update" in r.json()["error"]
+    started = []
+    monkeypatch.setattr(update, "can_update_now", lambda: "")
+    monkeypatch.setattr(update, "update_now", lambda activity: started.append(activity))
+    assert c.post("/siftctx/api/update", headers=_auth()).json() == {"ok": True}
+    assert len(started) == 1

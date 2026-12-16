@@ -163,6 +163,11 @@ siftctx codex personal               # same for codex, gemini and copilot
 siftctx accounts                     # list them
 ```
 
+To switch, press **Switch to this account** on the one you want: a new
+terminal window opens running it (log in there the first time), in the
+project folder you pick at the top of the list. Then type `/exit` in the old
+session.
+
 Each account in the tab shows which email it's logged in as (Claude Code and
 Gemini CLI) and, for Claude Code, how much of the 5-hour and weekly limits is
 left and when they reset. The limits come from the
@@ -347,8 +352,9 @@ a status line of your own. Anything else can show the same line with
 
 Claude Code's chat panel in VS Code (and Cursor, Antigravity) can't show a
 custom status line. The [Siftctx extension](editors/vscode) puts
-`siftctx · saved 4.8M tokens ($1.90) today` in the editor's status bar
-instead; click it for the dashboard. Install it from a clone with
+`siftctx · 4.8M tokens saved today` in the editor's status bar instead.
+Hover it for a panel with today's tokens, an hourly chart and the tools that
+saved most; click it for the dashboard. Install it from a clone with
 `cd editors/vscode && npx @vscode/vsce package && code --install-extension siftctx-*.vsix`.
 
 ## Memory and learning

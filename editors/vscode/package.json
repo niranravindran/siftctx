@@ -2,7 +2,7 @@
   "name": "siftctx",
   "displayName": "Siftctx",
   "description": "Shows how much Siftctx saved today in the status bar. Works with the Claude Code chat panel.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "siftctx",
   "license": "Apache-2.0",
   "icon": "icon.png",
@@ -19,7 +19,8 @@
   "contributes": {
     "commands": [
       { "command": "siftctx.openDashboard", "title": "Siftctx: Open dashboard" },
-      { "command": "siftctx.refresh", "title": "Siftctx: Refresh status" }
+      { "command": "siftctx.refresh", "title": "Siftctx: Refresh status" },
+      { "command": "siftctx.openSettings", "title": "Siftctx: Open settings" }
     ],
     "configuration": {
       "title": "Siftctx",

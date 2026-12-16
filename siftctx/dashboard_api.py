@@ -371,6 +371,12 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
                 )
             elif action == "remove":
                 await run_in_threadpool(accounts.remove, agent, name)
+            elif action == "open":
+                folder = data.get("folder")
+                if not isinstance(folder, str):
+                    return JSONResponse({"error": "expected a folder"}, status_code=400)
+                note = await run_in_threadpool(accounts.open_in_terminal, agent, name, folder)
+                return JSONResponse({"ok": True, "note": note})
             else:
                 raise accounts.AccountError("Unknown action")
         except accounts.AccountError as exc:
@@ -415,11 +421,26 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
         from siftctx import __version__, update
 
         if request.query_params.get("check") != "1":  # no network unless asked
-            return JSONResponse({"installed": __version__})
-        return JSONResponse(await run_in_threadpool(update.check))
+            return JSONResponse({"installed": __version__, "now": dict(update.NOW)})
+        info = await run_in_threadpool(update.check)
+        info["can_update"] = await run_in_threadpool(update.can_update_now)
+        return JSONResponse(info)
+
+    async def update_now(request: Request) -> Response:
+        """The dashboard's Update now: install the new version and restart the service."""
+        if not _write_ok(request):
+            return _forbidden()
+        from siftctx import proxy, update
+
+        reason = await run_in_threadpool(update.can_update_now)
+        if reason:
+            return JSONResponse({"error": reason}, status_code=400)
+        update.update_now(proxy.activity)
+        return JSONResponse({"ok": True})
 
     return [
         Route("/siftctx/api/version", get_version, methods=["GET"]),
+        Route("/siftctx/api/update", update_now, methods=["POST"]),
         Route("/siftctx/api/integrations", get_integrations, methods=["GET"]),
         Route("/siftctx/api/integrations", change_integration, methods=["POST"]),
         Route("/siftctx/api/accounts", get_accounts, methods=["GET"]),

@@ -388,25 +388,36 @@ def _running_as_service() -> bool:
     return False
 
 
-def _wait_quiet(activity, sleep) -> bool:
-    """Wait until no request has been in flight for QUIET_FOR seconds."""
+FORCE_QUIET_FOR = 10
+FORCE_GIVE_UP_AFTER = 300
+
+
+def _wait_quiet(activity, sleep, force: bool = False) -> bool:
+    """Wait until no request has been in flight for QUIET_FOR seconds.
+
+    For the dashboard's Update now (`force`): 10 quiet seconds, giving up after 5 minutes.
+    """
     import time
 
+    quiet_for = FORCE_QUIET_FOR if force else QUIET_FOR
+    give_up = FORCE_GIVE_UP_AFTER if force else GIVE_UP_AFTER
     waited = 0.0
     while True:
         active, last_done = activity()
-        if active == 0 and time.time() - last_done >= QUIET_FOR:
+        if active == 0 and time.time() - last_done >= quiet_for:
             return True
-        if waited >= GIVE_UP_AFTER or not auto_enabled():
+        if waited >= give_up or (not force and not auto_enabled()):
             return False
         sleep(15)
         waited += 15
 
 
-def auto_update_once(activity, now: float | None = None, sleep=None) -> str:
+def auto_update_once(activity, now: float | None = None, sleep=None, force: bool = False) -> str:
     """One pass of the automatic updater. Returns what it did (for logs and tests).
 
     `activity()` returns (requests in flight, time the last one finished).
+    `force` is the dashboard's "Update now": it runs even with automatic
+    updates off and checks PyPI now instead of once a day.
     """
     import logging
     import time
@@ -414,7 +425,7 @@ def auto_update_once(activity, now: float | None = None, sleep=None) -> str:
     log = logging.getLogger("siftctx.update")
     now = time.time() if now is None else now
     sleep = sleep or time.sleep
-    if not auto_enabled():
+    if not force and not auto_enabled():
         return "off"
     if not _running_as_service():
         return "not the background service"  # it would keep running the old code
@@ -425,7 +436,7 @@ def auto_update_once(activity, now: float | None = None, sleep=None) -> str:
         if not got:
             return "another update is running"
         state = _load_state()
-        if now - state.get("last_check", 0) < CHECK_EVERY:
+        if not force and now - state.get("last_check", 0) < CHECK_EVERY:
             return "checked recently"
         state["last_check"] = now
         _save_state(state)
@@ -434,8 +445,16 @@ def auto_update_once(activity, now: float | None = None, sleep=None) -> str:
             return "check failed"
         if not info["update_available"]:
             return "up to date"
-        if not _wait_quiet(activity, sleep):
-            return "busy; will try again"
+        if force:
+            NOW["result"] = "waiting for agent requests to finish"
+        if not _wait_quiet(activity, sleep, force):
+            return (
+                "agents stayed busy; try again in a quiet moment"
+                if force
+                else "busy; will try again"
+            )
+        if force:
+            NOW["result"] = f"installing {info['latest']}"
         log.warning("updating Siftctx %s -> %s", info["installed"], info["latest"])
         if sys.platform == "win32":
             launch_windows_update(plan, stop_self=True)
@@ -451,9 +470,42 @@ def auto_update_once(activity, now: float | None = None, sleep=None) -> str:
             return "no change"  # e.g. a pinned version; don't restart for nothing
         state["updated_to"] = new
         _save_state(state)
-        _wait_quiet(activity, sleep)  # requests may have started during the install
+        _wait_quiet(activity, sleep, force)  # requests may have started during the install
         _restart_posix()  # restarts this process on the new version
         return f"updated to {new}"
+
+
+NOW = {"state": "idle", "result": ""}
+
+
+def can_update_now() -> str:
+    """Empty if the dashboard's Update now button can work, else why not (and what to run)."""
+    if os.environ.get("SIFTCTX_OFFLINE") == "1":
+        return "SIFTCTX_OFFLINE=1 is set, so Siftctx doesn't contact PyPI."
+    if not _running_as_service():
+        return "Only the background service can update itself. Run: siftctx update"
+    plan = make_plan()
+    if plan.method not in AUTO_METHODS:
+        return plan.note or "This install can't update itself. Run: siftctx update"
+    return ""
+
+
+def update_now(activity) -> None:
+    """Start an update in the background (the dashboard's Update now button)."""
+    import threading
+
+    if NOW["state"] == "running":
+        return
+    NOW.update(state="running", result="")
+
+    def work() -> None:
+        try:
+            NOW["result"] = auto_update_once(activity, force=True)
+        except Exception as exc:  # shown in the dashboard
+            NOW["result"] = f"failed: {exc}"
+        NOW["state"] = "done"
+
+    threading.Thread(target=work, daemon=True, name="siftctx-update-now").start()
 
 
 def start_auto_updater(activity) -> None:
