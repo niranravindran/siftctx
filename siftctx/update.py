@@ -15,7 +15,6 @@ from __future__ import annotations
 import contextlib
 import os
 import re
-import shutil
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -23,7 +22,7 @@ from pathlib import Path
 
 import httpx
 
-from siftctx import __version__
+from siftctx import __version__, oscompat
 from siftctx.store import home_dir
 
 PYPI_URL = "https://pypi.org/pypi/siftctx/json"
@@ -112,17 +111,17 @@ def make_plan(prefix: str | None = None, executable: str | None = None) -> Plan:
                 note="Installed from a local folder: update that folder, then "
                 "reinstall from it (uv tool install --force --reinstall <folder>).",
             )
-        uv = shutil.which("uv") or "uv"
+        uv = oscompat.which("uv") or "uv"
         return Plan("uv-tool", [uv, "tool", "upgrade", "siftctx"])
     if prefix_path.parent.name.lower() == "venvs" and "pipx" in parts:
-        pipx = shutil.which("pipx") or "pipx"
+        pipx = oscompat.which("pipx") or "pipx"
         return Plan("pipx", [pipx, "upgrade", "siftctx"])
     if _has_pip(exe):
         return Plan("pip", [exe, "-m", "pip", "install", "--upgrade", "siftctx"])
-    if shutil.which("uv"):
+    if oscompat.which("uv"):
         return Plan(
             "uv-pip",
-            [shutil.which("uv"), "pip", "install", "--upgrade", "--python", exe, "siftctx"],
+            [oscompat.which("uv"), "pip", "install", "--upgrade", "--python", exe, "siftctx"],
         )
     return Plan("unknown", note="Upgrade siftctx with the tool you installed it with.")
 
@@ -207,7 +206,7 @@ def _windows_script(plan: Plan, restart: list[list[str]], wait_pid: int) -> str:
 
 
 def _siftctx_base() -> list[str]:
-    exe = shutil.which("siftctx")
+    exe = oscompat.which("siftctx")
     return [exe] if exe else [sys.executable, "-m", "siftctx"]
 
 

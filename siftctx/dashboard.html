@@ -233,6 +233,12 @@
   .item .body { flex: 1; min-width: 0; }
   .item .text { white-space: pre-wrap; word-break: break-word; }
   .item .meta { color: var(--ink-3); font-size: 12px; margin-top: 4px; }
+  .health-sum { font-weight: 600; margin: 4px 0 10px; }
+  .health-sum.ok { color: var(--good); } .health-sum.warn { color: var(--warn); } .health-sum.fail { color: #dc2626; }
+  .health-row { display: grid; grid-template-columns: 20px minmax(120px, 200px) 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--grid); font-size: 13px; }
+  .health-row .mark { font-weight: 700; text-align: center; }
+  .health-row.ok .mark { color: var(--good); } .health-row.warn .mark { color: var(--warn); } .health-row.fail .mark { color: #dc2626; }
+  .health-row .hname { font-weight: 600; } .health-row .hdetail { color: var(--ink-2); word-break: break-word; }
   .login { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-top: 6px; }
   .login .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); flex: none; }
   .login.out .dot { background: var(--warn); }
@@ -564,6 +570,19 @@
     <div class="card-head"><div><h2>Connections</h2>
       <p>Where Siftctx is used and how it shows your savings. Switches apply right away; the command under each does the same from a terminal.</p></div></div>
     <div id="conn-list"></div>
+  </section>
+  <section class="card" id="editors-card">
+    <div class="card-head"><div><h2>Status bar in your editor</h2>
+      <p>Shows tokens saved today at the bottom of VS Code, Cursor, Antigravity and other editors built on VS Code,
+        with a panel of details when you hover it. Works with Claude Code's chat panel. Reload the editor window after installing.</p></div></div>
+    <div id="editors-list"></div>
+  </section>
+  <section class="card" id="health-card">
+    <div class="card-head"><div><h2>Health check</h2>
+      <p>Checks Python, the data folder, the config, optional parts, the background service, your agents and whether the
+        providers can be reached (a request to each provider's address, nothing about you).</p></div>
+      <button class="btn small primary" type="button" id="health-run">Run health check</button></div>
+    <div id="health-list"></div>
   </section>
   <form id="settings-form">
     <div id="settings-list"></div>
@@ -1568,6 +1587,7 @@ async function loadSettings() {
     state.settings = settingsData = await api("/siftctx/api/settings");
     renderSettings();
   } catch (e) { document.getElementById("settings-list").replaceChildren(emptyNote("Couldn't load settings: " + e.message)); }
+  loadEditors();
   try { connItems = (await api("/siftctx/api/integrations")).items; renderConnections(); }
   catch (e) { document.getElementById("conn-list").replaceChildren(emptyNote("Couldn't load: " + e.message)); }
 }
@@ -1708,6 +1728,72 @@ async function updateNow(from, out) {
   }
   out.textContent = "Still not finished. Check again in a few minutes, or see update.log in ~/.siftctx.";
 }
+
+// Editor status bar extension
+async function loadEditors() {
+  const list = document.getElementById("editors-list");
+  try { renderEditors(await api("/siftctx/api/editors")); }
+  catch (e) { list.replaceChildren(emptyNote("Couldn't check editors: " + e.message)); }
+}
+function renderEditors(d) {
+  const list = document.getElementById("editors-list");
+  if (!d.version) { list.replaceChildren(emptyNote("This install of Siftctx doesn't include the extension.")); return; }
+  if (!d.editors.length) {
+    list.replaceChildren(emptyNote("No VS Code, Cursor, Antigravity, Windsurf or VSCodium found on this computer."));
+    return;
+  }
+  const STATE = { on: "Installed", off: "Not installed", update: "Update available" };
+  list.replaceChildren(...d.editors.map((ed) => {
+    const row = el("div", { class: "setting" });
+    const text = el("div");
+    const have = ed.installed ? ` · version ${ed.installed}` : "";
+    text.append(el("div", { class: "name" }, ed.label), el("div", { class: "help" }, STATE[ed.state] + have));
+    if (!ed.can) text.append(el("div", { class: "note" }, "Its command-line launcher wasn't found, so it can't be changed from here."));
+    const acts = el("div", { class: "actions" });
+    const act = async (on, btn) => {
+      btn.disabled = true;
+      btn.textContent = on ? "Installing…" : "Removing…";
+      try {
+        const r = await api("/siftctx/api/editors", { method: "POST", body: JSON.stringify({ editor: ed.key, on }) });
+        toast(r.message);
+        renderEditors(r);
+      } catch (e) { toast(e.message); loadEditors(); }
+    };
+    if (ed.can && ed.state !== "on") {
+      const b = button(ed.state === "update" ? `Update to ${d.version}` : "Install", "primary", () => act(true, b));
+      acts.append(b);
+    }
+    if (ed.can && ed.state !== "off") {
+      const b = button("Remove", "", () => act(false, b));
+      acts.append(b);
+    }
+    row.append(text, acts);
+    return row;
+  }));
+}
+
+// Health check
+const HEALTH_MARK = { ok: "✓", warn: "!", fail: "✗" };
+document.getElementById("health-run").addEventListener("click", async (e) => {
+  const btn = e.currentTarget;
+  const list = document.getElementById("health-list");
+  btn.disabled = true;
+  list.replaceChildren(emptyNote("Checking… (usually a few seconds, up to a minute)"));
+  try {
+    const d = await api("/siftctx/api/doctor");
+    const fails = d.checks.filter((c) => c.status === "fail").length;
+    const warns = d.checks.filter((c) => c.status === "warn").length;
+    const head = el("div", { class: "health-sum " + (fails ? "fail" : warns ? "warn" : "ok") },
+      fails ? `${fails} problem${fails > 1 ? "s" : ""} to fix` : "Everything needed is working" + (warns ? `; ${warns} optional item${warns > 1 ? "s" : ""} noted` : ""));
+    list.replaceChildren(head, ...d.checks.map((c) => {
+      const row = el("div", { class: "health-row " + c.status });
+      row.append(el("span", { class: "mark", "aria-label": c.status }, HEALTH_MARK[c.status] || "·"),
+        el("span", { class: "hname" }, c.name), el("span", { class: "hdetail" }, c.detail));
+      return row;
+    }));
+  } catch (err) { list.replaceChildren(emptyNote("Couldn't run the check: " + err.message)); }
+  btn.disabled = false;
+});
 
 // Tabs
 const LOADERS = { memory: loadMemories, sessions: loadSessions, learned: loadLearned, accounts: loadAccounts, settings: loadSettings };

@@ -256,3 +256,63 @@ def test_real_background_start_and_stop(tmp_path, monkeypatch):
             pytest.fail("background proxy didn't start: " + (tmp_path / "proxy.log").read_text())
     finally:
         assert oscompat.stop_background("proxy")
+
+
+def test_which_finds_programs_outside_the_services_bare_path(monkeypatch, tmp_path):
+    from pathlib import Path
+
+    from siftctx import oscompat
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")  # what launchd gives the service
+    tool = tmp_path / ".local/bin/uv-test-tool"
+    tool.parent.mkdir(parents=True)
+    tool.write_text("#!/bin/sh\n")
+    tool.chmod(0o755)
+    assert oscompat.which("uv-test-tool") == str(tool)
+    assert oscompat.which("no-such-tool-anywhere") is None
+
+
+def test_doctor_flags_an_agent_that_does_not_start(monkeypatch):
+    from siftctx import doctor
+
+    monkeypatch.setattr(doctor.oscompat, "which", lambda b: f"/bin/{b}")
+    monkeypatch.setattr(
+        doctor.subprocess,
+        "run",
+        lambda cmd, **kw: doctor.subprocess.CompletedProcess(
+            cmd, 127, "", "env: node: No such file or directory"
+        ),
+    )
+    checks = {c.name: c for c in doctor.run_checks(network=False)}
+    assert checks["Claude Code"].status == "warn"
+    assert "didn't start" in checks["Claude Code"].detail
+
+
+def test_mcp_status_survives_a_hanging_agent(monkeypatch):
+    from siftctx import mcp_install
+
+    def hang(cmd, **kw):
+        raise mcp_install.subprocess.TimeoutExpired(cmd, 20)
+
+    monkeypatch.setattr(mcp_install.oscompat, "which", lambda b: f"/bin/{b}")
+    monkeypatch.setattr(mcp_install.subprocess, "run", hang)
+    got = mcp_install.status()
+    assert got and all(
+        v == "couldn't check (timed out)" for k, v in got.items() if k in mcp_install.CLI_AGENTS
+    )
+
+
+def test_tool_env_adds_install_folders_to_path(monkeypatch, tmp_path):
+    from pathlib import Path
+
+    from siftctx import oscompat
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    (tmp_path / ".nvm/versions/node/v22.1.0/bin").mkdir(parents=True)
+    import os
+
+    path = oscompat.tool_env()["PATH"].split(os.pathsep)
+    assert path[:2] == ["/usr/bin", "/bin"]
+    assert str(tmp_path / ".nvm/versions/node/v22.1.0/bin") in path

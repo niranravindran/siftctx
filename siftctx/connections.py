@@ -53,7 +53,8 @@ ITEMS = [
     Item(
         "tray",
         "Savings in the menu bar or system tray",
-        "Shows dollars saved in the macOS menu bar or the Windows system tray, starting at login.",
+        "Shows tokens saved today in the macOS menu bar (click for details) or the Windows"
+        " system tray, starting at login.",
         "siftctx tray --install",
         "siftctx tray --uninstall",
     ),

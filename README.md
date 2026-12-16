@@ -356,8 +356,8 @@ Claude Code's chat panel in VS Code (and Cursor, Antigravity) can't show a
 custom status line. The [Siftctx extension](editors/vscode) puts
 `siftctx · 4.8M tokens saved today` in the editor's status bar instead.
 Hover it for a panel with today's tokens, an hourly chart and the tools that
-saved most; click it for the dashboard. Install it from a clone with
-`cd editors/vscode && npx @vscode/vsce package && code --install-extension siftctx-*.vsix`.
+saved most; click it for the dashboard. Install it from the dashboard: Settings → **Status bar in your editor** → Install
+(or from a clone: `cd editors/vscode && npx @vscode/vsce package && code --install-extension siftctx-*.vsix`).
 
 ## Memory and learning
 

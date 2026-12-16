@@ -18,7 +18,7 @@ def test_version_order():
 
 
 def test_install_method_detection(tmp_path, monkeypatch):
-    monkeypatch.setattr(update.shutil, "which", lambda n: f"/bin/{n}")
+    monkeypatch.setattr(update.oscompat, "which", lambda n: f"/bin/{n}")
     uv = tmp_path / "share/uv/tools/siftctx"
     uv.mkdir(parents=True)
     (uv / "uv-receipt.toml").write_text('requirements = [{ name = "siftctx" }]')

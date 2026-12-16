@@ -236,3 +236,58 @@ def become_background(name: str) -> None:
             pass
 
     atexit.register(_forget)
+
+
+# ---------------------------------------------------------------- finding programs
+
+
+def extra_bin_dirs() -> list[Path]:
+    """Where agents, uv and pipx usually live. The background service starts with
+    a bare PATH (launchd gives /usr/bin:/bin:/usr/sbin:/sbin), so look here too."""
+    home = Path.home()
+    dirs = [
+        home / ".local/bin",
+        home / ".claude/local",
+        home / ".npm-global/bin",
+        home / ".volta/bin",
+        home / ".bun/bin",
+        home / ".cargo/bin",
+        home / "bin",
+    ]
+    nvm = home / ".nvm/versions/node"
+    try:  # newest Node first
+        dirs += sorted((d / "bin" for d in nvm.iterdir()), reverse=True)
+    except OSError:
+        pass
+    if WINDOWS:
+        for var, rel in (("APPDATA", "npm"), ("LOCALAPPDATA", "Programs/Python/Launcher")):
+            if os.environ.get(var):
+                dirs.append(Path(os.environ[var]) / rel)
+    else:
+        dirs += [
+            Path("/opt/homebrew/bin"),
+            Path("/usr/local/bin"),
+            Path("/home/linuxbrew/.linuxbrew/bin"),
+        ]
+    return dirs
+
+
+def which(name: str) -> str | None:
+    """shutil.which, falling back to the usual install folders."""
+    import shutil
+
+    found = shutil.which(name)
+    if found:
+        return found
+    extra = os.pathsep.join(str(d) for d in extra_bin_dirs() if d.is_dir())
+    return shutil.which(name, path=extra) if extra else None
+
+
+def tool_env() -> dict[str, str]:
+    """os.environ with the usual install folders on PATH, so npm-installed agents
+    (`#!/usr/bin/env node`) can find node when the service's PATH is bare."""
+    env = dict(os.environ)
+    have = env.get("PATH", "").split(os.pathsep)
+    extra = [str(d) for d in extra_bin_dirs() if d.is_dir() and str(d) not in have]
+    env["PATH"] = os.pathsep.join([*have, *extra])
+    return env

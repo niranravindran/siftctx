@@ -438,7 +438,54 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
         update.update_now(proxy.activity)
         return JSONResponse({"ok": True})
 
+    async def get_doctor(request: Request) -> Response:
+        """The health check (what `siftctx doctor` prints), run when the page asks.
+
+        It runs programs and contacts the providers, so it needs the page token like a write.
+        """
+        if not _write_ok(request):
+            return _forbidden()
+        from siftctx import doctor
+
+        port = (request.scope.get("server") or ("", 8787))[1] or 8787
+        checks = await run_in_threadpool(doctor.run_checks, port, True, True)
+        return JSONResponse(
+            {"checks": [{"status": c.status, "name": c.name, "detail": c.detail} for c in checks]}
+        )
+
+    async def get_editors(request: Request) -> Response:
+        if not _host_ok(request):
+            return _forbidden()
+        from siftctx import editors
+
+        return JSONResponse(await run_in_threadpool(editors.status))
+
+    async def change_editor(request: Request) -> Response:
+        if not _write_ok(request):
+            return _forbidden()
+        from siftctx import editors
+
+        try:
+            data = await request.json()
+        except ValueError:
+            data = None
+        if not (
+            isinstance(data, dict)
+            and isinstance(data.get("editor"), str)
+            and isinstance(data.get("on"), bool)
+        ):
+            return JSONResponse({"error": "expected editor and on"}, status_code=400)
+        fn = editors.install if data["on"] else editors.uninstall
+        try:
+            message = await run_in_threadpool(fn, data["editor"])
+        except editors.EditorError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse({"message": message, **await run_in_threadpool(editors.status)})
+
     return [
+        Route("/siftctx/api/doctor", get_doctor, methods=["GET"]),
+        Route("/siftctx/api/editors", get_editors, methods=["GET"]),
+        Route("/siftctx/api/editors", change_editor, methods=["POST"]),
         Route("/siftctx/api/version", get_version, methods=["GET"]),
         Route("/siftctx/api/update", update_now, methods=["POST"]),
         Route("/siftctx/api/integrations", get_integrations, methods=["GET"]),

@@ -59,8 +59,16 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["siftctx"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"editors/vscode/package.json" = "siftctx/vscode/package.json"
+"editors/vscode/extension.js" = "siftctx/vscode/extension.js"
+"editors/vscode/format.js" = "siftctx/vscode/format.js"
+"editors/vscode/README.md" = "siftctx/vscode/README.md"
+"editors/vscode/LICENSE" = "siftctx/vscode/LICENSE"
+"editors/vscode/icon.png" = "siftctx/vscode/icon.png"
+
 [tool.hatch.build.targets.sdist]
-include = ["/siftctx", "/tests", "/README.md", "/LICENSE", "/NOTICE", "/CHANGELOG.md", "/pyproject.toml"]
+include = ["/siftctx", "/editors/vscode", "/tests", "/README.md", "/LICENSE", "/NOTICE", "/CHANGELOG.md", "/pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

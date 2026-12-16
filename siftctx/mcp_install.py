@@ -16,6 +16,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from siftctx import oscompat
+
 NAME = "siftctx"
 
 
@@ -121,7 +123,7 @@ def install(agent: str) -> str:
     command, args = _server()
     if agent in CLI_AGENTS:
         binary, add, _ = CLI_AGENTS[agent]
-        exe = shutil.which(binary)
+        exe = oscompat.which(binary)
         if not exe:
             raise SystemExit(f"'{binary}' isn't on PATH, so it can't be configured.")
         subprocess.run([exe, *CLI_AGENTS[agent][2]], capture_output=True)  # replace if present
@@ -142,7 +144,7 @@ def install(agent: str) -> str:
 def uninstall(agent: str) -> str:
     if agent in CLI_AGENTS:
         binary, _, remove = CLI_AGENTS[agent]
-        exe = shutil.which(binary)
+        exe = oscompat.which(binary)
         if not exe:
             raise SystemExit(f"'{binary}' isn't on PATH.")
         subprocess.run([exe, *remove], capture_output=True)
@@ -161,11 +163,24 @@ def status() -> dict[str, str]:
     for agent in ALL_AGENTS:
         if agent in CLI_AGENTS:
             binary = CLI_AGENTS[agent][0]
-            exe = shutil.which(binary)
+            exe = oscompat.which(binary)
             if not exe:
                 out[agent] = "not installed"
                 continue
-            res = subprocess.run([exe, "mcp", "list"], capture_output=True, text=True, timeout=30)
+            try:
+                res = subprocess.run(
+                    [exe, "mcp", "list"],
+                    capture_output=True,
+                    text=True,
+                    timeout=20,
+                    env=oscompat.tool_env(),
+                )
+            except subprocess.TimeoutExpired:
+                out[agent] = "couldn't check (timed out)"
+                continue
+            except OSError as exc:
+                out[agent] = f"couldn't check ({exc.strerror or exc})"
+                continue
             out[agent] = "registered" if NAME in res.stdout else "not registered"
         else:
             target = json_targets()[agent]

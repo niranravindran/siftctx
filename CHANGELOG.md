@@ -5,6 +5,18 @@
 - Help: the dashboard's Guide has a "Several accounts" section (adding more
   accounts, switching, sharing), and `siftctx --help`, `siftctx accounts
   --help` and the `siftctx` home screen show how to add and switch accounts.
+- Dashboard → Settings → **Health check**: runs what `siftctx doctor` checks and
+  lists the results.
+- Dashboard → Settings → **Status bar in your editor**: finds VS Code, Cursor,
+  Antigravity, Windsurf and VSCodium and installs, updates or removes the
+  Siftctx extension in each. The extension ships inside the package; the
+  .vsix is built locally, nothing is downloaded.
+- Fix: the background service starts with a bare PATH (on macOS launchd gives
+  `/usr/bin:/bin:/usr/sbin:/sbin`), so it couldn't find `uv`, `pipx` or the
+  agents in `~/.local/bin`, Homebrew, npm or nvm folders, and npm-installed
+  agents couldn't find `node`. Automatic updates could fail and the health
+  check reported installed agents as missing. Programs are now looked for in
+  the usual install folders and run with those folders on PATH.
 - Menu bar and tray: show tokens saved today ("6.7M tokens") instead of
   dollars; the menu lists tokens today, tokens all time, then the dollar
   estimate.

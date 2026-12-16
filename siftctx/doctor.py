@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import importlib.util
 import os
-import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
 
 import httpx
+
+from siftctx import oscompat
 
 OK, WARN, FAIL = "ok", "warn", "fail"
 
@@ -121,16 +122,29 @@ def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> lis
         )
 
     for binary, label in AGENT_BINARIES.items():
-        path = shutil.which(binary)
+        path = oscompat.which(binary)
         if not path:
             checks.append(Check(WARN, label, "not installed"))
             continue
         try:
-            out = subprocess.run([path, "--version"], capture_output=True, text=True, timeout=15)
-            version = (out.stdout or out.stderr).strip().splitlines()[0][:60]
-        except (subprocess.TimeoutExpired, OSError, IndexError):
-            version = "installed"
-        checks.append(Check(OK, label, version))
+            out = subprocess.run(
+                [path, "--version"],
+                capture_output=True,
+                text=True,
+                timeout=10,
+                env=oscompat.tool_env(),
+            )
+            first = (out.stdout or out.stderr).strip().splitlines()[0][:80]
+        except subprocess.TimeoutExpired:
+            checks.append(Check(WARN, label, f"{path} didn't answer --version"))
+            continue
+        except (OSError, IndexError):
+            checks.append(Check(OK, label, f"installed ({path})"))
+            continue
+        if out.returncode != 0:
+            checks.append(Check(WARN, label, f"installed but didn't start: {first}"))
+        else:
+            checks.append(Check(OK, label, first))
 
     if network and not os.environ.get("SIFTCTX_OFFLINE"):
         for name, url in UPSTREAMS.items():
