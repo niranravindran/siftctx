@@ -88,6 +88,9 @@ def build_parser() -> argparse.ArgumentParser:
     mf = mem_sub.add_parser("forget", help="delete a memory")
     mf.add_argument("id", type=int)
 
+    up = sub.add_parser("update", help="update Siftctx and restart its background services")
+    up.add_argument("--check", action="store_true", help="only check for a newer version")
+    up.add_argument("-y", "--yes", action="store_true", help="don't ask before updating")
     sub.add_parser("accounts", help="list logins made with `siftctx wrap --account`")
     se = sub.add_parser("sessions", help="notes on earlier coding sessions")
     se_sub = se.add_subparsers(dest="sessions_cmd", required=True)
@@ -378,6 +381,23 @@ def _cmd_memory(args) -> int:
     elif args.memory_cmd == "forget":
         print("Deleted." if memory.forget(args.id) else f"No memory #{args.id}.")
     return 0
+
+
+def _cmd_update(args) -> int:
+    from siftctx import ui, update
+
+    if args.check:
+        info = update.check()
+        if info["error"]:
+            ui.warn(info["error"])
+            return 1
+        if info["update_available"]:
+            print(f"Siftctx {info['installed']} → {info['latest']} is available.")
+            print(f"Update with: siftctx update   (runs {info['command']})")
+        else:
+            ui.ok(f"Siftctx {info['installed']} is the latest version.")
+        return 0
+    return update.run(yes=args.yes)
 
 
 def _cmd_accounts(args) -> int:

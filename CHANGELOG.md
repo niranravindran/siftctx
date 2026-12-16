@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- `siftctx update` upgrades Siftctx the way it was installed (uv, pipx or
+  pip) and restarts the background proxy and tray; `--check` only checks.
+  The dashboard's Guide shows the installed version and can check for updates.
+- Automatic updates, on by default for the background service when installed
+  with uv or pipx: once a day it requests pypi.org/pypi/siftctx/json (PyPI
+  sees your IP address; nothing else is sent) and installs a new version when
+  no agent request is in progress, then restarts. Turn off in Settings, with
+  `[updates] auto = false`, `SIFTCTX_AUTO_UPDATE=0` or `SIFTCTX_OFFLINE=1`.
+  Wrapped or hand-started proxies, pip installs, local folders and Docker are
+  never auto-updated.
+- Fix: a provider dropping the connection mid-stream no longer leaves the
+  upstream connection open.
+
 ## 0.3.0 (2026-12-16)
 
 - Fix: `siftctx --version` and the home screen showed 0.2.1 in 0.2.2 and 0.2.3.

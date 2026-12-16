@@ -12,6 +12,7 @@ import secrets
 from collections.abc import Callable
 from urllib.parse import urlparse
 
+from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
 from starlette.routing import Route
@@ -46,6 +47,7 @@ EDITABLE = [
     ("compression", "code_min_tokens", int, "Fold source code only above this size (tokens)"),
     ("compression", "protect_recent", int, "Leave this many latest tool results untouched"),
     ("compression", "budget_tokens", int, "Compress harder above this request size (0 = off)"),
+    ("updates", "auto", bool, "Update Siftctx automatically"),
 ]
 
 
@@ -55,6 +57,7 @@ GROUPS = {
     "steering": "Agent behaviour",
     "learning": "Memory and learning",
     "sessions": "Session notes",
+    "updates": "Updates",
 }
 HELP = {
     "concise": "Adds a short instruction asking for brief answers. Fewer output tokens; "
@@ -76,6 +79,10 @@ HELP = {
     "protect_recent": "The newest tool results are always sent in full, so the agent sees "
     "exactly what it just did.",
     "budget_tokens": "When a whole request is bigger than this, compress harder. 0 turns it off.",
+    "auto": "Once a day the background service asks PyPI (pypi.org) for the latest version; "
+    "PyPI sees your IP address, nothing else is sent. A new version is installed while no "
+    "agent request is in progress, then the proxy restarts. Only for uv or pipx installs. "
+    "Turn off to update yourself with `siftctx update`.",
 }
 
 
@@ -112,7 +119,7 @@ def current_settings() -> dict:
     for section, key, kind, label in EDITABLE:
         if section == "compression":
             default = getattr(defaults, key)
-        elif key == "detect_corrections":
+        elif key in ("detect_corrections", "auto"):
             default = True
         else:
             default = False
@@ -247,7 +254,17 @@ def routes(on_change: Callable[[], None] | None = None) -> list[Route]:
         changed()
         return JSONResponse(current_settings())
 
+    async def get_version(request: Request) -> Response:
+        if not _host_ok(request):
+            return _forbidden()
+        from siftctx import __version__, update
+
+        if request.query_params.get("check") != "1":  # no network unless asked
+            return JSONResponse({"installed": __version__})
+        return JSONResponse(await run_in_threadpool(update.check))
+
     return [
+        Route("/siftctx/api/version", get_version, methods=["GET"]),
         Route("/siftctx/api/sessions", get_sessions, methods=["GET"]),
         Route("/siftctx/api/sessions/{sid}", delete_session, methods=["DELETE"]),
         Route("/siftctx/api/memories", get_memories, methods=["GET"]),

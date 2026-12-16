@@ -545,6 +545,10 @@
       <dt>What's sent to providers</dt>
       <dd>The compressed conversation, as your agent would have sent it anyway. Memories and earlier-session
         lists are added only if you turn those settings on.</dd>
+      <dt>Update checks</dt>
+      <dd>With automatic updates on (the default), Siftctx asks PyPI for the latest version number once a
+        day (pypi.org/pypi/siftctx/json). PyPI sees your IP address, as with any download; nothing else is
+        sent. Turn it off in Settings.</dd>
     </dl>
 
     <h3>Troubleshooting</h3>
@@ -557,6 +561,16 @@
       <dt>A model shows no dollar figure</dt>
       <dd>Add its price under <code>[pricing]</code> in config.toml.</dd>
     </dl>
+
+    <h3>Updates</h3>
+    <p class="step-text" id="ver-line">Installed: <span id="ver-installed">–</span></p>
+    <div class="step-actions">
+      <button class="btn small" type="button" id="ver-check">Check for updates</button>
+      <span id="ver-result" class="step-text"></span>
+    </div>
+    <p class="step-text">To update now, run
+      <span class="cmd" data-cmd="siftctx update"></span> It upgrades Siftctx the way you installed it and
+      restarts the background proxy and tray.</p>
 
     <h3>Keyboard</h3>
     <dd><kbd>?</kbd> guide · <kbd>1</kbd>–<kbd>5</kbd> switch tabs · <kbd>Esc</kbd> close</dd>
@@ -1282,6 +1296,23 @@ document.getElementById("ses-search").addEventListener("input", () => {
 document.getElementById("ses-enable").addEventListener("click", async () => {
   await setSetting({ record: true }, "Session notes are on");
   loadSessions();
+});
+
+// Updates (PyPI is contacted only when the button is pressed)
+api("/siftctx/api/version").then((v) => { document.getElementById("ver-installed").textContent = v.installed; }).catch(() => {});
+document.getElementById("ver-check").addEventListener("click", async (e) => {
+  const out = document.getElementById("ver-result");
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  out.textContent = "Checking…";
+  try {
+    const v = await api("/siftctx/api/version?check=1");
+    if (v.error) out.textContent = v.error;
+    else if (v.update_available) {
+      out.replaceChildren(document.createTextNode(`${v.latest} is available. Run `), cmdChip("siftctx update"));
+    } else out.textContent = `You have the latest version (${v.installed}).`;
+  } catch (err) { out.textContent = "Couldn't check: " + err.message; }
+  finally { btn.disabled = false; }
 });
 
 // Tabs

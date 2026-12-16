@@ -27,8 +27,8 @@ from importlib import resources
 
 import httpx
 from starlette.applications import Starlette
-from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
+from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 from starlette.routing import Route
@@ -218,13 +218,18 @@ def build_app(
         )
         upstream = await client.send(upstream_req, stream=True)
         headers = {k: v for k, v in upstream.headers.items() if k.lower() not in HOP_BY_HOP}
+
+        async def body():
+            # Close the upstream on every exit, including a dropped connection
+            # mid-stream (Starlette skips background tasks when the body raises).
+            try:
+                async for chunk in upstream.aiter_raw():
+                    yield chunk
+            finally:
+                await upstream.aclose()
+
         # Pass bytes through exactly as received (including any gzip encoding).
-        return StreamingResponse(
-            upstream.aiter_raw(),
-            status_code=upstream.status_code,
-            headers=headers,
-            background=BackgroundTask(upstream.aclose),
-        )
+        return StreamingResponse(body(), status_code=upstream.status_code, headers=headers)
 
     async def compress_api(request: Request) -> Response:
         """POST {"messages"|"input"|"contents": [...]} -> the compressed list and stats."""
@@ -260,7 +265,37 @@ def build_app(
         Route("/siftctx/api/compress", compress_api, methods=["POST"]),
         Route("/{path:path}", proxy, methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]),
     ]
-    return Starlette(routes=routes, lifespan=lifespan)
+    return Starlette(routes=routes, lifespan=lifespan, middleware=[Middleware(CountRequests)])
+
+
+# Requests in flight, for the automatic updater: it only restarts when quiet.
+ACTIVITY = {"active": 0, "last_done": time.time()}
+
+
+def _request_done() -> None:
+    ACTIVITY["active"] = max(0, ACTIVITY["active"] - 1)
+    ACTIVITY["last_done"] = time.time()
+
+
+class CountRequests:
+    """ASGI middleware counting proxied requests in flight. Counting at this layer
+    covers every way a request ends: finished, failed, cancelled or disconnected."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["path"].startswith("/siftctx"):
+            return await self.app(scope, receive, send)
+        ACTIVITY["active"] += 1
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            _request_done()
+
+
+def activity() -> tuple[int, float]:
+    return ACTIVITY["active"], ACTIVITY["last_done"]
 
 
 def _config_mtime() -> float:
@@ -525,6 +560,9 @@ def serve(host: str = "127.0.0.1", port: int = 8787, settings: Settings | None =
     import uvicorn
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
+    from siftctx import update
+
+    update.start_auto_updater(activity)
     uvicorn.run(build_app(settings), host=host, port=port, log_level="warning")
 
 

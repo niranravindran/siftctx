@@ -30,7 +30,8 @@ siftctx dashboard        # dollars and tokens saved, memory, settings
 ```
 
 - **Runs on your machine.** Traffic goes from your agent to the local proxy and
-  then to your provider, using your existing login. No telemetry.
+  then to your provider, using your existing login. No telemetry. The only
+  other request is a once-a-day version check to PyPI (see [Updating](#updating)).
 - **Nothing is lost.** Every compressed result carries a reference. The model
   can call `siftctx_retrieve` to get the full text back, or search it.
 - **Keeps prompt caching working.** Compression is deterministic, so older tool
@@ -79,6 +80,36 @@ download), `tray` (menu bar icon). `siftctx doctor` shows what's installed.
 
 Undo all of it with `siftctx setup --undo`. Your memories and history are kept.
 Run `siftctx` with no command any time to see status and the next steps.
+
+### Updating
+
+```sh
+siftctx update          # upgrade the way you installed it (uv, pipx or pip)
+siftctx update --check  # only check
+```
+
+It restarts the background proxy and tray so the new version is the one
+running. Sessions started with `siftctx wrap` keep the old version until
+they exit.
+
+**Automatic updates are on by default** for the background service
+(`siftctx service install`, which `siftctx setup` runs) when Siftctx was
+installed with uv or pipx. Once a day it requests
+`https://pypi.org/pypi/siftctx/json`; PyPI sees your IP address, as with any
+download, and nothing else is sent. When a new version is out, it waits until
+no agent request is in progress, installs it and restarts. This means a new
+release from PyPI runs on your machine within about a day without you
+reviewing it; turn it off if you'd rather update by hand. In the dashboard's
+Settings, with `SIFTCTX_AUTO_UPDATE=0` or `SIFTCTX_OFFLINE=1`, or:
+
+```toml
+[updates]
+auto = false
+```
+
+Proxies started by `siftctx wrap` or by hand, pip installs into your own
+environments, installs from a local folder and Docker images are never updated
+automatically (and make no PyPI request).
 
 ### Windows
 

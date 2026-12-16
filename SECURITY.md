@@ -30,7 +30,11 @@ We aim to reply within 3 working days.
   It records each change in `~/.siftctx/connected.json`, keeps a backup, and
   `siftctx disconnect` restores the previous values.
 - Request bodies are only written to disk if you set `SIFTCTX_DUMP_DIR`.
-- Siftctx sends no telemetry.
+- Siftctx sends no telemetry. The background service checks
+  `https://pypi.org/pypi/siftctx/json` once a day (PyPI sees your IP address)
+  and, for uv and pipx installs, installs and runs a new release automatically
+  within about a day. Turn this off with `[updates] auto = false` in
+  `~/.siftctx/config.toml`, `SIFTCTX_AUTO_UPDATE=0` or `SIFTCTX_OFFLINE=1`.
 
 ## Supported versions
 
