@@ -337,7 +337,7 @@ def _lock():
     f = open(home_dir() / "update.lock", "a+b")  # noqa: SIM115
     try:
         try:
-            if sys.platform == "win32":
+            if os.name == "nt":
                 import msvcrt
 
                 f.seek(0)

@@ -171,6 +171,7 @@ def test_restart_order_puts_the_proxy_last(monkeypatch, tmp_path):
     from siftctx import service, tray
 
     monkeypatch.setattr(update.sys, "platform", "darwin")
+    monkeypatch.setattr(update.os, "getuid", lambda: 501, raising=False)
     monkeypatch.setattr(tray, "_plist_path", lambda: tmp_path)
     monkeypatch.setattr(service, "_launchd_path", lambda: tmp_path)
     calls = []
