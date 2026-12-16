@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-16)
 
+- Fix: `siftctx --version` and the home screen showed 0.2.1 in 0.2.2 and 0.2.3.
 - Windows support: `siftctx service install` and `siftctx tray --install`
   start the proxy and the system-tray icon at login (per-user Run key, no
   admin rights, no console window); `siftctx setup` adds PowerShell
