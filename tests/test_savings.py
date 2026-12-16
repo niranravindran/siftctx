@@ -67,10 +67,10 @@ def test_tray_leads_with_running_total(monkeypatch, tmp_path):
 
     _log(store, time.time() - 3 * DAY, 1000, 12.0)
     monkeypatch.setattr("siftctx.store.default_store", lambda: store)
-    short, detail = tray.summary_text()
+    short, lines = tray.summary_text()
     assert short == "$12.00"
-    assert "Saved so far (est. at API prices): $12.00" in detail
-    assert "today $0.00" in detail and "/month" in detail
+    assert lines[0] == "Saved so far: $12.00 (est. at API prices)"
+    assert lines[1] == "Today: $0.00" and "a month" in lines[2]
 
 
 def test_dashboard_api_and_stats_include_money(capsys):

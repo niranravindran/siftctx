@@ -37,8 +37,8 @@ def _compact(n: int) -> str:
 LABEL = "dev.siftctx.tray"
 
 
-def summary_text() -> tuple[str, str]:
-    """(short text for the menu bar, longer line for the menu), from the local store."""
+def summary_text() -> tuple[str, list[str]]:
+    """(short text for the menu bar, lines for the menu), from the local store."""
     from siftctx import savings
     from siftctx.store import default_store
 
@@ -48,10 +48,13 @@ def summary_text() -> tuple[str, str]:
         short = money(m["usd"])
     else:
         short = f"{_compact(m['tokens_saved'])} tok"
-    detail = f"Saved so far (est. at API prices): {money(m['usd'])} · today {money(m['usd_today'])}"
+    lines = [
+        f"Saved so far: {money(m['usd'])} (est. at API prices)",
+        f"Today: {money(m['usd_today'])}",
+    ]
     if m["month_estimate"] is not None:
-        detail += f" · ≈{money(m['month_estimate'])}/month at this rate"
-    return short, detail
+        lines.append(f"At this rate: ≈{money(m['month_estimate'])} a month")
+    return short, lines
 
 
 def _on_main_thread(fn) -> None:
@@ -85,16 +88,18 @@ def run(port: int = 8787) -> None:
             "The menu-bar icon needs the 'tray' extra: pip install 'siftctx[tray]'"
         ) from exc
 
-    state = {"label": "Siftctx: starting…"}
+    # The summary lines are clickable (they open the dashboard): a disabled menu
+    # item is drawn in faint grey on macOS and is hard to read.
+    state = {"lines": ["Siftctx: starting…"]}
     url = f"http://127.0.0.1:{port}/siftctx"
 
     def refresh(icon):
         while True:
             try:
-                short, state["label"] = summary_text()
+                short, state["lines"] = summary_text()
             except Exception:
-                short, state["label"] = "", "Siftctx: no data yet"
-            label = state["label"]
+                short, state["lines"] = "", ["Siftctx: no data yet"]
+            label = " · ".join(state["lines"])
 
             def apply(short=short, label=label):
                 icon.title = f"Siftctx · {label}"
@@ -104,9 +109,22 @@ def run(port: int = 8787) -> None:
             _on_main_thread(apply)
             time.sleep(15)
 
+    def open_dashboard():
+        webbrowser.open(url)
+
+    def line(i):
+        return pystray.MenuItem(
+            lambda _item: state["lines"][i] if i < len(state["lines"]) else "",
+            open_dashboard,
+            visible=lambda _item: i < len(state["lines"]),
+        )
+
     menu = pystray.Menu(
-        pystray.MenuItem(lambda _item: state["label"], None, enabled=False),
-        pystray.MenuItem("Open dashboard", lambda: webbrowser.open(url)),
+        line(0),
+        line(1),
+        line(2),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Open dashboard", open_dashboard),
         pystray.MenuItem("Quit", lambda icon: icon.stop()),
     )
     icon = pystray.Icon("siftctx", _icon_image(), "Siftctx", menu)
