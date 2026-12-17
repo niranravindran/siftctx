@@ -139,9 +139,9 @@
   .tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; }
   @media (max-width: 1000px) { .tiles { grid-template-columns: repeat(2, 1fr); } }
   .tile { padding: 16px 18px; }
-  .tile .value { font-size: 26px; font-weight: 650; margin-top: 4px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-  .tile .hint { color: var(--ink-3); font-size: 12px; margin-top: 2px; }
-  .tile.accent .value { color: var(--accent); }
+  .tile .value, #ctx-card .value { font-size: 26px; font-weight: 650; margin-top: 4px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .tile .hint, #ctx-card .hint { color: var(--ink-3); font-size: 12px; margin-top: 2px; }
+  .tile.accent .value, #cache-pct { color: var(--accent); }
 
   /* ---- info buttons and tooltip ---- */
   .info { width: 17px; height: 17px; border-radius: 50%; border: 1px solid var(--axis); background: transparent;
