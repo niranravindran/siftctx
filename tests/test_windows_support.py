@@ -264,8 +264,12 @@ def test_which_finds_programs_outside_the_services_bare_path(monkeypatch, tmp_pa
     from siftctx import oscompat
 
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("PATH", "/usr/bin:/bin")  # what launchd gives the service
-    tool = tmp_path / ".local/bin/uv-test-tool"
+    import os
+    import sys
+
+    monkeypatch.setenv("PATH", os.pathsep.join(["/usr/bin", "/bin"]))  # launchd's bare PATH
+    suffix = ".exe" if sys.platform == "win32" else ""
+    tool = tmp_path / f".local/bin/uv-test-tool{suffix}"
     tool.parent.mkdir(parents=True)
     tool.write_text("#!/bin/sh\n")
     tool.chmod(0o755)
@@ -309,10 +313,10 @@ def test_tool_env_adds_install_folders_to_path(monkeypatch, tmp_path):
     from siftctx import oscompat
 
     monkeypatch.setattr(Path, "home", lambda: tmp_path)
-    monkeypatch.setenv("PATH", "/usr/bin:/bin")
-    (tmp_path / ".nvm/versions/node/v22.1.0/bin").mkdir(parents=True)
     import os
 
+    monkeypatch.setenv("PATH", os.pathsep.join(["/usr/bin", "/bin"]))
+    (tmp_path / ".nvm/versions/node/v22.1.0/bin").mkdir(parents=True)
     path = oscompat.tool_env()["PATH"].split(os.pathsep)
     assert path[:2] == ["/usr/bin", "/bin"]
     assert str(tmp_path / ".nvm/versions/node/v22.1.0/bin") in path
