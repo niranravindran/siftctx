@@ -55,6 +55,7 @@ EDITABLE = [
     ("compression", "protected_tools", list, "Never compress these tools"),
     ("retrieval", "embeddings", bool, "Search stored originals by meaning, not just words"),
     ("updates", "auto", bool, "Update Siftctx automatically"),
+    ("notifications", "limits", bool, "Notify me when a plan's usage limit is close"),
 ]
 
 # Shown under "Show advanced settings": fine-tuning most people never need.
@@ -79,8 +80,11 @@ GROUPS = {
     "retrieval": "Memory and learning",
     "sessions": "Session notes",
     "updates": "Updates",
+    "notifications": "Notifications",
 }
 HELP = {
+    "limits": "A desktop notification at 80% and 95% of a 5-hour or weekly limit, and when "
+    "one is reached, so you can switch accounts in time. Shown by the menu-bar or tray icon.",
     "concise": "Adds a short instruction asking for brief answers. Fewer output tokens; "
     "answers get terser.",
     "inject_memories": "Adds your saved memories for the project to each conversation, so "
@@ -165,7 +169,7 @@ def _default(section: str, key: str, kind: type):
         if key == "protected_tools":
             return []  # added to the built-in list, which isn't editable
         return value
-    return key in ("detect_corrections", "auto")
+    return key in ("detect_corrections", "auto", "limits")
 
 
 def current_settings() -> dict:

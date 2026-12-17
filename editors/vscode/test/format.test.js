@@ -81,3 +81,19 @@ test("sparkline keeps the current hour on a 25-hour day and handles half-hour zo
   assert.strictEqual(line.length, 25);
   assert.strictEqual(line[24], "█");
 });
+
+test("an alert shows in the status bar and the hover, escaped", () => {
+  const view = describe({
+    summary: {},
+    since: Math.floor(Date.now() / 1000) - 3600,
+    series: [],
+    money: { tokens_saved_today: 1000 },
+    session: { since: 1, tokens_saved: 5000 },
+    alerts: [{ account: "Claude Code · *work*", window: "5-hour", used: 0.93, level: "high" }],
+  });
+  assert.equal(view.warn, true);
+  assert.match(view.text, /93% of limit/);
+  assert.match(view.tooltip, /Claude Code · \\\*work\\\*: 93% of the 5\\-hour limit used/);
+  assert.match(view.tooltip, /command:siftctx.openAccounts/);
+  assert.match(view.tooltip, /\| \*\*5\.0K\*\* \|/);
+});

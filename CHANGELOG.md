@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- Usage-limit alerts: at 80% and 95% of a Claude plan's 5-hour or weekly limit,
+  and when it's hit, a desktop notification (once each) and a warning with a
+  **Switch account** link in the dashboard, the menu-bar panel and the VS Code
+  status bar. Settings → Notifications turns them off.
+- Windows and Linux tray: the icon shows today's tokens saved; clicking it
+  opens the same details panel as on macOS, in a small window. Windows shows a
+  one-time tip on keeping the icon visible.
+- Dashboard: **Where your tokens go** (system prompt, tool definitions,
+  conversation and what was removed, per average request) and the share of
+  input served from the provider's prompt cache.
+- "This session" savings (all agents, since the last 30-minute break) in the
+  menu-bar panel and VS Code hover.
+- The dashboard can be installed as an app from Chrome or Edge.
+- Faster: screenshots in the history are shrunk once instead of every turn,
+  statistics read on their own database connection (WAL), and large requests
+  are parsed with orjson. In one local measurement, a real 383k-token
+  conversation went from about 250 ms to about 80 ms per turn; `siftctx perf`
+  shows yours.
+- Fix: tool results with no content are no longer sent on with `"content": null`.
+- VS Code extension 0.3.0: limit warning and this session in the hover;
+  publishing workflow for Open VSX and the Visual Studio Marketplace.
+- GitHub: CodeQL scanning and Dependabot.
+
 - Help: the dashboard's Guide has a "Several accounts" section (adding more
   accounts, switching, sharing), and `siftctx --help`, `siftctx accounts
   --help` and the `siftctx` home screen show how to add and switch accounts.

@@ -38,7 +38,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv build
       - name: Dashboard is packaged
-        run: unzip -l dist/*.whl | grep -q "siftctx/dashboard.html" && unzip -l dist/*.whl | grep -q "siftctx/popover.html" && unzip -l dist/*.whl | grep -q "siftctx/vscode/extension.js"
+        run: unzip -l dist/*.whl | grep -q "siftctx/dashboard.html" && unzip -l dist/*.whl | grep -q "siftctx/popover.html" && unzip -l dist/*.whl | grep -q "siftctx/app-icon.png" && unzip -l dist/*.whl | grep -q "siftctx/vscode/extension.js"
 
   sdk-typescript:
     runs-on: ubuntu-latest

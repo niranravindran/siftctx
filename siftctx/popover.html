@@ -34,7 +34,7 @@
   .bars span.empty { background: var(--line); }
   .bars span.later { opacity: .35; }
   .axis { display: flex; justify-content: space-between; font-size: 10px; color: var(--dim); margin-top: 3px; }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
   .grid .card { padding: 11px 12px; }
   .grid .num { font-size: 19px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
   .tools { margin-top: 8px; }
@@ -42,6 +42,9 @@
   .tools .row b { font-weight: 600; font-variant-numeric: tabular-nums; }
   .money { margin-top: 10px; font-size: 11.5px; color: var(--dim); text-align: center; }
   footer { display: flex; gap: 8px; margin-top: 14px; }
+  .alert { border-left: 3px solid #f59e0b; font-size: 12.5px; line-height: 1.4; cursor: pointer; }
+  .alert.limit { border-left-color: #dc2626; }
+  .alert b { display: block; font-size: 13px; }
   button { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: 999px;
            height: 36px; padding: 0 14px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
   button:hover { filter: brightness(1.08); }
@@ -61,6 +64,7 @@
 </header>
 
 <div id="on">
+  <div class="card alert hidden" id="alert"></div>
   <div class="card hero">
     <div class="label">Tokens saved today</div>
     <div class="big" id="today">–</div>
@@ -69,8 +73,9 @@
     <div class="axis"><span>00:00</span><span>12:00</span><span>24:00</span></div>
   </div>
   <div class="grid">
-    <div class="card"><div class="label">Tokens saved, all time</div><div class="num" id="total">–</div></div>
-    <div class="card"><div class="label">Results compressed today</div><div class="num" id="results">–</div></div>
+    <div class="card"><div class="label">This session</div><div class="num" id="session">–</div></div>
+    <div class="card"><div class="label">All time</div><div class="num" id="total">–</div></div>
+    <div class="card"><div class="label">Results today</div><div class="num" id="results">–</div></div>
   </div>
   <div class="card tools" id="tools-card">
     <div class="label">Most saved today</div>
@@ -117,8 +122,16 @@ function act(name) {
   const bridge = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.siftctx;
   if (name === "refresh") return load();
   if (bridge) return bridge.postMessage(name);
-  if (name === "dashboard") location.href = "/siftctx";
-  if (name === "settings") location.href = "/siftctx#settings";
+  // A small window (Windows / Linux tray): open the dashboard in a full browser window.
+  if (name === "dashboard") window.open("/siftctx", "_blank");
+  if (name === "accounts") window.open("/siftctx#accounts", "_blank");
+  if (name === "settings") window.open("/siftctx#settings", "_blank");
+  if (name === "quit") window.close();
+}
+$("alert").addEventListener("click", () => act("accounts"));
+if (!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.siftctx)) {
+  const q = document.querySelector('button[data-act="quit"]');
+  q.title = "Close"; q.setAttribute("aria-label", "Close");
 }
 document.querySelectorAll("button[data-act]").forEach((b) => b.addEventListener("click", () => act(b.dataset.act)));
 
@@ -174,6 +187,19 @@ async function load() {
     : "Nothing compressed yet today";
   bars(d.series, d.since);
   $("total").textContent = tokens(m.tokens_saved);
+  const ses = d.session || {};
+  $("session").textContent = ses.since ? tokens(ses.tokens_saved) : "–";
+  $("session").title = ses.since ? "All agents since " + new Date(ses.since * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) + " (a 30-minute break starts a new session)" : "All agents, since the last 30-minute break. No requests in the last 30 minutes.";
+  const a = (d.alerts || [])[0];
+  $("alert").classList.toggle("hidden", !a);
+  if (a) {
+    $("alert").classList.toggle("limit", a.level === "limit");
+    const title = a.level === "limit" ? `${a.account}: ${a.window.toLowerCase()} limit reached`
+      : `${a.account}: ${Math.round(a.used * 100)}% of ${a.window.toLowerCase()} limit`;
+    const b = document.createElement("b");
+    b.textContent = title;
+    $("alert").replaceChildren(b, "Click to switch account in the dashboard.");
+  }
   $("results").textContent = s.results_compressed.toLocaleString();
 
   const top = d.by_tool.filter((t) => t.saved > 0).slice(0, 3);

@@ -313,3 +313,13 @@ def test_macos_tray_uses_the_popover(monkeypatch):
     monkeypatch.setattr(tray_mac, "run", lambda port: calls.append(port))
     tray.run(9001)
     assert calls == [9001]
+
+
+def test_dashboard_can_be_installed_as_an_app():
+    c = _client()
+    m = c.get("/siftctx/manifest.webmanifest").json()
+    assert m["start_url"] == "/siftctx" and m["display"] == "standalone"
+    icon = c.get("/siftctx/app-icon.png")
+    assert icon.status_code == 200 and icon.content[:4] == b"\x89PNG"
+    assert 'rel="manifest"' in c.get("/siftctx").text
+    assert _client(host="evil.example").get("/siftctx/manifest.webmanifest").status_code == 403

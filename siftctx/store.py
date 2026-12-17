@@ -81,6 +81,13 @@ _MIGRATIONS = [
     ("request_log", "project", "TEXT"),
     ("request_log", "usd_saved", "REAL"),
     ("request_log", "profile", "TEXT"),
+    # What filled the request, and the provider's own usage figures for it.
+    ("request_log", "system_tokens", "INTEGER"),
+    ("request_log", "tools_tokens", "INTEGER"),
+    ("request_log", "input_tokens", "INTEGER"),
+    ("request_log", "cache_read", "INTEGER"),
+    ("request_log", "cache_write", "INTEGER"),
+    ("request_log", "output_tokens", "INTEGER"),
 ]
 
 
@@ -95,13 +102,23 @@ class Store:
     def __init__(self, path: Path | None = None):
         self.path = Path(path) if path else home_dir() / "store.db"
         self._lock = threading.Lock()
-        self._conn = sqlite3.connect(self.path, check_same_thread=False)
+        self._conn = sqlite3.connect(self.path, check_same_thread=False, timeout=10)
+        # WAL: the dashboard, MCP server and CLI can read while the proxy writes.
+        try:
+            self._conn.execute("PRAGMA journal_mode=WAL")
+            self._conn.execute("PRAGMA synchronous=NORMAL")
+        except sqlite3.DatabaseError:
+            pass  # e.g. a filesystem without shared memory; the default journal works
         self._conn.executescript(_SCHEMA)
         for table, column, kind in _MIGRATIONS:
             cols = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}
             if column not in cols:
                 self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
         self._conn.commit()
+        # Statistics read on their own connection, so a dashboard refresh doesn't
+        # hold up the proxy's writes (which happen while a request waits).
+        self._rlock = threading.Lock()
+        self._read = sqlite3.connect(self.path, check_same_thread=False, timeout=10)
 
     def execute(self, sql: str, params=()) -> list[tuple]:
         """Run one statement under the store's lock and commit; returns all rows."""
@@ -159,13 +176,17 @@ class Store:
         project: str = "",
         usd_saved: float | None = None,
         profile: str = "",
-    ) -> None:
+        system_tokens: int | None = None,
+        tools_tokens: int | None = None,
+    ) -> int:
+        """Log a request; returns its row id (for `set_usage` once the reply is in)."""
         now = time.time()
         with self._lock:
-            self._conn.execute(
+            cur = self._conn.execute(
                 "INSERT INTO request_log (ts, agent, upstream, model, tokens_before,"
-                " tokens_after, items, latency_ms, project, usd_saved, profile)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " tokens_after, items, latency_ms, project, usd_saved, profile,"
+                " system_tokens, tools_tokens)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     now,
                     agent,
@@ -178,8 +199,11 @@ class Store:
                     project,
                     usd_saved,
                     profile,
+                    system_tokens,
+                    tools_tokens,
                 ),
             )
+            row = cur.lastrowid
             self._conn.executemany(
                 "INSERT INTO item_log VALUES (?, ?, ?, ?, ?, ?, ?)",
                 [
@@ -188,30 +212,98 @@ class Store:
                 ],
             )
             self._conn.commit()
+        return row
+
+    def set_usage(self, row: int, usage: dict) -> None:
+        """The provider's token counts for a logged request (input, cache, output)."""
+        cols = ("input_tokens", "cache_read", "cache_write", "output_tokens")
+        values = [usage.get(c) for c in cols]
+        if row is None or all(v is None for v in values):
+            return
+        with self._lock:
+            self._conn.execute(
+                "UPDATE request_log SET input_tokens = ?, cache_read = ?, cache_write = ?,"
+                " output_tokens = ? WHERE rowid = ?",
+                (*values, row),
+            )
+            self._conn.commit()
+
+    def context(self, since: float = 0.0) -> dict:
+        """What filled requests on average, and how much the prompt cache served."""
+        with self._rlock:
+            r = self._read.execute(
+                "SELECT COUNT(*), AVG(system_tokens), AVG(tools_tokens),"
+                " AVG(tokens_after), AVG(tokens_before - tokens_after)"
+                " FROM request_log WHERE ts >= ? AND system_tokens IS NOT NULL",
+                (since,),
+            ).fetchone()
+            u = self._read.execute(
+                "SELECT COUNT(*), COALESCE(SUM(input_tokens),0), COALESCE(SUM(cache_read),0),"
+                " COALESCE(SUM(cache_write),0), COALESCE(SUM(output_tokens),0)"
+                " FROM request_log WHERE ts >= ? AND input_tokens IS NOT NULL",
+                (since,),
+            ).fetchone()
+        n, system, tools, conv, saved = r
+        un, inp, read, write, out = u
+        total_in = inp + read + write
+        return {
+            "requests": n,
+            "avg": {
+                "system": round(system or 0),
+                "tools": round(tools or 0),
+                "conversation": round(conv or 0),
+                "saved": round(saved or 0),
+            },
+            "usage_requests": un,
+            "input_tokens": inp,
+            "cache_read": read,
+            "cache_write": write,
+            "output_tokens": out,
+            "cache_hit_percent": round(100 * read / total_in, 1) if total_in else None,
+        }
+
+    def current_session(self, gap: float = 1800.0, now: float | None = None) -> dict:
+        """Savings since the last break of `gap` seconds without requests."""
+        now = time.time() if now is None else now
+        with self._rlock:
+            rows = self._read.execute(
+                "SELECT ts, tokens_before - tokens_after FROM request_log"
+                " WHERE ts >= ? ORDER BY ts DESC",
+                (now - 86400,),
+            ).fetchall()
+        if not rows or now - rows[0][0] > gap:
+            return {"since": None, "requests": 0, "tokens_saved": 0}
+        start, saved, count = rows[0][0], 0, 0
+        prev = rows[0][0]
+        for ts, s in rows:
+            if prev - ts > gap:
+                break
+            start, saved, count, prev = ts, saved + (s or 0), count + 1, ts
+        return {"since": start, "requests": count, "tokens_saved": saved}
 
     def stats(self, since: float = 0.0, project: str | None = None) -> dict:
         where, params = "ts >= ?", [since]
         if project:
             where += " AND project = ?"
             params.append(project)
-        with self._lock:
-            n, before, after, usd = self._conn.execute(
+        with self._rlock:
+            n, before, after, usd = self._read.execute(
                 "SELECT COUNT(*), COALESCE(SUM(tokens_before),0), COALESCE(SUM(tokens_after),0),"
                 f" COALESCE(SUM(usd_saved),0) FROM request_log WHERE {where}",
                 params,
             ).fetchone()
-            unpriced = self._conn.execute(
+            unpriced = self._read.execute(
                 "SELECT COALESCE(NULLIF(model,''),'(unknown)'), SUM(tokens_before - tokens_after)"
                 f" FROM request_log WHERE {where} AND usd_saved IS NULL"
                 " AND tokens_before > tokens_after GROUP BY 1 ORDER BY 2 DESC LIMIT 10",
                 params,
             ).fetchall()
-            compressed, tool_before, tool_after = self._conn.execute(
+            compressed, tool_before, tool_after = self._read.execute(
                 "SELECT COUNT(*), COALESCE(SUM(tokens_before),0), COALESCE(SUM(tokens_after),0)"
                 " FROM item_log WHERE ts >= ?",
                 (since,),
             ).fetchone()
-            originals = self._conn.execute("SELECT COUNT(*) FROM originals").fetchone()[0]
+            originals = self._read.execute("SELECT COUNT(*) FROM originals").fetchone()[0]
         return {
             "requests": n,
             "tokens_before": before,
@@ -232,8 +324,8 @@ class Store:
 
     def saved_by_model(self, since: float = 0.0) -> list[tuple[str, int]]:
         """Tokens removed per model, for pricing at list rates."""
-        with self._lock:
-            return self._conn.execute(
+        with self._rlock:
+            return self._read.execute(
                 "SELECT COALESCE(model,''), SUM(tokens_before - tokens_after) FROM request_log"
                 " WHERE ts >= ? AND tokens_before > tokens_after GROUP BY 1",
                 (since,),
@@ -241,8 +333,8 @@ class Store:
 
     def money_totals(self, since: float = 0.0) -> tuple[float, int]:
         """(USD saved, tokens saved) since a time: a light query for frequent refreshes."""
-        with self._lock:
-            usd, saved = self._conn.execute(
+        with self._rlock:
+            usd, saved = self._read.execute(
                 "SELECT COALESCE(SUM(usd_saved),0), COALESCE(SUM(tokens_before - tokens_after),0)"
                 " FROM request_log WHERE ts >= ?",
                 (since,),
@@ -251,8 +343,8 @@ class Store:
 
     def usage_by_account(self) -> dict[str, dict]:
         """Per agent and account ("claude", "claude:work"): requests, savings, last use."""
-        with self._lock:
-            rows = self._conn.execute(
+        with self._rlock:
+            rows = self._read.execute(
                 f"SELECT {_AGENT_LABEL}, COUNT(*), SUM(tokens_before - tokens_after),"
                 " COALESCE(SUM(usd_saved), 0), MAX(ts) FROM request_log GROUP BY 1"
             ).fetchall()
@@ -262,15 +354,15 @@ class Store:
         }
 
     def first_request_ts(self) -> float | None:
-        with self._lock:
-            return self._conn.execute("SELECT MIN(ts) FROM request_log").fetchone()[0]
+        with self._rlock:
+            return self._read.execute("SELECT MIN(ts) FROM request_log").fetchone()[0]
 
     def perf(self, since: float = 0.0) -> dict:
         """Compression latency (time Siftctx adds before forwarding a request)."""
-        with self._lock:
+        with self._rlock:
             rows = [
                 r[0]
-                for r in self._conn.execute(
+                for r in self._read.execute(
                     "SELECT latency_ms FROM request_log WHERE ts >= ? AND latency_ms IS NOT NULL"
                     " ORDER BY latency_ms",
                     (since,),
@@ -293,8 +385,8 @@ class Store:
 
     def dashboard(self, since: float, bucket_seconds: int) -> dict:
         """Everything the dashboard shows, for requests at or after `since`."""
-        q = self._conn.execute
-        with self._lock:
+        q = self._read.execute
+        with self._rlock:
             series = q(
                 "SELECT CAST(ts / ? AS INTEGER) * ? AS b, COUNT(*),"
                 " SUM(tokens_before), SUM(tokens_after), COALESCE(SUM(usd_saved),0)"

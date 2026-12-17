@@ -320,3 +320,40 @@ def test_tool_env_adds_install_folders_to_path(monkeypatch, tmp_path):
     path = oscompat.tool_env()["PATH"].split(os.pathsep)
     assert path[:2] == ["/usr/bin", "/bin"]
     assert str(tmp_path / ".nvm/versions/node/v22.1.0/bin") in path
+
+
+def test_tray_icon_text_fits_a_tray_icon():
+    from siftctx.tray import _icon_image, icon_text
+
+    cases = {
+        0: "0",
+        950: "950",
+        9_999: "10K",
+        12_345: "12K",
+        999_999: "1.0M",
+        6_712_000: "6.7M",
+        9_960_000: "10M",
+        23_000_000: "23M",
+    }
+    assert {n: icon_text(n) for n in cases} == cases
+    assert _icon_image("6.7M").size == (64, 64)
+
+
+def test_details_panel_opens_as_a_small_app_window(monkeypatch):
+    from siftctx import tray
+
+    monkeypatch.setattr(tray, "_app_browser", lambda: "/usr/bin/msedge")
+    monkeypatch.setattr(tray, "_work_area", lambda: (0, 0, 1920, 1040))
+    cmd = tray.panel_command(8787)
+    assert cmd[1] == "--app=http://127.0.0.1:8787/siftctx/popover"
+    assert "--window-position=1528,428" in cmd
+
+
+def test_notifications_pass_text_as_arguments(monkeypatch):
+    from siftctx import notify
+
+    seen = []
+    monkeypatch.setattr(notify.subprocess, "run", lambda cmd, **kw: seen.append(cmd))
+    monkeypatch.setattr(notify.sys, "platform", "darwin")
+    notify.send('a "quoted" title', "body; rm -rf ~")
+    assert seen[-1][0] == "osascript" and seen[-1][-2:] == ['a "quoted" title', "body; rm -rf ~"]

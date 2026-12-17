@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Siftctx dashboard</title>
+<link rel="manifest" href="/siftctx/manifest.webmanifest">
+<link rel="icon" href="/siftctx/app-icon.png">
+<meta name="theme-color" content="#257de0">
 <style>
   :root {
     color-scheme: light;
@@ -243,6 +246,18 @@
   .login .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); flex: none; }
   .login.out .dot { background: var(--warn); }
   .login .who { font-weight: 600; }
+  .alert-banner { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    border-left: 4px solid var(--warn); }
+  .alert-banner.limit { border-left-color: #dc2626; }
+  .alert-banner p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .stack { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--grid); margin: 12px 0 10px; }
+  .stack span { display: block; height: 100%; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .legend b { color: var(--text); font-weight: 600; }
+  .ctx-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 760px) { .ctx-grid { grid-template-columns: 1fr; } }
+  .ctx-tip { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
   .limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 16px; margin: 10px 0 4px; max-width: 560px; }
   .limit-head { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink-2); }
   .limit-head b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -345,6 +360,7 @@
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M7.8 7.8a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .8-1 1.5v.4" stroke-linecap="round"/><circle cx="10" cy="14.2" r=".6" fill="currentColor"/></svg>
         <span>Guide</span>
       </button>
+      <button class="icon-btn" id="install-btn" type="button" hidden title="Open the dashboard in its own window, with a taskbar or Dock icon">Install app</button>
       <button class="icon-btn" id="theme-btn" type="button" title="Theme"></button>
     </div>
   </div>
@@ -353,6 +369,10 @@
 <main id="app">
 <!-- ================================================================ Savings -->
 <div data-tab="savings">
+  <section class="card alert-banner" id="limit-alert" hidden role="status">
+    <div><strong id="limit-alert-title"></strong><p id="limit-alert-sub"></p></div>
+    <a class="btn small" href="#accounts">Switch account</a>
+  </section>
   <section class="card onboard" id="get-started" hidden>
     <div class="card-head">
       <div><h2>Get started</h2><p id="onboard-sub">A few steps and Siftctx starts saving on every request.</p></div>
@@ -409,6 +429,25 @@
       <div class="value" id="results">–</div><div class="hint" id="originals">&nbsp;</div></div>
     <div class="card tile"><div class="label">Time added <button class="info" type="button" data-info="latency">i</button></div>
       <div class="value" id="latency">–</div><div class="hint">median per request</div></div>
+  </section>
+
+  <section class="card full" id="ctx-card">
+    <div class="card-head">
+      <div><h2>Where your tokens go <button class="info" type="button" data-info="context">i</button></h2>
+        <p>An average request in this range, by part</p></div>
+    </div>
+    <div class="ctx-grid">
+      <div>
+        <div class="stack" id="ctx-stack" aria-hidden="true"></div>
+        <div class="legend" id="ctx-legend"></div>
+        <p class="ctx-tip" id="ctx-tip"></p>
+      </div>
+      <div>
+        <div class="label">Served from the prompt cache <button class="info" type="button" data-info="cache">i</button></div>
+        <div class="value" id="cache-pct">–</div>
+        <div class="hint" id="cache-sub">&nbsp;</div>
+      </div>
+    </div>
   </section>
 
   <section class="card full chart" id="c-time">
@@ -699,6 +738,8 @@ const INFO = {
   "saved": ["Tokens saved", "Tokens removed from requests in this range, and their share of everything your agents sent. Most of a request is the system prompt and your conversation, which Siftctx leaves alone."],
   "requests": ["Requests", "Requests your agents sent to providers through Siftctx in this range."],
   "results": ["Results compressed", "Tool results that were big enough to compress. Their originals are stored so agents can fetch them back."],
+  "context": ["Where your tokens go", "What an average request carried: the agent's own system prompt and tool definitions (sent with every request, and the same each time; anything Siftctx adds is counted under conversation), your conversation as it was sent after compression, and what Siftctx removed. Counted by Siftctx before forwarding; new requests only."],
+  "cache": ["Prompt cache", "Share of input tokens the provider served from its prompt cache, read from the usage figures in its replies. Cached input costs much less than normal input (a tenth on Claude), so a high figure is good. Siftctx compresses each result the same way every turn so the cache keeps hitting."],
   "latency": ["Time added", "Median time Siftctx adds before forwarding a request. Model responses take seconds; this is usually milliseconds."],
 };
 
@@ -1008,10 +1049,69 @@ function renderMoney(mo, s) {
   }
 }
 
+function renderAlerts(alerts) {
+  const box = document.getElementById("limit-alert");
+  const a = (alerts || [])[0];
+  box.hidden = !a;
+  if (!a) return;
+  box.classList.toggle("limit", a.level === "limit");
+  const pctUsed = Math.round(a.used * 100);
+  document.getElementById("limit-alert-title").textContent = a.level === "limit"
+    ? `${a.account}: ${a.window.toLowerCase()} limit reached`
+    : `${a.account}: ${pctUsed}% of the ${a.window.toLowerCase()} limit used`;
+  const reset = a.reset ? "Resets " + new Date(a.reset * 1000).toLocaleString(undefined,
+    { weekday: "short", hour: "2-digit", minute: "2-digit" }) + ". " : "";
+  const more = alerts.length > 1 ? ` ${alerts.length - 1} more in Accounts.` : "";
+  document.getElementById("limit-alert-sub").textContent =
+    reset + "Switch to another account to keep working." + more;
+}
+
+const CTX_PARTS = [
+  ["system", "System prompt", "#64748b"],
+  ["tools", "Tool definitions", "#a855f7"],
+  ["conversation", "Conversation (as sent)", "var(--series)"],
+  ["saved", "Removed by Siftctx", "var(--good)"],
+];
+function renderContext(c) {
+  const stack = document.getElementById("ctx-stack");
+  const legend = document.getElementById("ctx-legend");
+  const tip = document.getElementById("ctx-tip");
+  if (!c || !c.requests) {
+    stack.replaceChildren();
+    legend.replaceChildren(el("span", {}, "Shown for requests made after this update."));
+    tip.textContent = "";
+  } else {
+    const total = CTX_PARTS.reduce((t, [k]) => t + (c.avg[k] || 0), 0) || 1;
+    stack.replaceChildren(...CTX_PARTS.map(([k, label, color]) => {
+      const s = el("span", { title: `${label}: ${compact(c.avg[k])} tokens` });
+      s.style.width = (100 * (c.avg[k] || 0) / total) + "%";
+      s.style.background = color;
+      return s;
+    }));
+    legend.replaceChildren(...CTX_PARTS.map(([k, label, color]) => {
+      const item = el("span");
+      const dot = el("i");
+      dot.style.background = color;
+      item.append(dot, label + " ", el("b", {}, compact(c.avg[k] || 0)));
+      return item;
+    }));
+    const sent = c.avg.system + c.avg.tools + c.avg.conversation;
+    tip.textContent = sent && c.avg.tools / sent > 0.2
+      ? `Tool definitions are ${Math.round(100 * c.avg.tools / sent)}% of each request. Turning off MCP servers you don't use in a project makes every request smaller.`
+      : "";
+  }
+  document.getElementById("cache-pct").textContent = c && c.cache_hit_percent != null ? Math.round(c.cache_hit_percent) + "%" : "–";
+  document.getElementById("cache-sub").textContent = c && c.usage_requests
+    ? `${compact(c.cache_read)} of ${compact(c.input_tokens + c.cache_read + c.cache_write)} input tokens`
+    : "from providers' usage figures";
+}
+
 function render() {
   const d = state.data;
   if (!d) return;
   const s = d.summary;
+  renderAlerts(d.alerts);
+  renderContext(d.context);
   renderMoney(d.money, s);
   renderOnboarding();
 
@@ -1809,6 +1909,20 @@ function showTab() {
   if (LOADERS[tab]) LOADERS[tab]();
   if (tab === "savings") render();
 }
+// Chrome and Edge offer to install the dashboard as an app (own window and icon).
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  document.getElementById("install-btn").hidden = false;
+});
+document.getElementById("install-btn").addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice.catch(() => {});
+  installPrompt = null;
+  document.getElementById("install-btn").hidden = true;
+});
 window.addEventListener("hashchange", showTab);
 showTab();
 loadLearned();

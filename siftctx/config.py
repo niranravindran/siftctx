@@ -23,6 +23,9 @@ Every key is optional. Example:
     [updates]
     auto = true               # check PyPI once a day; install new versions when quiet
 
+    [notifications]
+    limits = true             # notify at 80% and 95% of a plan's usage limit
+
     [steering]
     concise = false           # ask the model for shorter answers
     inject_memories = false   # add saved memories for the project to the system prompt
@@ -58,6 +61,7 @@ SECTIONS = (
     "learning",
     "sessions",
     "updates",
+    "notifications",
     "upstreams",
     "pricing",
 )
@@ -71,6 +75,7 @@ class Config:
     learning: dict[str, Any] = field(default_factory=dict)
     sessions: dict[str, Any] = field(default_factory=dict)
     updates: dict[str, Any] = field(default_factory=dict)
+    notifications: dict[str, Any] = field(default_factory=dict)
     upstreams: dict[str, str] = field(default_factory=dict)
     pricing: dict[str, Any] = field(default_factory=dict)
     path: Path | None = None
@@ -107,6 +112,7 @@ def load(path: Path | None = None) -> Config:
         learning=dict(data.get("learning", {})),
         sessions=dict(data.get("sessions", {})),
         updates=dict(data.get("updates", {})),
+        notifications=dict(data.get("notifications", {})),
         upstreams={k: str(v).rstrip("/") for k, v in data.get("upstreams", {}).items()},
         pricing=dict(data.get("pricing", {})),
         path=path,

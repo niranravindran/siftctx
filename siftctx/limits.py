@@ -134,3 +134,73 @@ def latest(label: str, now: float | None = None) -> dict | None:
     if item.get("status") == "rejected" and claim and claim in expired:
         item["status"] = "allowed"
     return item
+
+
+# ---------------------------------------------------------------- alerts
+
+WARN_AT = 0.8
+HIGH_AT = 0.95
+
+
+def account_name(label: str) -> str:
+    """'claude' -> 'Claude Code (normal login)', 'claude:work' -> 'Claude Code · work'."""
+    agent, _, profile = label.partition(":")
+    names = {"claude": "Claude Code", "codex": "Codex", "gemini": "Gemini CLI"}
+    name = names.get(agent, agent)
+    return f"{name} · {profile}" if profile else f"{name} (normal login)"
+
+
+def alerts(now: float | None = None) -> list[dict]:
+    """Accounts close to (80%, 95%) or at a plan usage limit, most urgent first.
+
+    `key` names one alert (account, window, reset time and level), so a notifier
+    can tell each one once instead of every time it polls.
+    """
+    now = time.time() if now is None else now
+    with _lock:
+        labels = sorted(_load())
+    out = []
+    for label in labels:
+        item = latest(label, now)
+        if not item:
+            continue
+        claim = {"five_hour": "5h", "seven_day": "7d"}.get(item.get("claim", ""))
+        for w in item.get("windows", []):
+            used = float(w.get("used") or 0)
+            rejected = item.get("status") == "rejected" and claim == w.get("key")
+            if rejected or used >= 1:
+                level = "limit"
+            elif used >= HIGH_AT:
+                level = "high"
+            elif used >= WARN_AT:
+                level = "warn"
+            else:
+                continue
+            out.append(
+                {
+                    "label": label,
+                    "account": account_name(label),
+                    "window": w.get("label", w.get("key", "")),
+                    "used": round(used, 3),
+                    "reset": w.get("reset"),
+                    "level": level,
+                    "key": f"{label}|{w.get('key')}|{int(w.get('reset') or 0)}|{level}",
+                }
+            )
+    rank = {"limit": 0, "high": 1, "warn": 2}
+    return sorted(out, key=lambda a: (rank[a["level"]], -a["used"], a["label"]))
+
+
+def alert_text(a: dict) -> tuple[str, str]:
+    """(title, body) for a notification."""
+    pct = round(a["used"] * 100)
+    when = ""
+    if a.get("reset"):
+        when = " Resets " + time.strftime("%a %H:%M", time.localtime(a["reset"])) + "."
+    if a["level"] == "limit":
+        title = f"{a['account']}: {a['window']} limit reached"
+        body = f"Switch to another account from the Siftctx dashboard.{when}"
+    else:
+        title = f"{a['account']}: {pct}% of the {a['window'].lower()} limit used"
+        body = f"You can switch accounts from the Siftctx dashboard.{when}"
+    return title, body

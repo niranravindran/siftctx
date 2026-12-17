@@ -341,10 +341,23 @@ tokens, `[input, cache read]`); the dashboard lists models without a price:
 "gpt-5" = [1.25, 0.125]   # applies to any model name containing "gpt-5"
 ```
 
-On macOS, clicking the menu-bar icon (`siftctx tray --install`) opens a panel
-with tokens saved today, an hourly chart, all-time tokens and the tools that
-saved most; right-click for the menu. On Windows the tray menu shows money saved
-so far and today.
+On macOS the menu bar shows today's tokens saved (`siftctx tray --install`);
+clicking it opens a panel with an hourly chart, this session, all-time tokens
+and the tools that saved most; right-click for the menu. On Windows and Linux
+the tray icon itself shows today's figure (`6.7M`), its tooltip has the
+details, and clicking it (on Linux: choosing **Show details** from its menu)
+opens the same panel in a small window (Edge or Chrome in app mode, otherwise
+your browser). Windows 11 hides new tray icons
+under the **^** arrow; to keep it visible, turn Siftctx on in Settings →
+Personalization → Taskbar → Other system tray icons.
+
+When a Claude plan's 5-hour or weekly limit reaches 80% or 95%, or is hit, the
+tray shows a desktop notification once, and the dashboard, the panel and the
+VS Code status bar show a warning with a **Switch account** link. Turn the
+notifications off in Settings → Notifications.
+
+Chrome and Edge can install the dashboard as an app with its own window and
+taskbar or Dock icon: use **Install app** at the top of the dashboard.
 
 `siftctx wrap claude` shows savings in Claude Code's status bar
 (`siftctx ↓ $0.38 saved this session | $4.10 today`), unless you already have
@@ -512,10 +525,19 @@ than standard.
 ### Performance
 
 Agents resend the whole conversation on every turn. Siftctx remembers what it
-has already compressed, so only new tool output costs time. In a test with a
-6 MB, 300-message conversation, the first pass took about 700 ms and each
-later turn about 20 ms. `siftctx perf` shows the real numbers for your
-sessions.
+has already compressed (text and images), so only new tool output costs time.
+In one local measurement on a real 383,000-token Claude Code conversation
+(3.6 MB, with screenshots, replayed through `process_request` on an M-series
+Mac), each turn took about 80 ms, down from about 250 ms before images were
+cached. Your numbers depend on your conversations and machine.
+`siftctx perf` and the dashboard's **Time added** tile show the real numbers
+for your sessions. The test suite fails if a 60-turn session takes more than
+a few seconds to compress, so a change that redoes work every turn is caught.
+
+The dashboard's **Where your tokens go** card shows what an average request
+carried (system prompt, tool definitions, conversation, what Siftctx removed)
+and how much of the input the provider served from its prompt cache, read from
+the usage figures in its replies.
 
 `siftctx bench` runs the compressors on generated sample outputs. These are
 repetitive by design, so expect lower savings on real output:
@@ -527,6 +549,23 @@ repetitive by design, so expect lower savings on real output:
 | grep results, 1,500 matches | 97% | yes |
 | Source file, 120 functions | 72% | yes |
 | Long document, 40 paragraphs | 92% | yes |
+
+## Works well with
+
+Siftctx shrinks tool output. Other free tools cut different tokens and can run
+alongside it:
+
+- **Code lookup** — [Serena](https://github.com/oraios/serena) or a code index
+  lets the agent read one function instead of whole files.
+- **Library docs** — [Context7](https://github.com/upstash/context7) fetches
+  current docs, which saves turns spent on outdated APIs.
+- **Office files** — [MarkItDown](https://github.com/microsoft/markitdown)
+  turns PDF, Word and Excel into Markdown before the agent reads them.
+- **Usage reports** — [ccusage](https://github.com/ryoppippi/ccusage) reads
+  Claude Code's own logs, a second opinion on what you spent.
+
+Don't run two compressing proxies in a row: each would rewrite the other's
+output and the prompt cache would hit less often.
 
 ## Configuration
 

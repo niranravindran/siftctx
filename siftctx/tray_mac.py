@@ -8,6 +8,7 @@ macOS. The popover only loads pages from 127.0.0.1.
 
 from __future__ import annotations
 
+import threading
 import webbrowser
 
 WIDTH = 360
@@ -83,7 +84,7 @@ def _define_class():
     from Foundation import NSURL, NSMakeRect, NSMinYEdge, NSObject, NSTimer
     from WebKit import WKUserContentController, WKWebView, WKWebViewConfiguration
 
-    from siftctx.tray import summary_text
+    from siftctx.tray import check_alerts, summary_text
 
     class SiftctxTrayController(NSObject, protocols=[objc.protocolNamed("WKScriptMessageHandler")]):
         def init(self):
@@ -146,6 +147,9 @@ def _define_class():
             button = self.item.button()
             button.setTitle_(" " + short if short else "")
             button.setToolTip_("Siftctx · " + " · ".join(lines))
+            # Usage-limit alerts: an HTTP call, so off the main thread.
+            port = int(_BASE.rsplit(":", 1)[1])
+            threading.Thread(target=check_alerts, args=(port,), daemon=True).start()
 
         def clicked_(self, sender):
             event = NSApp.currentEvent()
@@ -189,6 +193,9 @@ def _define_class():
                 self.openDashboard_(None)
             elif name == "settings":
                 self.openSettings_(None)
+            elif name == "accounts":
+                self.popover.performClose_(None)
+                webbrowser.open(_BASE + "/siftctx#accounts")
             elif name == "quit":
                 self.quit_(None)
 

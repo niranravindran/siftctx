@@ -67,6 +67,18 @@ const LINKS =
   " · [$(refresh) Refresh](command:siftctx.refresh)" +
   " · [$(settings-gear) Settings](command:siftctx.openSettings)";
 
+// A plan usage-limit alert from the service, as one line.
+function alertLine(a) {
+  if (!a) return "";
+  const win = String(a.window || "").toLowerCase();
+  return a.level === "limit"
+    ? `${a.account}: ${win} limit reached`
+    : `${a.account}: ${Math.round((a.used || 0) * 100)}% of the ${win} limit used`;
+}
+function alertShort(a) {
+  return a.level === "limit" ? "limit reached" : `${Math.round((a.used || 0) * 100)}% of limit`;
+}
+
 /** Status bar text and a Copilot-style hover panel from /siftctx/api/dashboard?range=today. */
 function describe(data, nowSec = Date.now() / 1000) {
   if (!data) {
@@ -85,9 +97,12 @@ function describe(data, nowSec = Date.now() / 1000) {
   const s = data.summary || {};
   const m = data.money || {};
   const today = m.tokens_saved_today || 0;
+  const alert = alertLine((data.alerts || [])[0]);
+  const ses = data.session || {};
   const lines = [
     "**Siftctx** · $(pass-filled) Running",
     "",
+    ...(alert ? [`$(warning) **${md(alert)}** · [Switch account](command:siftctx.openAccounts)`, ""] : []),
     "---",
     "",
     "Tokens saved today",
@@ -103,9 +118,9 @@ function describe(data, nowSec = Date.now() / 1000) {
     "",
     "---",
     "",
-    "| Tokens saved, all time | Results compressed today |",
-    "| :-- | :-- |",
-    `| **${compact(m.tokens_saved || 0)}** | **${(s.results_compressed || 0).toLocaleString("en-US")}** |`,
+    "| This session (all agents) | All time | Results today |",
+    "| :-- | :-- | :-- |",
+    `| **${ses.since ? compact(ses.tokens_saved || 0) : "–"}** | **${compact(m.tokens_saved || 0)}** | **${(s.results_compressed || 0).toLocaleString("en-US")}** |`,
     "",
   ];
   const top = (data.by_tool || []).filter((t) => t.saved > 0).slice(0, 3);
@@ -126,9 +141,21 @@ function describe(data, nowSec = Date.now() / 1000) {
   );
   return {
     on: true,
-    text: `$(pulse) siftctx · ${compact(today)} tokens saved today`,
+    warn: Boolean(alert),
+    text: alert
+      ? `$(warning) siftctx · ${compact(today)} saved · ${alertShort((data.alerts || [])[0])}`
+      : `$(pulse) siftctx · ${compact(today)} tokens saved today`,
     tooltip: lines.join("\n"),
   };
 }
 
-module.exports = { compact, money, md, sparkline, describe, readSettings, localUrl };
+module.exports = {
+  alertLine,
+  compact,
+  money,
+  md,
+  sparkline,
+  describe,
+  readSettings,
+  localUrl,
+};

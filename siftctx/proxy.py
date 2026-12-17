@@ -16,6 +16,7 @@ Auth headers are forwarded as-is and are never stored or logged.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import gzip
 import json
@@ -34,9 +35,10 @@ from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingR
 from starlette.routing import Route
 
 from siftctx import config as config_mod
-from siftctx import learn, limits, memory, sessions
+from siftctx import learn, limits, memory, sessions, usage
 from siftctx.pipeline import Settings, compress, compress_contents, compress_input
 from siftctx.store import default_store
+from siftctx.tokens import count_messages
 
 log = logging.getLogger("siftctx.proxy")
 
@@ -192,6 +194,7 @@ def build_app(
             url += "?" + request.url.query
         body = await request.body()
         drop: set[str] = set()
+        meta: dict = {}
 
         if request.method == "POST" and body and path.endswith(COMPRESS_SUFFIXES):
             encoding = request.headers.get("content-encoding", "").lower()
@@ -208,6 +211,7 @@ def build_app(
                     upstream=upstream_name,
                     project=request.headers.get(PROJECT_HEADER, ""),
                     profile=_profile_name(request.headers.get(PROFILE_HEADER, "")),
+                    meta=meta,
                 )
                 if new is not plain or encoding:
                     body = new
@@ -222,14 +226,27 @@ def build_app(
         limits.record(f"{label}:{profile}" if profile else label, upstream.headers)
         headers = {k: v for k, v in upstream.headers.items() if k.lower() not in HOP_BY_HOP}
 
+        # Read the provider's usage figures from replies we can read as they pass.
+        tap = None
+        if meta.get("row") and upstream.is_success:
+            tap = usage.Tap(encoding=upstream.headers.get("content-encoding", "identity"))
+            tap = tap if tap.ok else None
+
         async def body():
             # Close the upstream on every exit, including a dropped connection
             # mid-stream (Starlette skips background tasks when the body raises).
             try:
                 async for chunk in upstream.aiter_raw():
+                    if tap is not None:
+                        tap.feed(chunk)
                     yield chunk
             finally:
                 await upstream.aclose()
+                if tap is not None and tap.ok:
+                    # A SQLite write and a regex scan: keep them off the event loop.
+                    asyncio.get_running_loop().run_in_executor(
+                        None, _save_usage, store, meta["row"], tap, upstream_name
+                    )
 
         # Pass bytes through exactly as received (including any gzip encoding).
         return StreamingResponse(body(), status_code=upstream.status_code, headers=headers)
@@ -308,6 +325,16 @@ def _config_mtime() -> float:
         return 0.0
 
 
+def _alerts_for(request, now: float | None = None) -> list[dict]:
+    """Usage-limit alerts; account names only for this machine (see _client_ok)."""
+    from siftctx import dashboard_api
+
+    alerts = limits.alerts(now)
+    if dashboard_api._client_ok(request):
+        return alerts
+    return [{**a, "label": "", "account": "An account"} for a in alerts]
+
+
 def dashboard_routes(store, on_change=None) -> list[Route]:
     from siftctx import dashboard_api
 
@@ -343,25 +370,29 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
                 "range": key,
                 "since": since,
                 "money": savings.overview(store, now),
+                "context": store.context(since),
+                "session": store.current_session(now=now),
+                "alerts": _alerts_for(request, now),
                 **store.dashboard(since, bucket),
             }
         )
 
     async def status(request: Request) -> Response:
-        """Small summary for editor status bars: running total and today.
-
-        Polled often, so it uses the same light query as the tray.
-        """
+        """Small summary for editor status bars and the tray: today, total, alerts."""
         if not dashboard_api.page_ok(request):
             return forbidden()
         from siftctx import __version__, savings
 
         m = savings.overview(store)
+        cfg = config_mod.current()
         return JSONResponse(
             {
                 "version": __version__,
                 "money": m,
                 "today": {"tokens_saved": m["tokens_saved_today"], "usd_saved": m["usd_today"]},
+                "session": store.current_session(),
+                "alerts": _alerts_for(request),
+                "notify_limits": bool(cfg.get("notifications", "limits", True)),
             }
         )
 
@@ -381,7 +412,42 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
         html = resources.files("siftctx").joinpath("popover.html").read_text("utf-8")
         return HTMLResponse(html, headers={"cache-control": "no-store"})
 
+    async def manifest(request: Request) -> Response:
+        # Lets Chrome and Edge install the dashboard as its own app window.
+        if not dashboard_api._host_ok(request):
+            return forbidden()
+        return JSONResponse(
+            {
+                "name": "Siftctx",
+                "short_name": "Siftctx",
+                "description": "Tokens your coding agents didn't have to send",
+                "start_url": "/siftctx",
+                "scope": "/siftctx",
+                "display": "standalone",
+                "background_color": "#0b1020",
+                "theme_color": "#257de0",
+                "icons": [
+                    {"src": "/siftctx/app-icon.png", "sizes": "512x512", "type": "image/png"},
+                    {
+                        "src": "/siftctx/app-icon.png",
+                        "sizes": "512x512",
+                        "type": "image/png",
+                        "purpose": "maskable",
+                    },
+                ],
+            },
+            media_type="application/manifest+json",
+        )
+
+    async def app_icon(request: Request) -> Response:
+        if not dashboard_api._host_ok(request):
+            return forbidden()
+        data = resources.files("siftctx").joinpath("app-icon.png").read_bytes()
+        return Response(data, media_type="image/png", headers={"cache-control": "max-age=86400"})
+
     return [
+        Route("/siftctx/manifest.webmanifest", manifest),
+        Route("/siftctx/app-icon.png", app_icon),
         Route("/siftctx/health", health),
         Route("/siftctx/popover", popover),
         Route("/siftctx/stats", stats),
@@ -394,6 +460,31 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
 
 
 # ---------------------------------------------------------------- request processing
+
+
+try:  # several times faster on multi-megabyte requests
+    import orjson as _orjson
+except ImportError:  # pragma: no cover
+    _orjson = None
+
+
+def _loads(body: bytes):
+    if _orjson:
+        try:
+            return _orjson.loads(body)
+        except ValueError:  # e.g. a lone surrogate escape; the standard parser accepts it
+            pass
+    return json.loads(body)
+
+
+def _dumps(payload) -> bytes:
+    if _orjson:
+        try:
+            return _orjson.dumps(payload)
+        except TypeError:  # integers beyond 64 bits, lone surrogates, non-string keys
+            pass
+    # ASCII escapes keep lone surrogates valid (UTF-8 can't encode them).
+    return json.dumps(payload, ensure_ascii=True).encode("ascii")
 
 
 def _conversation(payload: dict) -> tuple[dict, str, object] | None:
@@ -419,10 +510,12 @@ def process_request(
     upstream: str,
     project: str = "",
     profile: str = "",
+    meta: dict | None = None,
 ) -> bytes:
+    """Compress a request body. `meta` gets the request's log row ("row")."""
     started = time.perf_counter()
     try:
-        payload = json.loads(body)
+        payload = _loads(body)
     except ValueError:
         return body
     if not isinstance(payload, dict):
@@ -432,6 +525,8 @@ def process_request(
         return body
     container, key, fn = found
     original = container[key]
+    # Before steering adds anything (concise mode, memories, session notes).
+    system, tools = _overhead(payload, container, key)
     try:
         result = fn(original, settings=settings, store=store)
     except Exception:  # never break a request because compression failed
@@ -467,12 +562,12 @@ def process_request(
 
     latency = (time.perf_counter() - started) * 1000
     if result is None:
-        return json.dumps(payload, ensure_ascii=False).encode("utf-8") if changed else body
+        return _dumps(payload) if changed else body
     model = str(payload.get("model", ""))
     from siftctx import pricing
 
     usd = pricing.dollars_saved(model, result.fresh_saved, result.repeat_saved, cfg)
-    store.record(
+    row = store.record(
         agent,
         upstream,
         model,
@@ -481,7 +576,11 @@ def process_request(
         project=project,
         usd_saved=usd,
         profile=profile,
+        system_tokens=system,
+        tools_tokens=tools,
     )
+    if meta is not None:
+        meta["row"] = row
     _debug_dump(payload, agent)
     if not changed:
         return body
@@ -496,7 +595,38 @@ def process_request(
             len(result.items),
             latency,
         )
-    return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    return _dumps(payload)
+
+
+def _save_usage(store, row: int, tap, upstream: str) -> None:
+    try:
+        store.set_usage(row, usage.parse(tap.text(), upstream))
+    except Exception:
+        log.debug("couldn't read usage from the reply", exc_info=True)
+
+
+def _overhead(payload: dict, container: dict, key: str = "") -> tuple[int, int]:
+    """Tokens in the agent's system prompt and tool definitions for a request.
+
+    Called before Siftctx adds anything. Agents send the same ones every turn,
+    and token counts are cached per string. OpenAI Chat sends the system prompt
+    as the first message(s), which are counted here too.
+    """
+    system = (
+        payload.get("system")
+        or payload.get("instructions")
+        or container.get("systemInstruction")
+        or container.get("system_instruction")
+        or payload.get("systemInstruction")
+    )
+    if not system and key == "messages":
+        system = [
+            m
+            for m in container.get("messages", [])[:2]
+            if isinstance(m, dict) and m.get("role") in ("system", "developer")
+        ] or None
+    tools = payload.get("tools") or container.get("tools")
+    return count_messages(system) if system else 0, count_messages(tools) if tools else 0
 
 
 def _latest_user_text(conv: list, key: str) -> str:

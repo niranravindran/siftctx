@@ -150,3 +150,76 @@ def test_accounts_api_refuses_network_clients_even_with_a_local_host_header():
     remote = TestClient(app, base_url="http://127.0.0.1:8787", client=("10.0.0.5", 1234))
     assert remote.get("/siftctx/api/accounts").status_code == 403
     assert remote.get("/siftctx/api/dashboard").status_code == 200  # unchanged: host check only
+
+
+# ---------------------------------------------------------------- alerts
+
+
+def _headers(five, week, status="allowed", claim="five_hour", reset=4_000_000_000):
+    p = "anthropic-ratelimit-unified-"
+    return {
+        f"{p}status": status,
+        f"{p}representative-claim": claim,
+        f"{p}5h-utilization": str(five),
+        f"{p}5h-reset": str(reset),
+        f"{p}7d-utilization": str(week),
+        f"{p}7d-reset": str(reset),
+    }
+
+
+def test_alerts_at_80_and_95_percent_and_at_the_limit():
+    from siftctx import limits
+
+    limits.record("claude", _headers(0.5, 0.81), now=1000)
+    limits.record("claude:work", _headers(0.96, 0.2), now=1000)
+    limits.record("claude:personal", _headers(1.0, 0.3, status="rejected"), now=1000)
+    got = limits.alerts(now=1000)
+    assert [(a["label"], a["window"], a["level"]) for a in got] == [
+        ("claude:personal", "5-hour", "limit"),
+        ("claude:work", "5-hour", "high"),
+        ("claude", "Weekly", "warn"),
+    ]
+    assert got[1]["account"] == "Claude Code · work"
+    assert got[2]["account"] == "Claude Code (normal login)"
+    title, body = limits.alert_text(got[0])
+    assert "limit reached" in title and "Switch" in body
+
+
+def test_no_alert_once_the_window_has_reset():
+    from siftctx import limits
+
+    limits.record("claude", _headers(0.97, 0.1, reset=2000), now=1000)
+    assert limits.alerts(now=1500)
+    assert limits.alerts(now=2500) == []
+
+
+def test_each_alert_is_notified_once(monkeypatch):
+    from siftctx import limits, notify
+
+    sent = []
+    monkeypatch.setattr(notify, "send", lambda t, b, icon=None: sent.append(t) or True)
+    limits.record("claude", _headers(0.85, 0.1), now=1000)
+    alerts = limits.alerts(now=1000)
+    assert notify.limit_alerts(alerts) == 1
+    assert notify.limit_alerts(alerts) == 0  # polled again: already told
+    limits.record("claude", _headers(0.96, 0.1), now=1001)
+    assert notify.limit_alerts(limits.alerts(now=1001)) == 1  # crossed 95%: new alert
+    assert notify.limit_alerts(limits.alerts(now=1001), enabled=False) == 0
+    assert len(sent) == 2
+
+
+def test_status_endpoint_lists_alerts():
+    from siftctx import limits
+    from tests.test_ux import _client
+
+    limits.record("claude", _headers(0.9, 0.1))
+    d = _client().get("/siftctx/api/status").json()
+    assert d["alerts"][0]["level"] == "warn" and d["notify_limits"] is True
+
+
+def test_a_rejected_window_is_a_limit_even_below_100_percent():
+    from siftctx import limits
+
+    limits.record("claude", _headers(0.7, 0.99, status="rejected", claim="seven_day"), now=1)
+    got = {a["window"]: a["level"] for a in limits.alerts(now=1)}
+    assert got == {"Weekly": "limit"}

@@ -1,7 +1,10 @@
 """`siftctx tray`: a menu-bar / system-tray icon showing today's savings.
 
-Needs the `tray` extra (pystray and Pillow). The menu shows tokens saved in the
-last 24 hours and opens the dashboard.
+Needs the `tray` extra (pystray and Pillow). On macOS the menu bar shows
+"6.7M tokens" and a click opens a details popover (tray_mac.py). On Windows and
+Linux the tray icon itself shows today's figure (like a battery percentage), its
+tooltip has the details, and a click opens the same details panel in a small
+window. Usage-limit alerts appear as desktop notifications on every system.
 """
 
 from __future__ import annotations
@@ -14,17 +17,67 @@ import webbrowser
 from siftctx.pricing import money
 
 
-def _icon_image():
+def _icon_image(text: str = ""):
+    """The tray icon: the Siftctx mark, or today's figure ("6.7M") drawn large."""
     from PIL import Image, ImageDraw
 
     img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle((4, 4, 60, 60), radius=14, fill=(37, 125, 224, 255))
+    d.rounded_rectangle((2, 2, 62, 62), radius=14, fill=(37, 125, 224, 255))
+    if text:
+        font = _font(text)
+        if font is not None:
+            box = d.textbbox((0, 0), text, font=font)
+            x = (64 - (box[2] - box[0])) / 2 - box[0]
+            y = (64 - (box[3] - box[1])) / 2 - box[1]
+            d.text((x, y), text, font=font, fill=(255, 255, 255, 255))
+            return img
     # Three bars of decreasing length: sifted context.
     for i, w in enumerate((40, 30, 18)):
         y = 18 + i * 11
         d.rounded_rectangle((12, y, 12 + w, y + 6), radius=3, fill=(255, 255, 255, 255))
     return img
+
+
+_FONTS = (
+    "segoeuib.ttf",  # Windows
+    "arialbd.ttf",
+    "DejaVuSans-Bold.ttf",  # most Linux desktops
+    "LiberationSans-Bold.ttf",
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+)
+
+
+def _font(text: str):
+    """The largest bold font that fits the text across the icon."""
+    from PIL import ImageFont
+
+    for size in (40, 36, 32, 28, 26, 24, 22, 20):
+        for name in _FONTS:
+            try:
+                font = ImageFont.truetype(name, size)
+            except OSError:
+                continue
+            left, _top, right, _bottom = font.getbbox(text)
+            if right - left <= 58:
+                return font
+            break  # this font is too wide at this size; try smaller
+    try:
+        return ImageFont.load_default(size=22)
+    except TypeError:  # Pillow < 10.1
+        return None
+
+
+def icon_text(n: int) -> str:
+    """Today's figure, short enough for a 16-pixel tray icon: 950, 12K, 6.7M."""
+    n = max(int(n), 0)
+    if n < 1000:
+        return str(n)
+    for unit, size in (("K", 1_000), ("M", 1_000_000), ("B", 1_000_000_000)):
+        v = n / size
+        if round(v) < 1000 or unit == "B":
+            return f"{v:.1f}{unit}" if round(v, 1) < 10 else f"{round(v)}{unit}"
+    return str(n)
 
 
 def _compact(n: int) -> str:
@@ -37,12 +90,16 @@ def _compact(n: int) -> str:
 LABEL = "dev.siftctx.tray"
 
 
+_LAST = {"today": 0}  # today's tokens from the last summary_text()
+
+
 def summary_text() -> tuple[str, list[str]]:
     """(short text for the menu bar, lines for the menu), from the local store."""
     from siftctx import savings
     from siftctx.store import default_store
 
     m = savings.overview(default_store())
+    _LAST["today"] = m["tokens_saved_today"]
     # Lead with tokens saved today: the same figure the popover opens with.
     short = f"{_compact(m['tokens_saved_today'])} tokens"
     lines = [
@@ -92,38 +149,49 @@ def run(port: int = 8787) -> None:
             "The menu-bar icon needs the 'tray' extra: pip install 'siftctx[tray]'"
         ) from exc
 
-    # The summary lines are clickable (they open the dashboard): a disabled menu
+    # The summary lines are clickable (they open the details): a disabled menu
     # item is drawn in faint grey on macOS and is hard to read.
-    state = {"lines": ["Siftctx: starting…"]}
+    state = {"lines": ["Siftctx: starting…"], "text": None}
     url = f"http://127.0.0.1:{port}/siftctx"
 
     def refresh(icon):
         while True:
             try:
                 short, state["lines"] = summary_text()
+                number = icon_text(int(_LAST["today"]))
             except Exception:
-                short, state["lines"] = "", ["Siftctx: no data yet"]
-            label = " · ".join(state["lines"])
+                short, state["lines"], number = "", ["Siftctx: no data yet"], ""
+            # Windows shows at most 127 characters in a tray tooltip.
+            label = ("Siftctx · " + " · ".join(state["lines"]))[:127]
 
-            def apply(short=short, label=label):
-                icon.title = f"Siftctx · {label}"
+            def apply(short=short, label=label, number=number):
+                icon.title = label
+                if sys.platform != "darwin" and number != state["text"]:
+                    state["text"] = number
+                    icon.icon = _icon_image(number)
                 _set_menu_bar_text(icon, short)
                 icon.update_menu()
 
             _on_main_thread(apply)
+            check_alerts(port, icon)
             time.sleep(15)
 
     def open_dashboard():
         webbrowser.open(url)
 
+    def details():
+        open_panel(port)
+
     def line(i):
         return pystray.MenuItem(
             lambda _item: state["lines"][i] if i < len(state["lines"]) else "",
-            open_dashboard,
+            details,
             visible=lambda _item: i < len(state["lines"]),
         )
 
     menu = pystray.Menu(
+        # default: what a left click does on Windows (and a double click elsewhere).
+        pystray.MenuItem("Show details", details, default=True),
         line(0),
         line(1),
         line(2),
@@ -136,8 +204,112 @@ def run(port: int = 8787) -> None:
     def setup(ic):
         ic.visible = True
         threading.Thread(target=refresh, args=(ic,), daemon=True).start()
+        if sys.platform == "win32":
+            threading.Thread(target=_windows_tip, args=(ic,), daemon=True).start()
 
     icon.run(setup)
+
+
+def _windows_tip(icon) -> None:
+    """Once: Windows 11 hides new tray icons under the ^ arrow."""
+    from siftctx import notify
+
+    time.sleep(5)
+    if notify.once("tip:windows-tray"):
+        notify.send(
+            "Siftctx is in the system tray",
+            "To keep it visible: Settings → Personalization → Taskbar → Other system "
+            "tray icons → Siftctx: On. Or drag it from the ^ menu onto the taskbar.",
+            icon,
+        )
+
+
+def check_alerts(port: int, icon=None) -> int:
+    """Ask the proxy for usage-limit alerts and notify each new one once."""
+    import httpx
+
+    from siftctx import notify
+
+    try:
+        data = httpx.get(f"http://127.0.0.1:{port}/siftctx/api/status", timeout=3).json()
+    except Exception:
+        return 0
+    return notify.limit_alerts(
+        data.get("alerts") or [], icon, enabled=data.get("notify_limits", True)
+    )
+
+
+# ---------------------------------------------------------------- details panel
+
+PANEL_W, PANEL_H = 380, 600
+
+
+def _work_area() -> tuple[int, int, int, int] | None:
+    """(left, top, right, bottom) of the desktop without the taskbar, on Windows."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        rect = wintypes.RECT()
+        ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(rect), 0)
+        return rect.left, rect.top, rect.right, rect.bottom
+    except Exception:
+        return None
+
+
+def _app_browser() -> str | None:
+    """A Chromium-based browser that can open a page as a small app window."""
+    import os
+
+    from siftctx import oscompat
+
+    names = ["msedge", "chrome", "google-chrome", "chromium", "chromium-browser", "brave"]
+    for name in names:
+        found = oscompat.which(name)
+        if found:
+            return found
+    if sys.platform == "win32":  # Edge ships with Windows 10 and 11
+        for var in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"):
+            base = os.environ.get(var)
+            for rel in (
+                r"Microsoft\Edge\Application\msedge.exe",
+                r"Google\Chrome\Application\chrome.exe",
+            ):
+                if base and os.path.exists(os.path.join(base, rel)):
+                    return os.path.join(base, rel)
+    return None
+
+
+def panel_command(port: int) -> list[str] | None:
+    """How to open the details panel as a small window next to the tray."""
+    browser = _app_browser()
+    if not browser:
+        return None
+    cmd = [
+        browser,
+        f"--app=http://127.0.0.1:{port}/siftctx/popover",
+        f"--window-size={PANEL_W},{PANEL_H}",
+    ]
+    area = _work_area()
+    if area:
+        cmd.append(f"--window-position={area[2] - PANEL_W - 12},{area[3] - PANEL_H - 12}")
+    return cmd
+
+
+def open_panel(port: int) -> None:
+    """The same details as the macOS popover, in a small window (or the browser)."""
+    import subprocess
+
+    cmd = panel_command(port)
+    if cmd:
+        try:
+            subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return
+        except OSError:
+            pass
+    webbrowser.open(f"http://127.0.0.1:{port}/siftctx/popover")
 
 
 # ---------------------------------------------------------------- start at login
