@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-17)
 
 - **Python 3.11 or newer is now required.** Python 3.10 reached end of life in
   October 2026, and the fixed releases of Pillow (13) and filelock (4.3) no
