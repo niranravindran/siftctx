@@ -1,10 +1,11 @@
 name: Publish VS Code extension
 
 # Push a tag like vscode-v0.3.0 to publish editors/vscode.
-# Open VSX (Cursor, Antigravity, Windsurf, VSCodium) uses trusted publishing:
-# this workflow is registered as a trusted publisher on open-vsx.org, so no
-# token is stored. The Visual Studio Marketplace step runs only if the
-# VSCE_PAT secret is set.
+# Open VSX (Cursor, Antigravity, Windsurf, VSCodium): the first version must be
+# published with a token (the OVSX_TOKEN secret). After that, register this
+# workflow as a trusted publisher on open-vsx.org and delete the secret; ovsx
+# then publishes with a short-lived OIDC token instead. The Visual Studio
+# Marketplace step runs only if the VSCE_PAT secret is set.
 on:
   push:
     tags: ["vscode-v*"]
@@ -20,6 +21,7 @@ jobs:
       contents: read
       id-token: write # short-lived OIDC token for Open VSX trusted publishing
     env:
+      OVSX_PAT: ${{ secrets.OVSX_TOKEN }} # empty once trusted publishing is set up
       VSCE_PAT: ${{ secrets.VSCE_PAT }}
     defaults:
       run:
@@ -37,8 +39,8 @@ jobs:
           test "$want" = "$have" || { echo "tag $want != package.json $have"; exit 1; }
       - run: node --test test/format.test.js
       - run: npx --yes @vscode/vsce@3.6.0 package --out siftctx.vsix
-      - name: Open VSX (trusted publishing)
-        run: npx --yes ovsx@1.4.0 publish siftctx.vsix --trusted-publishing
+      - name: Open VSX (token if set, otherwise trusted publishing)
+        run: npx --yes ovsx@1.4.0 publish siftctx.vsix
       - name: Visual Studio Marketplace
         if: env.VSCE_PAT != ''
         run: npx --yes @vscode/vsce@3.6.0 publish --packagePath siftctx.vsix
