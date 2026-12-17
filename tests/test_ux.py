@@ -323,3 +323,13 @@ def test_dashboard_can_be_installed_as_an_app():
     assert icon.status_code == 200 and icon.content[:4] == b"\x89PNG"
     assert 'rel="manifest"' in c.get("/siftctx").text
     assert _client(host="evil.example").get("/siftctx/manifest.webmanifest").status_code == 403
+
+
+def test_hidden_elements_stay_hidden():
+    # A class with `display: flex` overrides the `hidden` attribute unless a rule
+    # says otherwise: the empty limit-alert bar and "Install app" showed for everyone.
+    import re
+    from importlib import resources
+
+    html = resources.files("siftctx").joinpath("dashboard.html").read_text("utf-8")
+    assert re.search(r"\[hidden\]\s*\{\s*display:\s*none\s*!important", html)

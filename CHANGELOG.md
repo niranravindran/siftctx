@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fix: the dashboard showed an empty limit-warning bar (and sometimes the
+  Install app button) when there was nothing to show.
+
 ## 0.5.0 (2026-12-17)
 
 - **Python 3.11 or newer is now required.** Python 3.10 reached end of life in

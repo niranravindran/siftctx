@@ -94,7 +94,8 @@
   }
 
   main { max-width: 1180px; margin: 0 auto; padding: 24px 24px 72px; }
-  [data-tab][hidden] { display: none; }
+  /* `hidden` must win over every class that sets display (cards, buttons). */
+  [hidden] { display: none !important; }
 
   /* ---- cards ---- */
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
