@@ -75,3 +75,26 @@ jobs:
           docker run -d --name siftctx -p 127.0.0.1:8787:8787 siftctx:ci
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8787/siftctx/health && exit 0; sleep 1; done
           docker logs siftctx; exit 1
+
+  tray-smoke:
+    # Starts the real tray (pystray) next to the proxy on a Windows and a Linux
+    # desktop session (Xvfb), so a crash at start-up fails CI.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - run: uv sync --extra tray --extra mcp
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y xvfb fonts-dejavu-core
+      - if: runner.os == 'Linux'
+        env:
+          PYSTRAY_BACKEND: xorg
+        run: xvfb-run -a uv run python scripts/tray_smoke.py
+      - if: runner.os == 'Windows'
+        run: uv run python scripts/tray_smoke.py

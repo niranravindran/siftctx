@@ -183,7 +183,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="show it in Claude Code's status bar in every session",
     )
     sl.add_argument("--uninstall", action="store_true", help="remove it from Claude Code")
-    tr = sub.add_parser("tray", help="show money saved in the menu bar or system tray")
+    tr = sub.add_parser("tray", help="show tokens saved in the menu bar or system tray")
     tr.add_argument("--port", type=int, default=8787)
     tr.add_argument("--install", action="store_true", help="start it at login, and now")
     tr.add_argument("--uninstall", action="store_true", help="stop it and remove from login")
