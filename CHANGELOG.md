@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 (2026-12-17)
 
 - Fix: the dashboard showed an empty limit-warning bar (and sometimes the
   Install app button) when there was nothing to show.
