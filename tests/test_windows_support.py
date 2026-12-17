@@ -273,7 +273,8 @@ def test_which_finds_programs_outside_the_services_bare_path(monkeypatch, tmp_pa
     tool.parent.mkdir(parents=True)
     tool.write_text("#!/bin/sh\n")
     tool.chmod(0o755)
-    assert oscompat.which("uv-test-tool") == str(tool)
+    found = oscompat.which("uv-test-tool")
+    assert found and os.path.normcase(found) == os.path.normcase(str(tool))
     assert oscompat.which("no-such-tool-anywhere") is None
 
 
