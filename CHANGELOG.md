@@ -6,6 +6,8 @@
   October 2026, and the fixed releases of Pillow (13) and filelock (4.3) no
   longer support it. On 3.10, Siftctx 0.4.0 keeps working but won't update.
 
+- Claude Code plugin: `/plugin install siftctx --marketplace niranravindran/siftctx`
+  adds the MCP tools and a `siftctx` skill for setup and savings.
 - Usage-limit alerts: at 80% and 95% of a Claude plan's 5-hour or weekly limit,
   and when it's hit, a desktop notification (once each) and a warning with a
   **Switch account** link in the dashboard, the menu-bar panel and the VS Code

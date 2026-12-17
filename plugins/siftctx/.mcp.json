@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "siftctx": {
+      "command": "uvx",
+      "args": ["--from", "siftctx[mcp]", "siftctx", "mcp", "serve"]
+    }
+  }
+}

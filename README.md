@@ -65,6 +65,19 @@ and image compression. Other extras: `embeddings` (semantic search over
 originals), `prose` (model-based text compression with LLMLingua-2, a large
 download), `tray` (menu bar icon). `siftctx doctor` shows what's installed.
 
+### Claude Code plugin
+
+```text
+/plugin install siftctx --marketplace niranravindran/siftctx
+```
+
+Adds Siftctx's MCP tools (`siftctx_retrieve`, `siftctx_search`, memories) and a
+`siftctx` skill that checks whether the proxy is running, reports savings and
+walks through setup. A plugin can't route Claude Code's requests through the
+proxy, so run `siftctx setup` once as well (the skill offers to). If you already
+registered the MCP server with `siftctx mcp install`, you'll see the tools
+twice; remove one of them.
+
 ### First-time setup
 
 `siftctx setup` walks you through it, one question at a time:

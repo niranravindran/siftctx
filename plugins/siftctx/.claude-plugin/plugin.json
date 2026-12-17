@@ -1,0 +1,11 @@
+{
+  "name": "siftctx",
+  "displayName": "Siftctx",
+  "version": "0.5.0",
+  "description": "Retrieve and search tool output Siftctx compressed, share memories across agents, and set up the local Siftctx proxy that does the compressing.",
+  "author": { "name": "Niran Ravindran", "url": "https://github.com/niranravindran" },
+  "homepage": "https://github.com/niranravindran/siftctx",
+  "repository": "https://github.com/niranravindran/siftctx",
+  "license": "Apache-2.0",
+  "keywords": ["tokens", "context", "compression", "proxy", "mcp"]
+}

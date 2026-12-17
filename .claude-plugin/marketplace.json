@@ -1,0 +1,16 @@
+{
+  "name": "siftctx",
+  "owner": { "name": "Niran Ravindran", "url": "https://github.com/niranravindran" },
+  "metadata": {
+    "description": "Siftctx: compress coding agents' tool output locally, and fetch originals back."
+  },
+  "plugins": [
+    {
+      "name": "siftctx",
+      "source": "./plugins/siftctx",
+      "description": "Retrieve and search tool output Siftctx compressed, share memories across agents, and set up the local Siftctx proxy.",
+      "category": "productivity",
+      "tags": ["tokens", "context", "compression", "mcp"]
+    }
+  ]
+}
