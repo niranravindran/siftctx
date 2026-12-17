@@ -2,7 +2,7 @@
 
 Local proxy that compresses coding agents' tool output before it reaches the
 model, stores the originals, and serves them back through MCP tools. Python
-3.10+, managed with `uv`. Apache-2.0, open source: never add paid services,
+3.11+, managed with `uv`. Apache-2.0, open source: never add paid services,
 telemetry, or anything that sends user data off the machine.
 
 ## Commands
@@ -15,7 +15,7 @@ uv run siftctx bench                # per-output compression on synthetic sample
 uv run siftctx bench --session      # 30-turn session, standard vs aggressive
 ```
 
-CI runs ruff, pytest on 3.10–3.13 (Linux and macOS), `uv build` (the wheel must
+CI runs ruff, pytest on 3.11–3.13 (Linux and macOS), `uv build` (the wheel must
 contain `siftctx/dashboard.html`), the TypeScript SDK tests and a Docker smoke test.
 
 ## Rules that must not break

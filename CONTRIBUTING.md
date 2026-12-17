@@ -12,7 +12,7 @@ uv sync --extra dev
 uv run pytest
 ```
 
-Python 3.10 or newer. No API key is needed for the test suite: the proxy tests
+Python 3.11 or newer. No API key is needed for the test suite: the proxy tests
 use a fake upstream.
 
 ## Before you open a pull request

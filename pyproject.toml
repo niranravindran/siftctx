@@ -3,7 +3,7 @@ name = "siftctx"
 version = "0.4.0"
 description = "Shrink LLM context: compress tool output, logs and JSON before they reach the model, with reversible retrieval."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 authors = [{ name = "The Siftctx Authors" }]
@@ -15,7 +15,6 @@ classifiers = [
     "Operating System :: MacOS",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -27,22 +26,21 @@ dependencies = [
     "uvicorn>=0.29",
     "zstandard>=0.22",
     "orjson>=3.9; platform_python_implementation == 'CPython'",
-    "tomli>=2; python_version < '3.11'",
 ]
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.2"]
 tokens = ["tiktoken>=0.7"]
-images = ["pillow>=10"]
+images = ["pillow>=13"]
 embeddings = ["fastembed>=0.3"]
 prose = ["llmlingua>=0.2"]
 tray = [
     "pystray>=0.19",
-    "pillow>=10",
+    "pillow>=13",
     "pyobjc-framework-WebKit>=10; sys_platform == 'darwin'",
 ]
-all = ["mcp>=1.2", "tiktoken>=0.7", "pillow>=10"]
-dev = ["pytest>=8", "pytest-asyncio>=0.23", "mcp>=1.2", "pillow>=10", "ruff>=0.6"]
+all = ["mcp>=1.2", "tiktoken>=0.7", "pillow>=13"]
+dev = ["pytest>=8", "pytest-asyncio>=0.23", "mcp>=1.2", "pillow>=13", "ruff>=0.6"]
 
 [project.urls]
 Homepage = "https://github.com/niranravindran/siftctx"
@@ -77,7 +75,7 @@ asyncio_mode = "auto"
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]

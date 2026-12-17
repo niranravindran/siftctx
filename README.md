@@ -52,7 +52,7 @@ Licensed under Apache-2.0.
 
 ## Install
 
-Requires Python 3.10+.
+Requires Python 3.11+.
 
 ```sh
 uv tool install "siftctx[all]"          # from PyPI
