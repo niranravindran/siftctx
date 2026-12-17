@@ -1,9 +1,10 @@
 name: Publish TypeScript SDK
 
 # Push a tag like sdk-v0.2.1 to publish sdk/typescript to npm.
-# Uses npm trusted publishing (OIDC, no token) with provenance. Register this
-# workflow under the package's Settings -> Trusted publishing on npmjs.com
-# after the first version has been published by hand.
+# Uses npm trusted publishing (OIDC, no token) with staged publishing: this
+# workflow only stages the version; it goes live after a maintainer approves it
+# on npmjs.com (package -> Staged Packages) or with `npm stage approve <id>`,
+# both behind 2FA. The trusted publisher on npmjs.com is stage-only.
 on:
   push:
     tags: ["sdk-v*"]
@@ -26,11 +27,11 @@ jobs:
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
-      - run: npm install -g npm@11.6.2 # trusted publishing needs npm 11.5.1+
+      - run: npm install -g npm@11.21.3 # staged publishing needs npm 11.15.0+
       - name: Tag matches package.json
         run: |
           want="${GITHUB_REF_NAME#sdk-v}"
           have="$(node -p 'require("./package.json").version')"
           test "$want" = "$have" || { echo "tag $want != package.json $have"; exit 1; }
       - run: npm ci
-      - run: npm publish
+      - run: npm stage publish
