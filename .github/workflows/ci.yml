@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
       - run: uv sync --extra dev --python 3.12
       - run: uv run ruff check .
       - run: uv run ruff format --check .
@@ -27,7 +27,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
       - run: uv sync --extra dev --python ${{ matrix.python }}
       - run: uv run pytest -q
 
@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
       - run: uv build
       - name: Dashboard is packaged
         run: unzip -l dist/*.whl | grep -q "siftctx/dashboard.html" && unzip -l dist/*.whl | grep -q "siftctx/popover.html" && unzip -l dist/*.whl | grep -q "siftctx/app-icon.png" && unzip -l dist/*.whl | grep -q "siftctx/vscode/extension.js"
@@ -86,7 +86,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
       - run: uv sync --extra tray --extra mcp
