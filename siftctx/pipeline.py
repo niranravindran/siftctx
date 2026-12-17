@@ -207,8 +207,9 @@ def _run(messages, method: str, settings: Settings | None, store: Store | None) 
     out = copy.deepcopy(messages)
 
     # First pass counts tool results so the most recent N can be protected.
+    # Counting changes nothing (each slot is reassigned its own value), so no copy.
     counter = _Walker(settings, None, counting=True)
-    getattr(counter, method)(copy.deepcopy(messages))
+    getattr(counter, method)(messages)
     walker = _Walker(settings, store if settings.reversible else None)
     walker.skip_from = counter.seen - settings.protect_recent if settings.protect_recent else None
     if settings.aggressive:
@@ -217,6 +218,13 @@ def _run(messages, method: str, settings: Settings | None, store: Store | None) 
 
     after = count_messages(out) if walker.items else before
     return CompressResult(out, before, after, walker.items)
+
+
+def _put(container, key, old, new) -> None:
+    """Write back only what changed: the counting pass then never touches the
+    caller's input, and a missing field isn't added as null."""
+    if new is not old:
+        container[key] = new
 
 
 class _LRU:
@@ -243,6 +251,9 @@ class _LRU:
 
 
 _CACHE = _LRU()
+# Shrunk images, keyed by a hash of the image: screenshots stay in the history and
+# would otherwise be decoded, resized and re-encoded on every turn.
+_IMAGE_CACHE = _LRU(max_entries=32)  # a shrunk screenshot can be a few MB
 
 
 class _Walker:
@@ -280,7 +291,7 @@ class _Walker:
 
             if role == "tool":  # OpenAI tool result
                 name = self.tool_names.get(msg.get("tool_call_id", ""))
-                msg["content"] = self._tool_result(content, name)
+                _put(msg, "content", content, self._tool_result(content, name))
                 continue
 
             if role == "user":
@@ -297,9 +308,10 @@ class _Walker:
                             texts.append(block.get("text", ""))
                         elif btype == "tool_result":
                             name = self.tool_names.get(block.get("tool_use_id", ""))
-                            block["content"] = self._tool_result(block.get("content"), name)
+                            old = block.get("content")
+                            _put(block, "content", old, self._tool_result(old, name))
                         elif btype in ("image", "image_url"):
-                            content[i] = self._image(block)
+                            _put(content, i, block, self._image(block))
                     self._note_user_text(texts)
 
     def walk_responses(self, items: list[dict[str, Any]]) -> None:
@@ -321,14 +333,14 @@ class _Walker:
                         if p.get("type") in ("input_text", "text"):
                             texts.append(p.get("text", ""))
                         elif p.get("type") == "input_image":
-                            content[i] = self._image(p)
+                            _put(content, i, p, self._image(p))
                     self._note_user_text(texts)
             elif kind.endswith("_call") and item.get("call_id"):
                 name = item.get("name") or kind.removesuffix("_call")
                 self.tool_names[item["call_id"]] = name
             elif kind.endswith("_call_output") and "output" in item:
                 name = self.tool_names.get(item.get("call_id", ""))
-                item["output"] = self._tool_result(item["output"], name)
+                _put(item, "output", item["output"], self._tool_result(item["output"], name))
 
     def walk_gemini(self, contents: list[dict[str, Any]]) -> None:
         for turn in contents:
@@ -342,10 +354,11 @@ class _Walker:
                     texts.append(part.get("text") or "")
                 fr = part.get("functionResponse")
                 if isinstance(fr, dict) and "response" in fr:
-                    fr["response"] = self._tool_result(fr["response"], fr.get("name"))
+                    old = fr["response"]
+                    _put(fr, "response", old, self._tool_result(old, fr.get("name")))
                 blob = part.get("inlineData")
                 if isinstance(blob, dict):
-                    part["inlineData"] = self._image(blob)
+                    _put(part, "inlineData", blob, self._image(blob))
             self._note_user_text(texts)
 
     # ------------------------------------------------------------ helpers
@@ -468,16 +481,14 @@ class _Walker:
         # Anthropic: {"type":"image","source":{"type":"base64","media_type","data"}}
         src = block.get("source")
         if isinstance(src, dict) and src.get("type") == "base64":
-            res = images.shrink(
-                src.get("data", ""), src.get("media_type", ""), self.s.image_max_edge
-            )
+            res = self._shrink(src.get("data", ""), src.get("media_type", ""))
             if res:
                 block["source"] = dict(src, data=res.data, media_type=res.media_type)
                 self._record_image(res)
             return block
         # Gemini inlineData: {"mimeType","data"}
         if "mimeType" in block and "data" in block:
-            res = images.shrink(block["data"], block["mimeType"], self.s.image_max_edge)
+            res = self._shrink(block["data"], block["mimeType"])
             if res:
                 block = dict(block, data=res.data, mimeType=res.media_type)
                 self._record_image(res)
@@ -487,7 +498,7 @@ class _Walker:
         url = url_holder.get("url") if isinstance(url_holder, dict) else url_holder
         parsed = images.parse_data_url(url) if isinstance(url, str) else None
         if parsed:
-            res = images.shrink(parsed[1], parsed[0], self.s.image_max_edge)
+            res = self._shrink(parsed[1], parsed[0])
             if res:
                 new_url = f"data:{res.media_type};base64,{res.data}"
                 if isinstance(url_holder, dict):
@@ -497,5 +508,27 @@ class _Walker:
                 self._record_image(res)
         return block
 
+    def _shrink(self, data: str, media_type: str) -> images.ImageResult | None:
+        if not isinstance(data, str):
+            return None
+        key = (ref_for(data), media_type, self.s.image_max_edge)
+        hit = _IMAGE_CACHE.get(key)
+        if hit is not None:
+            self._repeat_image = hit[0] is not None
+            return hit[0]
+        res = images.shrink(data, media_type, self.s.image_max_edge)
+        _IMAGE_CACHE.put(key, (res,))
+        self._repeat_image = False
+        return res
+
     def _record_image(self, res: images.ImageResult) -> None:
-        self.items.append(CompressedItem(None, None, "image", res.tokens_before, res.tokens_after))
+        self.items.append(
+            CompressedItem(
+                None,
+                None,
+                "image",
+                res.tokens_before,
+                res.tokens_after,
+                repeat=getattr(self, "_repeat_image", False),
+            )
+        )

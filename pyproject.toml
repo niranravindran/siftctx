@@ -26,6 +26,7 @@ dependencies = [
     "starlette>=0.37",
     "uvicorn>=0.29",
     "zstandard>=0.22",
+    "orjson>=3.9; platform_python_implementation == 'CPython'",
     "tomli>=2; python_version < '3.11'",
 ]
 
