@@ -550,7 +550,8 @@ a few seconds to compress, so a change that redoes work every turn is caught.
 The dashboard's **Where your tokens go** card shows what an average request
 carried (system prompt, tool definitions, conversation, what Siftctx removed)
 and how much of the input the provider served from its prompt cache, read from
-the usage figures in its replies.
+the usage figures in its replies. For a worked example from 576 real requests,
+see [What fills a Claude Code request? I measured 576 of them](https://dev.to/niran_ravindran_92a5c2248/what-fills-a-claude-code-request-i-measured-576-of-them-5a58).
 
 `siftctx bench` runs the compressors on generated sample outputs. These are
 repetitive by design, so expect lower savings on real output:
