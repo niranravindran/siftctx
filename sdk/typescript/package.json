@@ -12,15 +12,41 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist", "README.md"],
-  "engines": { "node": ">=18" },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "npm run build && node --test test/index.test.mjs"
+    "test": "npm run build && node --test test/index.test.mjs",
+    "prepublishOnly": "npm test"
   },
   "devDependencies": {
     "typescript": "^5.6.0",
     "@types/node": "^22.0.0"
   },
-  "keywords": ["llm", "context", "compression", "anthropic", "openai", "tokens"]
+  "keywords": [
+    "llm",
+    "context",
+    "compression",
+    "anthropic",
+    "openai",
+    "tokens"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/niranravindran/siftctx.git",
+    "directory": "sdk/typescript"
+  },
+  "homepage": "https://github.com/niranravindran/siftctx/tree/main/sdk/typescript",
+  "bugs": {
+    "url": "https://github.com/niranravindran/siftctx/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
 }
