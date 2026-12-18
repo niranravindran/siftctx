@@ -70,6 +70,23 @@ def _matches(text: str, terms: frozenset[str]) -> bool:
     return matcher(terms).search(text) is not None
 
 
+_IMPORTANT_WORDS = IMPORTANT.pattern.split("(", 1)[1].rsplit(")", 1)[0].split("|")
+
+
+@functools.lru_cache(maxsize=256)
+def _ascii_matcher(terms: frozenset[str]) -> re.Pattern:
+    """`matcher(terms)` for lower-cased ASCII text, several times faster.
+
+    Every alternative starts with a literal letter, so the regex engine skips
+    positions that can't start a match instead of trying each alternative
+    there. `x(?<!\\w.)` is `\\bx` for a word character x. Matches never span a
+    newline, so the lines with a match are exactly those of `matcher(terms)`.
+    """
+    parts = [re.escape(w[0]) + r"(?<!\w.)" + re.escape(w[1:]) + r"\b" for w in _IMPORTANT_WORDS]
+    parts += [re.escape(t.lower()) for t in sorted(terms)]
+    return re.compile("|".join(parts))
+
+
 def matching_lines(text: str, terms: frozenset[str]) -> list[int]:
     """Indexes of lines that match, found with one pass over the whole text."""
     starts = [0]
@@ -77,7 +94,13 @@ def matching_lines(text: str, terms: frozenset[str]) -> list[int]:
         starts.append(m.end())
     found: list[int] = []
     last = -1
-    for m in matcher(terms).finditer(text):
+    if text.isascii() and all(t.isascii() and "\n" not in t for t in terms):
+        # For ASCII, re.IGNORECASE is exactly "compare lower-cased", and lower()
+        # keeps every character in place, so match positions are the same.
+        matches = _ascii_matcher(terms).finditer(text.lower())
+    else:
+        matches = matcher(terms).finditer(text)
+    for m in matches:
         line = bisect.bisect_right(starts, m.start()) - 1
         if line != last:
             found.append(line)
@@ -161,17 +184,21 @@ def kind_of(text: str) -> str:
 
 # ---------------------------------------------------------------- normalising
 
+# Timestamps, UUIDs, hex and numbers. The UUID and hex patterns are written
+# `[hex](?<!\w.)...` rather than `\b[0-9a-f]...` with re.I: the same matches,
+# but a leading character class lets the regex engine skip ahead quickly.
+_H = "[0-9a-fA-F]"
 _NORMALISERS = [
     (
         re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?"),
         "<ts>",
     ),
     (
-        re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I),
+        re.compile(rf"{_H}(?<!\w.){_H}{{7}}-{_H}{{4}}-{_H}{{4}}-{_H}{{4}}-{_H}{{12}}\b"),
         "<uuid>",
     ),
-    (re.compile(r"\b0x[0-9a-f]+\b", re.I), "<hex>"),
-    (re.compile(r"\b[0-9a-f]{12,}\b", re.I), "<hex>"),
+    (re.compile(rf"0(?<!\w.)[xX]{_H}+\b"), "<hex>"),
+    (re.compile(rf"{_H}(?<!\w.){_H}{{11,}}\b"), "<hex>"),
     (re.compile(r"\d+(?:\.\d+)?"), "#"),
 ]
 
@@ -180,6 +207,20 @@ def template(line: str) -> str:
     for pattern, repl in _NORMALISERS:
         line = pattern.sub(repl, line)
     return line.strip()
+
+
+def templates(lines: list[str]) -> list[str]:
+    """`[template(ln) for ln in lines]` with five regex passes in total, not five per line.
+
+    Same result: no normaliser can match a newline, and a newline is a word
+    boundary just like the start or end of a string.
+    """
+    if not lines or any("\n" in ln for ln in lines):
+        return [template(ln) for ln in lines]
+    text = "\n".join(lines)
+    for pattern, repl in _NORMALISERS:
+        text = pattern.sub(repl, text)
+    return [ln.strip() for ln in text.split("\n")]
 
 
 # ---------------------------------------------------------------- line text
@@ -195,11 +236,8 @@ def compress_lines(text: str, terms: frozenset[str], limits: Limits = Limits()) 
     # Important lines, but don't let one repeated error template flood the output.
     seen_templates: dict[str, int] = {}
     important = 0
-    for i in matching_lines(text, terms):
-        if i >= n:
-            break
-        line = lines[i]
-        t = template(line)
+    matched = [i for i in matching_lines(text, terms) if i < n]  # ascending
+    for i, t in zip(matched, templates([lines[i] for i in matched]), strict=True):
         seen_templates[t] = seen_templates.get(t, 0) + 1
         if seen_templates[t] > 2 or important >= limits.max_important:
             continue
@@ -234,10 +272,8 @@ def _gap_summary(gap: list[str]) -> str:
     counts: dict[str, int] = {}
     # A spread-out sample is enough to name the most common pattern.
     step = max(1, len(gap) // 300)
-    for line in gap[::step]:
-        if line.strip():
-            t = template(line)
-            counts[t] = counts.get(t, 0) + 1
+    for t in templates([line for line in gap[::step] if line.strip()]):
+        counts[t] = counts.get(t, 0) + 1
     if not counts:
         return f"[... {len(gap)} blank lines omitted ...]"
     common, c = max(counts.items(), key=lambda kv: (kv[1], kv[0]))

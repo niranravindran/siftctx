@@ -204,7 +204,7 @@ def _run(messages, method: str, settings: Settings | None, store: Store | None) 
     before = count_messages(messages)
     if settings.aggressive or (settings.budget_tokens and before > settings.budget_tokens):
         settings = settings.harder()
-    out = copy.deepcopy(messages)
+    out = _copy(messages, {})
 
     # First pass counts tool results so the most recent N can be protected.
     # Counting changes nothing (each slot is reassigned its own value), so no copy.
@@ -218,6 +218,35 @@ def _run(messages, method: str, settings: Settings | None, store: Store | None) 
 
     after = count_messages(out) if walker.items else before
     return CompressResult(out, before, after, walker.items)
+
+
+_ATOMIC = (str, int, float, bool, type(None))
+
+
+def _copy(value, memo: dict):
+    """`copy.deepcopy` for parsed JSON, a few times faster on long conversations.
+
+    Plain dicts and lists are copied here (an object that appears twice is
+    still copied once, as deepcopy does); anything else goes to deepcopy.
+    """
+    cls = type(value)
+    if cls in _ATOMIC:
+        return value
+    if cls is dict or cls is list:
+        done = memo.get(id(value))
+        if done is not None:
+            return done
+        if cls is list:
+            new_list: list = []
+            memo[id(value)] = new_list
+            new_list.extend([_copy(v, memo) for v in value])
+            return new_list
+        new: dict = {}
+        memo[id(value)] = new
+        for k, v in value.items():
+            new[k if type(k) is str else copy.deepcopy(k, memo)] = _copy(v, memo)
+        return new
+    return copy.deepcopy(value, memo)
 
 
 def _put(container, key, old, new) -> None:
