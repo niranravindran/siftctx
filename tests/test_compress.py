@@ -250,6 +250,19 @@ def test_json_list_keeps_outlier_item_when_question_matches_every_item():
     assert f"i-{97:017x}" in out and '"stopped"' in out
 
 
+def test_json_list_keeps_asked_item_when_many_items_are_odd():
+    """Many items lacking a common field must not push out the one the user asked about."""
+    items = [{"id": f"svc-{i:04d}", "zone": "eu-west-1a", "owner": "core"} for i in range(600)]
+    odd = range(10, 600, 50)  # 12 odd ones out (no owner), more than the cap of 10
+    for i in odd:
+        del items[i]["owner"]
+    items[580]["id"] = "billing-gateway"
+    out = _out(json.dumps(items, indent=2), "Where does billing-gateway run?")
+    assert "billing-gateway" in out
+    # The odd ones out still get some room.
+    assert sum(f'"svc-{i:04d}"' in out for i in odd) >= 1
+
+
 def test_bench_samples_have_no_personal_details():
     from importlib import resources
 

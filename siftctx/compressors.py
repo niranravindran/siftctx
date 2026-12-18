@@ -363,8 +363,9 @@ def _shrink(value, terms, limits):
         return [_shrink(v, terms, limits) for v in value]
 
     keep = set(range(limits.json_keep_head)) | set(range(n - limits.json_keep_tail, n))
-    # Pick the items to keep in order: errors, then odd ones out, then items
-    # matching the question (a question word like "prod" can match them all).
+    # Pick the items to keep in order: errors, then items matching the question,
+    # then odd ones out. A few places are kept for odd ones out, since a question
+    # word like "prod" can match every item.
     cap = limits.json_max_matches
     errors: list[int] = []
     asked: list[int] = []
@@ -382,8 +383,11 @@ def _shrink(value, terms, limits):
     if len(errors) < cap:
         found = set(errors)
         odd = [i for i in _outliers(value) if i not in keep and i not in found]
+    asked_set = set(asked)
+    reserve = min(len([i for i in odd if i not in asked_set]), max(1, cap // 4))
+    first = max(0, cap - len(errors) - reserve)
     seen: set[int] = set()
-    for i in errors + odd + asked:
+    for i in errors + asked[:first] + odd + asked[first:]:
         if len(seen) >= cap:
             break
         if i not in seen:
