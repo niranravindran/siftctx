@@ -29,7 +29,10 @@ contain `siftctx/dashboard.html`), the TypeScript SDK tests and a Docker smoke t
   the user's request are kept.
 - **Edits stay exact.** Results of edit/write tools are never compressed; recent
   file reads are never compressed (`DEFAULT_PROTECTED_TOOLS`, `READ_TOOLS` in
-  `siftctx/pipeline.py`).
+  `siftctx/pipeline.py`). The one exception is `dedupe_reads` (on by default): a
+  re-read may become a pointer only when a byte-identical copy of the same path
+  is still verbatim earlier in the request and nothing in between could have
+  edited that file.
 - **No credentials on disk or in logs.** The proxy forwards auth headers only.
 - **Honest numbers.** Savings claims in the README, dashboard, posts and
   changelog must match `siftctx bench` or `siftctx stats`, and say which one
