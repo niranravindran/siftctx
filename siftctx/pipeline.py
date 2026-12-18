@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import re
 import threading
 from collections import OrderedDict
 from dataclasses import dataclass, field, replace
@@ -70,6 +71,7 @@ STALE_LIMITS = Limits(
     max_string_chars=500,
 )
 RETRIEVE_TOOL = "siftctx_retrieve"
+_CODE_MODE_CALL = re.compile(r"\btools\.([A-Za-z0-9_]+)\s*\(")
 MEMORY_TOOLS = ("siftctx_memory", "siftctx_search", "siftctx_sessions")
 
 
@@ -337,6 +339,9 @@ class _Walker:
                     self._note_user_text(texts)
             elif kind.endswith("_call") and item.get("call_id"):
                 name = item.get("name") or kind.removesuffix("_call")
+                script = item.get("input")
+                if isinstance(script, str):
+                    name = self._code_mode_tool(name, script)
                 self.tool_names[item["call_id"]] = name
             elif kind.endswith("_call_output") and "output" in item:
                 name = self.tool_names.get(item.get("call_id", ""))
@@ -380,6 +385,15 @@ class _Walker:
             or RETRIEVE_TOOL in tool
             or any(m in tool for m in MEMORY_TOOLS)
         )
+
+    def _code_mode_tool(self, name: str, script: str) -> str:
+        """Codex's code mode sends one freeform `exec` tool whose script calls the
+        real tools (`tools.apply_patch(...)`, `tools.mcp__siftctx__siftctx_retrieve(...)`).
+        If the script calls a protected tool, protect the whole result."""
+        for called in _CODE_MODE_CALL.findall(script):
+            if self._protected(called):
+                return called
+        return name
 
     def _tool_result(self, content: Any, tool: str | None) -> Any:
         index = self.seen

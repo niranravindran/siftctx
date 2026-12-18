@@ -52,6 +52,42 @@ def test_codex_apply_patch_protected():
     assert compress_input(items).messages[-1]["output"] == big_log()
 
 
+def code_mode_input(script, output):
+    """Codex code mode: one freeform `exec` tool whose JS calls the real tools."""
+    return [
+        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "x"}]},
+        {"type": "custom_tool_call", "name": "exec", "call_id": "c1", "input": script},
+        {
+            "type": "custom_tool_call_output",
+            "call_id": "c1",
+            "output": [
+                {"type": "input_text", "text": "Script completed\nOutput:\n"},
+                {"type": "input_text", "text": output},
+            ],
+        },
+    ]
+
+
+def test_codex_code_mode_retrieve_not_compressed_again():
+    # Seen live with Codex 0.172: the retrieved original came back through `exec`
+    # and was compressed a second time, so retrieval never returned it in full.
+    script = 'const r = await tools.mcp__siftctx__siftctx_retrieve({ref:"abc"}); text(r);'
+    out = compress_input(code_mode_input(script, big_log())).messages[-1]["output"]
+    assert out[1]["text"] == big_log()
+
+
+def test_codex_code_mode_apply_patch_protected():
+    script = "const r = await tools.apply_patch(`*** Begin Patch`); text(r);"
+    out = compress_input(code_mode_input(script, big_log())).messages[-1]["output"]
+    assert out[1]["text"] == big_log()
+
+
+def test_codex_code_mode_shell_output_compressed():
+    script = 'const r = await tools.exec_command({cmd:"cat build.log"}); text(r.output);'
+    out = compress_input(code_mode_input(script, big_log())).messages[-1]["output"]
+    assert out[1]["text"].startswith("[siftctx ref=")
+
+
 def test_injected_context_does_not_steer_relevance():
     lines = [f"INFO worker {i} heartbeat" for i in range(2000)]
     lines[999] = "INFO cwd scan complete"  # matches 'cwd' from the injected block only
