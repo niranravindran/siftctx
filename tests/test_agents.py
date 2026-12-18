@@ -228,6 +228,18 @@ def test_claude_env(fake_bins):
     assert env["ANTHROPIC_BASE_URL"] == "http://127.0.0.1:9000"
 
 
+def test_claude_wrap_port_beats_settings_env(fake_bins, monkeypatch):
+    # Seen live: `siftctx connect` puts env.ANTHROPIC_BASE_URL (port 8787) in
+    # settings.json, which Claude Code prefers over the process environment, so
+    # `siftctx wrap claude --port N` still went to 8787. --settings outranks it.
+    monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", "X-Gateway-Key: secret")
+    cmd, env = wrap.claude_command(9000, ["-p", "hi"])
+    settings = json.loads(cmd[cmd.index("--settings") + 1])
+    assert settings["env"] == {"ANTHROPIC_BASE_URL": "http://127.0.0.1:9000"}
+    assert "secret" not in " ".join(cmd)  # custom headers stay out of the command line
+    assert "X-Gateway-Key: secret" in env["ANTHROPIC_CUSTOM_HEADERS"]
+
+
 def test_shared_proxy_stopped_only_by_last_session(monkeypatch):
     killed = []
     monkeypatch.setattr(
