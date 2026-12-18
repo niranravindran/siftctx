@@ -309,11 +309,18 @@ def claude_command(
             )
         )
         cmd += ["--mcp-config", str(path)]
-    # Claude Code keeps only the first ~30K characters of command output inline
-    # and spills the rest to a file. Let more through so Siftctx can keep the
-    # lines that matter instead (128K is Claude Code's maximum).
+    url = f"http://127.0.0.1:{port}"
     if "--settings" not in extra:
-        settings: dict = {}
+        # An `env` block in settings.json (`siftctx connect` writes one) wins over
+        # the process environment, so also pass the proxy address as --settings,
+        # which outranks user and project settings:
+        # https://code.claude.com/docs/en/settings#settings-precedence
+        # Only the address goes on the command line; custom headers can hold
+        # credentials, so they stay in the environment below.
+        settings: dict = {"env": {"ANTHROPIC_BASE_URL": url}}
+        # Claude Code keeps only the first ~30K characters of command output inline
+        # and spills the rest to a file. Let more through so Siftctx can keep the
+        # lines that matter instead (128K is Claude Code's maximum).
         if CLAUDE_BASH_OUTPUT_CHARS:
             settings["bashOutputMaxChars"] = CLAUDE_BASH_OUTPUT_CHARS
         # Show savings in Claude Code's status bar, unless you have your own.
@@ -323,9 +330,8 @@ def claude_command(
                 "type": "command",
                 "command": quote_command([command, "-m", "siftctx", "statusline"]),
             }
-        if settings:
-            cmd += ["--settings", json.dumps(settings)]
-    env = dict(os.environ, ANTHROPIC_BASE_URL=f"http://127.0.0.1:{port}")
+        cmd += ["--settings", json.dumps(settings)]
+    env = dict(os.environ, ANTHROPIC_BASE_URL=url)
     # Tag requests with the project, for the dashboard and project memories.
     headers = [h for h in env.get("ANTHROPIC_CUSTOM_HEADERS", "").splitlines() if h.strip()]
     headers.append(f"X-Siftctx-Project: {_project()}")

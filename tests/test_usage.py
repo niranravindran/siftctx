@@ -56,6 +56,26 @@ def test_parse_each_provider():
     }
 
 
+def test_responses_usage_not_overwritten_by_tool_usage():
+    # The ChatGPT Codex backend nests per-item counts in `usage` and follows it
+    # with per-tool zero counts
+    # (seen live with Codex 0.172); those must not replace the real figures.
+    completed = (
+        '{"type":"response.completed","response":{"usage":{"input_tokens":13872,'
+        '"input_tokens_details":{"cached_tokens":12755,"cache_write_tokens":0},'
+        '"output_tokens":33,"output_tokens_details":{"reasoning_tokens":0},'
+        '"total_tokens":13905,"attribution":{"items":{"msg_1":{"input_tokens":2,'
+        '"cached_tokens":0,"output_tokens":22}}}},"tool_usage":{"image_gen":{"input_tokens":0,'
+        '"output_tokens":0,"total_tokens":0}}}}'
+    )
+    assert usage.parse(completed, "chatgpt") == {
+        "input_tokens": 1117,
+        "cache_read": 12755,
+        "cache_write": 0,
+        "output_tokens": 33,
+    }
+
+
 def test_gzip_reply_is_read_and_passed_on_unchanged():
     packed = gzip.compress(ANTHROPIC_SSE)
     tap = usage.Tap(encoding="gzip")

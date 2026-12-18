@@ -52,6 +52,42 @@ def test_codex_apply_patch_protected():
     assert compress_input(items).messages[-1]["output"] == big_log()
 
 
+def code_mode_input(script, output):
+    """Codex code mode: one freeform `exec` tool whose JS calls the real tools."""
+    return [
+        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "x"}]},
+        {"type": "custom_tool_call", "name": "exec", "call_id": "c1", "input": script},
+        {
+            "type": "custom_tool_call_output",
+            "call_id": "c1",
+            "output": [
+                {"type": "input_text", "text": "Script completed\nOutput:\n"},
+                {"type": "input_text", "text": output},
+            ],
+        },
+    ]
+
+
+def test_codex_code_mode_retrieve_not_compressed_again():
+    # Seen live with Codex 0.172: the retrieved original came back through `exec`
+    # and was compressed a second time, so retrieval never returned it in full.
+    script = 'const r = await tools.mcp__siftctx__siftctx_retrieve({ref:"abc"}); text(r);'
+    out = compress_input(code_mode_input(script, big_log())).messages[-1]["output"]
+    assert out[1]["text"] == big_log()
+
+
+def test_codex_code_mode_apply_patch_protected():
+    script = "const r = await tools.apply_patch(`*** Begin Patch`); text(r);"
+    out = compress_input(code_mode_input(script, big_log())).messages[-1]["output"]
+    assert out[1]["text"] == big_log()
+
+
+def test_codex_code_mode_shell_output_compressed():
+    script = 'const r = await tools.exec_command({cmd:"cat build.log"}); text(r.output);'
+    out = compress_input(code_mode_input(script, big_log())).messages[-1]["output"]
+    assert out[1]["text"].startswith("[siftctx ref=")
+
+
 def test_injected_context_does_not_steer_relevance():
     lines = [f"INFO worker {i} heartbeat" for i in range(2000)]
     lines[999] = "INFO cwd scan complete"  # matches 'cwd' from the injected block only
@@ -133,6 +169,78 @@ def test_copilot_request_compressed():
     assert agents[0]["name"] == "copilot" and agents[0]["saved"] > 0
 
 
+# ------------------------------------------- base-URL agents (Cline, Roo, Kilo, Continue)
+
+# The request each extension sends once its provider base URL points at the
+# proxy: Cline, Roo Code and Kilo Code (Anthropic provider, base URL
+# http://127.0.0.1:8787) use the Anthropic SDK, which posts to {base}/v1/messages;
+# their "OpenAI Compatible" provider (base URL http://127.0.0.1:8787/v1) and
+# Continue's openai provider (apiBase http://127.0.0.1:8787/v1/) post to
+# /v1/chat/completions; Continue's anthropic provider (apiBase
+# http://127.0.0.1:8787/v1/) posts to /v1/messages.
+ANTHROPIC_TOOL_TURN = [
+    {"role": "user", "content": "why did the build fail?"},
+    {
+        "role": "assistant",
+        "content": [{"type": "tool_use", "id": "t1", "name": "execute_command", "input": {}}],
+    },
+    {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": ""}]},
+]
+
+
+@pytest.mark.parametrize(
+    "path, headers, body, upstream",
+    [
+        (
+            "/v1/messages",
+            {"x-api-key": "sk-ant-test", "anthropic-version": "2023-06-01"},
+            {"model": "claude-x", "max_tokens": 10, "messages": ANTHROPIC_TOOL_TURN},
+            "https://api.anthropic.com/v1/messages",
+        ),
+        (
+            "/v1/chat/completions",
+            {"authorization": "Bearer sk-test"},
+            {
+                "model": "gpt-x",
+                "stream": True,
+                "messages": [
+                    {"role": "user", "content": "why did the build fail?"},
+                    {
+                        "role": "assistant",
+                        "tool_calls": [
+                            {
+                                "id": "c1",
+                                "type": "function",
+                                "function": {"name": "execute_command", "arguments": "{}"},
+                            }
+                        ],
+                    },
+                    {"role": "tool", "tool_call_id": "c1", "content": ""},
+                ],
+            },
+            "https://api.openai.com/v1/chat/completions",
+        ),
+    ],
+)
+def test_base_url_extensions_routed_and_compressed(path, headers, body, upstream):
+    body = json.loads(json.dumps(body))
+    last = body["messages"][-1]
+    if isinstance(last["content"], list):
+        last["content"][0]["content"] = big_log()
+    else:
+        last["content"] = big_log()
+    body["unknown_field"] = {"kept": True}
+    client, seen = make_client()
+    r = client.post(path, json=body, headers=headers)
+    assert r.status_code == 200
+    assert seen["url"] == upstream
+    for key, value in headers.items():
+        assert seen["headers"][key] == value  # the extension's own key is forwarded as is
+    assert seen["body"]["unknown_field"] == {"kept": True}
+    sent = json.dumps(seen["body"]["messages"][-1])
+    assert "[siftctx ref=" in sent and "FATAL disk full" in sent
+
+
 # ---------------------------------------------------------------- dashboard
 
 
@@ -190,6 +298,18 @@ def test_copilot_env_points_at_proxy_and_drops_byok(fake_bins, monkeypatch):
 def test_claude_env(fake_bins):
     _, env = wrap.claude_command(9000, [])
     assert env["ANTHROPIC_BASE_URL"] == "http://127.0.0.1:9000"
+
+
+def test_claude_wrap_port_beats_settings_env(fake_bins, monkeypatch):
+    # Seen live: `siftctx connect` puts env.ANTHROPIC_BASE_URL (port 8787) in
+    # settings.json, which Claude Code prefers over the process environment, so
+    # `siftctx wrap claude --port N` still went to 8787. --settings outranks it.
+    monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", "X-Gateway-Key: secret")
+    cmd, env = wrap.claude_command(9000, ["-p", "hi"])
+    settings = json.loads(cmd[cmd.index("--settings") + 1])
+    assert settings["env"] == {"ANTHROPIC_BASE_URL": "http://127.0.0.1:9000"}
+    assert "secret" not in " ".join(cmd)  # custom headers stay out of the command line
+    assert "X-Gateway-Key: secret" in env["ANTHROPIC_CUSTOM_HEADERS"]
 
 
 def test_shared_proxy_stopped_only_by_last_session(monkeypatch):
