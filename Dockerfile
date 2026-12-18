@@ -13,7 +13,7 @@ WORKDIR /app
 COPY pyproject.toml README.md LICENSE NOTICE ./
 COPY siftctx ./siftctx
 COPY editors/vscode ./editors/vscode
-RUN pip install --no-cache-dir ".[mcp,tokens,images]" \
+RUN pip install --no-cache-dir ".[mcp,tokens]" \
  && useradd --create-home --uid 10001 siftctx \
  && mkdir -p /data && chown siftctx /data
 

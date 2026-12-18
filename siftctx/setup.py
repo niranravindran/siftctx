@@ -3,8 +3,9 @@
 Finds the coding agents on this machine and offers, one question at a time, to:
   1. register Siftctx's tools (retrieve, search, memory) with each agent,
   2. keep the proxy running in the background,
-  3. turn on concise answers and shared memories,
-  4. add shell aliases so `claude`, `codex`, … always run through Siftctx.
+  3. show today's savings in the menu bar or system tray, starting at login,
+  4. turn on concise answers and shared memories,
+  5. add shell aliases so `claude`, `codex`, … always run through Siftctx.
 Every change can be undone (`siftctx setup --undo`).
 """
 
@@ -17,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from siftctx import config, mcp_install, service, ui
+from siftctx import config, mcp_install, service, tray, ui
 
 WRAPPABLE = {
     "claude": "Claude Code",
@@ -207,9 +208,13 @@ def remove_block(text: str) -> str:
 def run(yes: bool = False, port: int = 8787) -> int:
     assume = True if yes else None
     print(ui.bold("Siftctx setup") + ui.dim("  (press Enter to accept the suggestion in caps)"))
+    steps = iter(range(1, 100))  # numbered as shown, so a skipped step leaves no gap
+
+    def step(title: str) -> None:
+        ui.step(f"{next(steps)}. {title}")
 
     wrappable, mcp_only = detect()
-    ui.step("1. Agents on this machine")
+    step("Agents on this machine")
     for a, label in WRAPPABLE.items():
         (ui.ok if a in wrappable else ui.warn)(
             f"{label}" + ("" if a in wrappable else ui.dim("  not installed"))
@@ -221,7 +226,7 @@ def run(yes: bool = False, port: int = 8787) -> int:
 
     targets = wrappable + mcp_only
     if targets:
-        ui.step("2. Give agents Siftctx's tools")
+        step("Give agents Siftctx's tools")
         print(ui.dim("   Lets them fetch compressed-away output and share memory between agents."))
         if ui.ask("Register the tools with every agent found?", True, assume):
             for a in targets:
@@ -231,7 +236,7 @@ def run(yes: bool = False, port: int = 8787) -> int:
                 except SystemExit as exc:
                     ui.warn(f"{a}: {exc}")
 
-    ui.step("3. Always on (terminal and IDE)")
+    step("Always on (terminal and IDE)")
     routable = [a for a in ("claude", "codex") if a in wrappable]
     print(ui.dim("   Runs Siftctx in the background and points your agents' own settings at it,"))
     print(
@@ -254,7 +259,18 @@ def run(yes: bool = False, port: int = 8787) -> int:
         except SystemExit as exc:
             ui.warn(str(exc))
 
-    ui.step("4. Preferences")
+    if tray.desktop_session():
+        where = "menu bar" if sys.platform == "darwin" else "system tray"
+        step(f"Savings in the {where}")
+        print(ui.dim(f"   An icon in the {where} with today's tokens saved, starting at login."))
+        if ui.ask(f"Show it in the {where}?", True, assume):
+            try:
+                ui.ok(tray.install_login_item(port))
+            except (SystemExit, OSError, subprocess.SubprocessError) as exc:
+                ui.warn(f"Couldn't set up the tray icon: {exc}")
+                print(ui.dim("   Try again later with `siftctx tray --install`."))
+
+    step("Preferences")
     updates: dict[str, dict] = {"steering": {}}
     updates["steering"]["concise"] = ui.ask(
         "Ask agents for shorter answers (saves output tokens)?", False, False if yes else None
@@ -267,7 +283,7 @@ def run(yes: bool = False, port: int = 8787) -> int:
 
     rcs = shell_rcs()
     if wrappable and rcs:
-        ui.step("5. Shortcuts")
+        step("Shortcuts")
         names = ", ".join(wrappable)
         where = " and ".join(str(r) for r in rcs)
         print(
@@ -316,6 +332,12 @@ def undo() -> int:
         except SystemExit:
             pass
     ui.ok(f"Background service: {service.uninstall()}")
+    try:
+        msg = tray.uninstall_login_item()
+        if "wasn't" not in msg:
+            ui.ok(msg)
+    except (SystemExit, OSError, subprocess.SubprocessError) as exc:
+        ui.warn(f"Tray icon: {exc}")
     for rc in remove_aliases():
         ui.ok(f"Removed shortcuts from {rc}")
     print(ui.dim("Your saved memories, history and config were kept (in ~/.siftctx)."))

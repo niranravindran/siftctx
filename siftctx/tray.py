@@ -1,10 +1,17 @@
 """`siftctx tray`: a menu-bar / system-tray icon showing today's savings.
 
-Needs the `tray` extra (pystray and Pillow). On macOS the menu bar shows
-"6.7M tokens" and a click opens a details popover (tray_mac.py). On Windows and
-Linux the tray icon itself shows today's figure (like a battery percentage), its
-tooltip has the details, and a click opens the same details panel in a small
-window. Usage-limit alerts appear as desktop notifications on every system.
+pystray and Pillow come with the base install but are imported only here, when
+the tray starts, so the proxy never needs a display. On macOS the menu bar shows
+"6.7M tokens" and a click opens a details popover (tray_mac.py). On Windows the
+tray icon itself shows today's figure (like a battery percentage), its tooltip
+has the details, a click opens the same details panel in a small window, and
+right-click has a menu.
+
+On Linux a pip/uv install has no PyGObject, so pystray uses its plain X11
+backend (`_xorg`): the icon shows today's figure and a click opens the details
+panel, but there is no menu and no pystray notifications. Usage-limit alerts go
+through `notify-send` if it's installed; quit with `siftctx tray --uninstall`.
+Plain GNOME shows the icon only with the AppIndicator extension.
 """
 
 from __future__ import annotations
@@ -89,6 +96,9 @@ def _compact(n: int) -> str:
 
 LABEL = "dev.siftctx.tray"
 
+# Older installs had the tray dependencies in an optional extra.
+MISSING = "The tray icon needs pystray, which this install is missing; reinstall siftctx."
+
 
 _LAST = {"today": 0}  # today's tokens from the last summary_text()
 
@@ -145,9 +155,7 @@ def run(port: int = 8787) -> None:
     try:
         import pystray
     except ImportError as exc:
-        raise SystemExit(
-            "The menu-bar icon needs the 'tray' extra: pip install 'siftctx[tray]'"
-        ) from exc
+        raise SystemExit(MISSING) from exc
 
     # The summary lines are clickable (they open the details): a disabled menu
     # item is drawn in faint grey on macOS and is hard to read.
@@ -325,26 +333,25 @@ WINDOWS_NAME = "siftctx-tray"
 
 
 def install_login_item(port: int = 8787) -> str:
-    """Start the menu-bar (macOS) or system-tray (Windows) icon at login, and now."""
+    """Start the menu-bar (macOS) or system-tray (Windows, Linux) icon at login, and now."""
     import subprocess
     import sys
 
     if sys.platform == "win32":
         from siftctx import oscompat
 
-        try:
-            import pystray  # noqa: F401
-        except ImportError as exc:
-            raise SystemExit(
-                "The tray icon needs the 'tray' extra: pip install 'siftctx[tray]'"
-            ) from exc
+        # Checked without importing: this can run inside the proxy (dashboard Settings).
+        if not pystray_installed():
+            raise SystemExit(MISSING)
         args = ["tray", "--port", str(port)]
         oscompat.stop_background("tray")
         oscompat.set_login_item(WINDOWS_NAME, args)
         oscompat.start_background(args)
         return "System-tray icon starts at login, and is running now."
+    if sys.platform.startswith("linux"):
+        return _install_autostart(port)
     if sys.platform != "darwin":
-        raise SystemExit("Starting the tray at login is supported on macOS and Windows.")
+        raise SystemExit("Starting the tray at login is supported on macOS, Windows and Linux.")
     from siftctx.store import home_dir
 
     log = home_dir() / "tray.log"
@@ -383,6 +390,16 @@ def uninstall_login_item() -> str:
         if not (removed or stopped):
             return "System-tray icon wasn't set to start at login."
         return "System-tray icon removed from login and stopped."
+    if sys.platform.startswith("linux"):
+        from siftctx import oscompat
+
+        path = _autostart_path()
+        existed = path.exists()
+        path.unlink(missing_ok=True)
+        stopped = oscompat.stop_background("tray")
+        if not (existed or stopped):
+            return "System-tray icon wasn't set to start at login."
+        return "System-tray icon removed from login and stopped."
 
     path = _plist_path()
     if not path.exists():
@@ -390,3 +407,119 @@ def uninstall_login_item() -> str:
     subprocess.run(["launchctl", "unload", str(path)], capture_output=True)
     path.unlink()
     return "Menu-bar icon removed from login items and stopped."
+
+
+def login_item_installed() -> bool:
+    """Whether the tray is set to start at login on this system."""
+    if sys.platform == "win32":
+        from siftctx import oscompat
+
+        return bool(oscompat.login_item(WINDOWS_NAME))
+    if sys.platform == "darwin":
+        return _plist_path().exists()
+    if sys.platform.startswith("linux"):
+        return _autostart_path().exists()
+    return False
+
+
+def pystray_installed() -> bool:
+    """Without importing it: on Linux the import connects to the display."""
+    import importlib.util
+
+    if "pystray" in sys.modules:
+        return sys.modules["pystray"] is not None
+    return importlib.util.find_spec("pystray") is not None
+
+
+def desktop_session() -> bool:
+    """Whether a tray icon can be shown here: macOS and Windows, or Linux with a
+    display. Never in CI, over SSH, in a container or in WSL, where nobody would
+    see it (WSLg sets DISPLAY, but its tray icons don't reach the Windows taskbar)."""
+    import os
+
+    if any(os.environ.get(v) for v in ("CI", "SSH_CONNECTION", "SSH_TTY")):
+        return False
+    if sys.platform in ("darwin", "win32"):
+        return True
+    if not sys.platform.startswith("linux") or _in_container() or _in_wsl():
+        return False
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def _in_container() -> bool:
+    import os
+    from pathlib import Path
+
+    if os.environ.get("container"):  # set by systemd-nspawn, Podman, Flatpak
+        return True
+    return any(Path(p).exists() for p in ("/.dockerenv", "/run/.containerenv"))
+
+
+def _in_wsl() -> bool:
+    import os
+
+    if os.environ.get("WSL_DISTRO_NAME") or os.environ.get("WSL_INTEROP"):
+        return True
+    return "microsoft" in _proc_version().lower()
+
+
+def _proc_version() -> str:
+    try:
+        with open("/proc/version", encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+# ---------------------------------------------------------------- Linux autostart
+
+
+def _autostart_path():
+    import os
+    from pathlib import Path
+
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "autostart" / "siftctx-tray.desktop"
+
+
+def _desktop_exec(args: list[str]) -> str:
+    """An Exec= line: arguments with special characters double-quoted, as the
+    Desktop Entry spec asks, and % doubled."""
+    out = []
+    for a in args:
+        a = a.replace("%", "%%")
+        if any(c in a for c in " \t\n\"'\\><~|&;$*?#()`"):
+            a = '"' + "".join("\\" + c if c in '"`$\\' else c for c in a) + '"'
+            # The file's own string escaping is undone before the quoting.
+            a = a.replace("\\", "\\\\")
+        out.append(a)
+    return " ".join(out)
+
+
+def _install_autostart(port: int) -> str:
+    """Linux: start the tray when the desktop session starts (XDG autostart), and now."""
+    from siftctx import oscompat
+
+    # Checked without importing: on Linux the import connects to the display, and
+    # this can run inside the proxy (dashboard Settings).
+    if not pystray_installed():
+        raise SystemExit(MISSING)
+    args = ["tray", "--port", str(port)]
+    path = _autostart_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "[Desktop Entry]\n"
+        "Type=Application\n"
+        "Name=Siftctx\n"
+        "Comment=Tokens saved by Siftctx\n"
+        f"Exec={_desktop_exec(oscompat.login_command(args))}\n"
+        "Terminal=false\n"
+        "NoDisplay=true\n"
+        "X-GNOME-Autostart-enabled=true\n",
+        encoding="utf-8",
+    )
+    oscompat.stop_background("tray")
+    if not desktop_session():
+        return f"System-tray icon starts at your next desktop login ({path})."
+    oscompat.start_background(args)
+    return f"System-tray icon starts at login ({path}), and is running now."

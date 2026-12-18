@@ -54,7 +54,7 @@ ITEMS = [
         "tray",
         "Savings in the menu bar or system tray",
         "Shows tokens saved today in the macOS menu bar (click for details) or the Windows"
-        " system tray, starting at login.",
+        " or Linux system tray, starting at login.",
         "siftctx tray --install",
         "siftctx tray --uninstall",
     ),
@@ -72,17 +72,11 @@ ITEMS = [
 def _tray_state() -> str:
     from siftctx import tray
 
-    if sys.platform == "win32":
-        from siftctx import oscompat
-
-        return "on" if oscompat.login_item(tray.WINDOWS_NAME) else "off"
-    if sys.platform == "darwin":
-        try:
-            import pystray  # noqa: F401
-        except ImportError:
-            return "unavailable"
-        return "on" if tray._plist_path().exists() else "off"
-    return "unavailable"
+    if not (sys.platform in ("darwin", "win32") or sys.platform.startswith("linux")):
+        return "unavailable"
+    if tray.login_item_installed():
+        return "on"
+    return "off" if tray.pystray_installed() else "unavailable"
 
 
 def _statusline_state() -> str:
@@ -118,9 +112,9 @@ def status() -> list[dict]:
             note = "Needed by the connected agents; disconnect them first to turn this off."
         elif item.key == "tray" and state == "unavailable":
             note = (
-                "Needs the 'tray' extra: pip install 'siftctx[tray]'"
-                if sys.platform in ("darwin", "win32")
-                else "Available on macOS and Windows."
+                "This install is missing pystray; reinstall siftctx."
+                if sys.platform in ("darwin", "win32") or sys.platform.startswith("linux")
+                else "Available on macOS, Windows and Linux."
             )
         elif item.key == "statusline" and state == "other":
             note = "You already have a status line; Siftctx leaves it alone."

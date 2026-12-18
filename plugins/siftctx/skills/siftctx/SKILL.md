@@ -21,7 +21,7 @@ prices, not money billed.
 
 ## Set it up (needs the user's go-ahead: it changes their shell and Claude Code settings)
 
-1. Install: `uv tool install "siftctx[mcp,tokens,images]"` (or `pipx install "siftctx[mcp,tokens,images]"`).
+1. Install: `uv tool install "siftctx[mcp,tokens]"` (or `pipx install "siftctx[mcp,tokens]"`).
 2. Run `siftctx setup`. It starts the proxy at login and points Claude Code at it.
 3. Open the dashboard: `siftctx dashboard` (http://127.0.0.1:8787/siftctx). Everything
    else (accounts, limits, editor status bar, health check, settings) is there.

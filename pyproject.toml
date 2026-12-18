@@ -26,19 +26,21 @@ dependencies = [
     "uvicorn>=0.29",
     "zstandard>=0.22",
     "orjson>=3.9; platform_python_implementation == 'CPython'",
+    # Menu-bar / system-tray icon. Imported only by `siftctx tray`, so the proxy
+    # and Docker image run without a display.
+    "pystray>=0.19",
+    "pillow>=13",
+    "pyobjc-framework-WebKit>=10; sys_platform == 'darwin'",
 ]
 
 [project.optional-dependencies]
 mcp = ["mcp>=1.2"]
 tokens = ["tiktoken>=0.7"]
-images = ["pillow>=13"]
+images = []  # Pillow is in the base install; kept so `siftctx[images]` resolves
 embeddings = ["fastembed>=0.3"]
 prose = ["llmlingua>=0.2"]
-tray = [
-    "pystray>=0.19",
-    "pillow>=13",
-    "pyobjc-framework-WebKit>=10; sys_platform == 'darwin'",
-]
+# The tray dependencies are in the base install now; kept so `siftctx[tray]` resolves.
+tray = []
 all = ["mcp>=1.2", "tiktoken>=0.7", "pillow>=13"]
 dev = ["pytest>=8", "pytest-asyncio>=0.23", "mcp>=1.2", "pillow>=13", "ruff>=0.6"]
 

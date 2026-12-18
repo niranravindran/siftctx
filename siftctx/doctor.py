@@ -22,13 +22,14 @@ class Check:
     detail: str
 
 
+# Pillow and pystray are in the base install; only older installs can lack them.
 OPTIONAL = {
     "mcp": ("retrieval and memory tools for agents", "siftctx[mcp]"),
     "tiktoken": ("exact token counts (otherwise estimated)", "siftctx[tokens]"),
-    "PIL": ("image compression", "siftctx[images]"),
+    "PIL": ("image compression", "reinstall siftctx"),
     "fastembed": ("semantic search over originals", "siftctx[embeddings]"),
     "llmlingua": ("model-based prose compression", "siftctx[prose]"),
-    "pystray": ("tray icon", "siftctx[tray]"),
+    "pystray": ("tray icon", "reinstall siftctx"),
 }
 
 AGENT_BINARIES = {
@@ -83,7 +84,8 @@ def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> lis
         if importlib.util.find_spec(module):
             checks.append(Check(OK, f"Optional: {module}", what))
         else:
-            checks.append(Check(WARN, f"Optional: {module}", f"missing - {what} (install {extra})"))
+            hint = extra if extra.startswith("reinstall") else f"install {extra}"
+            checks.append(Check(WARN, f"Optional: {module}", f"missing - {what} ({hint})"))
 
     try:
         r = httpx.get(f"http://127.0.0.1:{port}/siftctx/health", timeout=1)
