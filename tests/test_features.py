@@ -565,8 +565,40 @@ def test_doctor_offline():
 
 def test_bench_keeps_every_needle():
     results = bench.run()
-    assert len(results) == 5
-    assert all(r["needle_kept"] and r["saved_percent"] > 50 for r in results)
+    assert len(results) == len(bench.SCENARIOS) >= 15
+    assert sum(r["source"] == "real" for r in results) >= 4
+    assert all(r["needle_kept"] and r["saved_percent"] > 50 for r in results), [
+        (r["scenario"], r["missing"], r["saved_percent"]) for r in results
+    ]
+
+
+@pytest.mark.parametrize("sc", bench.SCENARIOS, ids=lambda sc: sc.name)
+def test_bench_sample_keeps_failures(sc):
+    # Failing test names, error lines and the odd one out survive compression,
+    # in standard and aggressive mode.
+    import random
+
+    from siftctx.pipeline import Settings, compress
+
+    text = sc.make(random.Random(42))
+    assert all(n in text for n in sc.needles)
+    msgs = [
+        {"role": "user", "content": sc.question},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {"id": "c1", "type": "function", "function": {"name": sc.tool, "arguments": "{}"}}
+            ],
+        },
+        {"role": "tool", "tool_call_id": "c1", "content": text},
+    ]
+    for settings in (Settings(reversible=False), Settings(reversible=False, aggressive=True)):
+        res = compress(msgs, settings=settings)
+        out = res.messages[-1]["content"]
+        assert res.items, "sample was not compressed"
+        missing = [n for n in sc.needles if n not in out]
+        assert not missing, missing
 
 
 class _Fake:

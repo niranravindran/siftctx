@@ -1,9 +1,17 @@
-"""`siftctx bench`: measure compression on built-in, synthetic tool outputs.
+"""`siftctx bench`: measure compression on built-in sample tool outputs.
 
-Each scenario is generated deterministically and contains one "needle" - the
-line or fact a model would need. The benchmark reports the token saving and
-whether the needle survived compression. These are synthetic inputs: real
-savings depend on what your agents' tools actually return.
+Each scenario contains "needles" - the lines or facts a model would need, such
+as a failing test's name and its error. The benchmark reports the token saving
+and whether every needle survived compression.
+
+Two kinds of sample:
+
+- synthetic: generated deterministically here, in the style of the real tool;
+- real: output captured by running the tool locally (pytest, Node's test
+  runner, npm, uv), stored in `siftctx/bench_samples/` with paths and user
+  names scrubbed.
+
+Real savings depend on what your agents' tools actually return.
 """
 
 from __future__ import annotations
@@ -13,6 +21,7 @@ import random
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from importlib import resources
 
 from siftctx.pipeline import Settings, compress
 
@@ -23,7 +32,17 @@ class Scenario:
     question: str
     tool: str
     make: Callable[[random.Random], str]
-    needle: str
+    needles: tuple[str, ...]
+    source: str = "synthetic"
+
+
+def _sample(name: str) -> Callable[[random.Random], str]:
+    """A captured, scrubbed tool output shipped in `siftctx/bench_samples/`."""
+
+    def make(_r: random.Random) -> str:
+        return (resources.files("siftctx") / "bench_samples" / name).read_text(encoding="utf-8")
+
+    return make
 
 
 def _build_log(r: random.Random) -> str:
@@ -99,35 +118,373 @@ def _prose(r: random.Random) -> str:
     return "\n\n".join(paras)
 
 
+# Synthetic samples of tools that weren't available to capture (no Go, Rust,
+# Docker daemon, cluster or cloud account). They follow each tool's real format.
+
+_GO_PKGS = ["cart", "catalog", "auth", "orders", "search", "shipping", "users", "reports"]
+
+
+def _go_test(r: random.Random) -> str:
+    out = []
+    for pkg in _GO_PKGS:
+        failed = False
+        for i in range(45):
+            name = f"Test{pkg.title()}Case{i}"
+            out.append(f"=== RUN   {name}")
+            if pkg == "orders" and i == 31:
+                out += [
+                    "=== RUN   TestRefund/with_shipping",
+                    "    refund_test.go:42: refund total = 90, want 100",
+                    "--- FAIL: TestRefund (0.00s)",
+                    "    --- FAIL: TestRefund/with_shipping (0.00s)",
+                ]
+                failed = True
+                continue
+            out.append(f"--- PASS: {name} (0.{r.randint(0, 9):02d}s)")
+        mod = f"example.com/shop/{pkg}"
+        if failed:
+            out += ["FAIL", f"FAIL\t{mod}\t0.{r.randint(10, 99)}2s"]
+        else:
+            out += ["PASS", f"ok  \t{mod}\t0.{r.randint(10, 99)}1s"]
+    out.append("FAIL")
+    return "\n".join(out)
+
+
+def _cargo_test(r: random.Random) -> str:
+    out = [
+        "   Compiling shop v0.1.0 (/home/user/shop)",
+        f"    Finished `test` profile [unoptimized + debuginfo] target(s) in {r.randint(2, 9)}.41s",
+        "     Running unittests src/lib.rs (target/debug/deps/shop-3f9c2a17b04e5d61)",
+        "",
+        "running 360 tests",
+    ]
+    mods = ["cart", "catalog", "auth", "orders", "search", "shipping"]
+    for i in range(360):
+        name = f"{mods[i % 6]}::tests::case_{i // 6}"
+        if i == 241:
+            out.append("test orders::tests::refund_includes_shipping ... FAILED")
+        else:
+            out.append(f"test {name} ... ok")
+    out += [
+        "",
+        "failures:",
+        "",
+        "---- orders::tests::refund_includes_shipping stdout ----",
+        "",
+        "thread 'orders::tests::refund_includes_shipping' panicked at src/orders.rs:88:9:",
+        "assertion `left == right` failed",
+        "  left: 90",
+        " right: 100",
+        "note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace",
+        "",
+        "",
+        "failures:",
+        "    orders::tests::refund_includes_shipping",
+        "",
+        "test result: FAILED. 359 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; "
+        "finished in 0.07s",
+        "",
+        "error: test failed, to rerun pass `--lib`",
+    ]
+    return "\n".join(out)
+
+
+def _docker_build(r: random.Random) -> str:
+    out = [
+        '#0 building with "default" instance using docker driver',
+        "",
+        "#1 [internal] load build definition from Dockerfile",
+        "#1 transferring dockerfile: 714B done",
+        "#1 DONE 0.0s",
+        "",
+        "#2 [internal] load metadata for docker.io/library/node:20-bookworm",
+        "#2 DONE 1.2s",
+        "",
+        "#5 [builder 2/6] RUN apt-get update && apt-get install -y python3 make g++ libvips-dev",
+    ]
+    t = 0.3
+    names = ("gdk", "glib", "pango", "cairo", "x11", "tiff")
+    libs = [f"lib{w}{n}" for w in names for n in range(40)]
+    for k, lib in enumerate(libs):
+        t += r.randint(1, 30) / 100
+        size = r.randint(20, 2000)
+        out.append(
+            f"#5 {t:.3f} Get:{k + 7} http://deb.debian.org/debian bookworm/main arm64 "
+            f"{lib} arm64 {r.randint(1, 9)}.{r.randint(0, 20)}-{r.randint(1, 5)} [{size} kB]"
+        )
+    for lib in libs:
+        t += r.randint(1, 9) / 100
+        out.append(f"#5 {t:.3f} Setting up {lib}:arm64 ({r.randint(1, 9)}.{r.randint(0, 20)}) ...")
+    out += [
+        f"#5 DONE {t:.1f}s",
+        "",
+        "#6 [builder 3/6] COPY package.json package-lock.json ./",
+        "#6 DONE 0.1s",
+        "",
+        "#7 [builder 4/6] RUN npm ci",
+        "#7 4.118 npm warn deprecated inflight@1.0.6: This module is not supported, "
+        "and leaks memory.",
+        "#7 29.40 added 812 packages, and audited 813 packages in 29s",
+        "#7 DONE 29.8s",
+        "",
+        "#8 [builder 5/6] COPY . .",
+        "#8 DONE 0.4s",
+        "",
+        "#9 [builder 6/6] RUN npm run build",
+        "#9 0.411 ",
+        "#9 0.411 > web@1.4.0 build",
+        "#9 0.411 > tsc -p . && vite build",
+        "#9 0.411 ",
+        "#9 6.207 src/api/client.ts(42,7): error TS2322: Type 'string | undefined' "
+        "is not assignable to type 'string'.",
+        '#9 ERROR: process "/bin/sh -c npm run build" did not complete successfully: exit code: 2',
+        "------",
+        " > [builder 6/6] RUN npm run build:",
+        "0.411 > tsc -p . && vite build",
+        "6.207 src/api/client.ts(42,7): error TS2322: Type 'string | undefined' "
+        "is not assignable to type 'string'.",
+        "------",
+        "Dockerfile:14",
+        "--------------------",
+        "  12 |     COPY . .",
+        "  13 |     ",
+        "  14 | >>> RUN npm run build",
+        "  15 |     ",
+        "  16 |     FROM nginx:1.27-alpine",
+        "--------------------",
+        'ERROR: failed to solve: process "/bin/sh -c npm run build" did not complete '
+        "successfully: exit code: 2",
+    ]
+    return "\n".join(out)
+
+
+def _kubectl_pods(r: random.Random) -> str:
+    out = [
+        "NAMESPACE      NAME                                   READY   STATUS             "
+        "RESTARTS        AGE    IP             NODE"
+    ]
+    apps = ["api", "web", "worker", "cron", "search", "billing", "auth", "cache", "ingest"]
+    for i in range(420):
+        ns = ["default", "payments", "platform", "data", "kube-system"][i % 5]
+        app = apps[i % len(apps)]
+        pod = f"{app}-{r.randrange(16**10):010x}-{r.randrange(36**5):05x}"[:38]
+        status, restarts, ready = "Running", str(r.choice([0, 0, 0, 1])), "1/1"
+        if i == 287:
+            pod, ns = "billing-7c9d8f6b5d-x2kqp", "payments"
+            status, restarts, ready = "CrashLoopBackOff", "14 (2m11s ago)", "0/1"
+        out.append(
+            f"{ns:14} {pod:38} {ready:7} {status:18} {restarts:15} "
+            f"{r.randint(1, 40)}d    10.42.{r.randint(0, 9)}.{r.randint(2, 250):<5} "
+            f"node-{r.randint(1, 12)}"
+        )
+    return "\n".join(out)
+
+
+def _aws_instances(r: random.Random) -> str:
+    reservations = []
+    for i in range(150):
+        state = {"Code": 16, "Name": "running"}
+        extra = {}
+        if i == 97:
+            state = {"Code": 80, "Name": "stopped"}
+            extra = {
+                "StateReason": {
+                    "Code": "Client.InstanceInitiatedShutdown",
+                    "Message": "Client.InstanceInitiatedShutdown: Instance initiated shutdown",
+                }
+            }
+        inst = {
+            "InstanceId": f"i-{r.randrange(16**17):017x}",
+            "ImageId": f"ami-{r.randrange(16**17):017x}",
+            "InstanceType": r.choice(["t3.medium", "m6i.large", "c7g.xlarge"]),
+            "LaunchTime": f"2026-0{r.randint(1, 9)}-{r.randint(10, 28)}T08:14:22+00:00",
+            "Placement": {"AvailabilityZone": f"us-east-1{r.choice('abc')}", "Tenancy": "default"},
+            "PrivateIpAddress": f"10.0.{r.randint(0, 255)}.{r.randint(2, 250)}",
+            "State": state,
+            "SubnetId": f"subnet-{r.randrange(16**8):08x}",
+            "VpcId": "vpc-0a1b2c3d",
+            "Tags": [
+                {"Key": "Name", "Value": f"web-{i}" if i != 97 else "payments-worker-3"},
+                {"Key": "env", "Value": "prod"},
+            ],
+            **extra,
+        }
+        reservations.append(
+            {
+                "Groups": [],
+                "Instances": [inst],
+                "OwnerId": "123456789012",
+                "ReservationId": f"r-{r.randrange(16**17):017x}",
+            }
+        )
+    return json.dumps({"Reservations": reservations}, indent=4)
+
+
+def _terraform_plan(r: random.Random) -> str:
+    out = [
+        "Terraform used the selected providers to generate the following execution",
+        "plan. Resource actions are indicated with the following symbols:",
+        "  + create",
+        "  ~ update in-place",
+        "-/+ destroy and then create replacement",
+        "",
+        "Terraform will perform the following actions:",
+        "",
+    ]
+    for i in range(60):
+        if i == 41:
+            out += [
+                "  # aws_db_instance.orders must be replaced",
+                '-/+ resource "aws_db_instance" "orders" {',
+                '      ~ arn                     = "arn:aws:rds:us-east-1:123456789012:db:orders"'
+                " -> (known after apply)",
+                '      ~ engine_version          = "14.11" -> "16.3" # forces replacement',
+                '        identifier              = "orders"',
+                "        # (31 unchanged attributes hidden)",
+                "    }",
+                "",
+            ]
+            continue
+        out += [
+            f"  # aws_s3_object.asset[{i}] will be created",
+            '  + resource "aws_s3_object" "asset" {',
+            '      + bucket                 = "static-assets-prod"',
+            "      + content_type           = "
+            f'"{r.choice(["text/css", "image/png", "application/javascript"])}"',
+            f'      + etag                   = "{r.randrange(16**32):032x}"',
+            "      + id                     = (known after apply)",
+            f'      + key                    = "assets/{r.randrange(16**8):08x}.bin"',
+            '      + storage_class          = "STANDARD"',
+            "      + tags_all               = {",
+            '          + "env" = "prod"',
+            "        }",
+            "    }",
+            "",
+        ]
+    out.append("Plan: 60 to add, 0 to change, 1 to destroy.")
+    return "\n".join(out)
+
+
 SCENARIOS = [
-    Scenario("Build log (5,000 lines)", "Why did the build fail?", "Bash", _build_log, "TS2345"),
+    Scenario("Build log (5,000 lines)", "Why did the build fail?", "Bash", _build_log, ("TS2345",)),
     Scenario(
         "JSON API response (800 rows)",
         "Which accounts have problems?",
         "http_get",
         _json_api,
-        "payment failed",
+        ("payment failed",),
     ),
     Scenario(
         "grep results (1,500 matches)",
         "Where is apply_discount called?",
         "grep",
         _grep,
-        "apply_discount",
+        ("apply_discount",),
     ),
     Scenario(
         "Source file (120 functions)",
         "What raises ConfigError?",
         "cat",
         _source,
-        "missing key: region",
+        ("missing key: region",),
     ),
     Scenario(
         "Long document (40 paragraphs)",
         "What happened to retention after the pricing change?",
         "WebFetch",
         _prose,
-        "Retention fell",
+        ("Retention fell",),
+    ),
+    # Test runners
+    Scenario(
+        "pytest -v, 2 failures",
+        "Why are the tests failing?",
+        "Bash",
+        _sample("pytest_verbose.txt"),
+        (
+            "FAILED tests/test_search.py::test_parse_sku_lowercase",
+            "FAILED tests/test_users.py::test_refund_includes_shipping",
+            "E       AssertionError: assert 90 == 100",
+            "E       ValueError: too many values to unpack (expected 2)",
+        ),
+        "real",
+    ),
+    Scenario(
+        "node --test, 2 failures",
+        "Which tests fail?",
+        "Bash",
+        _sample("node_test_spec.txt"),
+        ("TENOFF never goes below zero", "loads a saved cart", "Error: cart 404 not found"),
+        "real",
+    ),
+    Scenario(
+        "go test -v, 1 failure",
+        "Which tests fail?",
+        "Bash",
+        _go_test,
+        (
+            "--- FAIL: TestRefund/with_shipping",
+            "refund_test.go:42: refund total = 90, want 100",
+            "FAIL\texample.com/shop/orders",
+        ),
+    ),
+    Scenario(
+        "cargo test, 1 failure",
+        "Which tests fail?",
+        "Bash",
+        _cargo_test,
+        (
+            "test orders::tests::refund_includes_shipping ... FAILED",
+            "panicked at src/orders.rs:88:9",
+            "  left: 90",
+            " right: 100",
+        ),
+    ),
+    # Package managers
+    Scenario(
+        "npm install --verbose, failed",
+        "Why did npm install fail?",
+        "Bash",
+        _sample("npm_install_verbose.txt"),
+        ("npm error command sh -c node build.js", "Cannot find module 'node-addon-api'"),
+        "real",
+    ),
+    Scenario(
+        "uv pip install -v, no solution",
+        "Why did the install fail?",
+        "Bash",
+        _sample("uv_pip_install_verbose.txt"),
+        ("No solution found when resolving dependencies", "your requirements are unsatisfiable"),
+        "real",
+    ),
+    # Containers and cloud
+    Scenario(
+        "docker build, failed step",
+        "Why did the image build fail?",
+        "Bash",
+        _docker_build,
+        ("src/api/client.ts(42,7): error TS2322", "ERROR: failed to solve"),
+    ),
+    Scenario(
+        "kubectl get pods -A (420 pods)",
+        "Is anything wrong in the cluster?",
+        "Bash",
+        _kubectl_pods,
+        ("billing-7c9d8f6b5d-x2kqp", "CrashLoopBackOff"),
+    ),
+    Scenario(
+        "aws ec2 describe-instances (150)",
+        "Are all the prod servers up?",
+        "Bash",
+        _aws_instances,
+        ("payments-worker-3", '"stopped"'),
+    ),
+    Scenario(
+        "terraform plan (60 resources)",
+        "Is this plan safe to apply?",
+        "Bash",
+        _terraform_plan,
+        ("aws_db_instance.orders must be replaced", "# forces replacement"),
     ),
 ]
 
@@ -162,7 +519,9 @@ def run(settings: Settings | None = None) -> list[dict]:
                 "tokens_before": res.tokens_before,
                 "tokens_after": res.tokens_after,
                 "saved_percent": round(100 * res.tokens_saved / res.tokens_before, 1),
-                "needle_kept": sc.needle in out,
+                "source": sc.source,
+                "needle_kept": all(n in out for n in sc.needles),
+                "missing": [n for n in sc.needles if n not in out],
                 "ms": round(ms, 1),
             }
         )
@@ -283,14 +642,20 @@ def print_session(results: list[dict]) -> None:
 
 def print_table(results: list[dict]) -> None:
     head = (
-        f"{'Scenario':34} {'Before':>8} {'After':>8} {'Saved':>7}  {'Key info kept':13} {'Time':>8}"
+        f"{'Scenario':34} {'Source':9} {'Before':>8} {'After':>8} {'Saved':>7}  "
+        f"{'Key info kept':13} {'Time':>8}"
     )
     print(head)
     print("-" * len(head))
     for r in results:
         print(
-            f"{r['scenario']:34} {r['tokens_before']:>8,} {r['tokens_after']:>8,} "
+            f"{r['scenario']:34} {r['source']:9} {r['tokens_before']:>8,} {r['tokens_after']:>8,} "
             f"{r['saved_percent']:>6.1f}%  {'yes' if r['needle_kept'] else 'NO':13} "
             f"{r['ms']:>6.1f}ms"
         )
-    print("\nSynthetic inputs; real savings depend on your tools' output.")
+        for missing in r.get("missing", []):
+            print(f"    lost: {missing!r}")
+    print(
+        "\nsynthetic = generated in the tool's format; real = captured from the tool,\n"
+        "with paths and names scrubbed. Real savings depend on your tools' output."
+    )

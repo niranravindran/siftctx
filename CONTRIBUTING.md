@@ -57,7 +57,7 @@ uv run pytest
 | `siftctx/sessions.py` | Session notes recorded by the proxy |
 | `siftctx/store.py` | SQLite store: originals, history, memories, corrections |
 | `siftctx/config.py` | `config.toml` loading and saving |
-| `siftctx/doctor.py`, `bench.py`, `service.py`, `tray.py` | Supporting commands |
+| `siftctx/doctor.py`, `bench.py` (captured samples in `bench_samples/`), `service.py`, `tray.py` | Supporting commands |
 | `siftctx/integrations.py` | Anthropic/OpenAI Python SDK wrappers |
 | `siftctx/accounts.py` | Agent accounts (separate logins) and what they share |
 | `siftctx/connections.py` | The dashboard's Connections switches |
