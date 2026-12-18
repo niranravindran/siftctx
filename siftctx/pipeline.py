@@ -21,8 +21,10 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import json
+import re
 import threading
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -69,8 +71,30 @@ STALE_LIMITS = Limits(
     json_list_threshold=6,
     max_string_chars=500,
 )
+# Argument names that hold the file a read tool reads (Claude Code, Codex,
+# Copilot, OpenCode, Gemini CLI).
+PATH_ARGS = ("file_path", "path", "absolute_path", "notebook_path", "filePath", "filename")
+# Tool calls that change files. Any of these whose target can't be read from
+# its arguments counts as touching every file.
+EDIT_WORDS = ("edit", "write", "patch", "replace", "create")
+# Shared tool descriptions shorter than this are left alone.
+SHARED_DESCRIPTION_MIN_CHARS = 400
 RETRIEVE_TOOL = "siftctx_retrieve"
+CODE_MODE_TOOL = "exec"  # Codex code mode: one freeform tool whose script calls the rest
+# Every name-like token in a code-mode script. Matching tokens rather than
+# `tools.name(` calls also catches `tools["name"](...)`, `tools?.name(...)` and
+# destructuring (`const {name: f} = tools`): any protected tool the script
+# mentions protects the result, which only errs towards keeping it.
+_CODE_MODE_NAME = re.compile(r"[A-Za-z_$][\w$-]*")
+# `tools` used other than as `tools.x`, `tools?.x` or `tools[...]` (aliased or
+# passed around): we can't tell what the script calls.
+_CODE_MODE_ALIAS = re.compile(r"\btools\b(?!\s*(?:\?\.|\.|\[))")
 MEMORY_TOOLS = ("siftctx_memory", "siftctx_search", "siftctx_sessions")
+
+
+def _code_mode_names(script: str) -> list[str]:
+    """Distinct name-like tokens of a code-mode script, in order of appearance."""
+    return list(dict.fromkeys(_CODE_MODE_NAME.findall(script)))
 
 
 @dataclass
@@ -87,6 +111,13 @@ class Settings:
     image_max_edge: int = 1568
     aggressive: bool = False  # lower thresholds and compress stale results harder
     keep_fresh: int = 8  # aggressive mode: the latest N tool results are not "stale"
+    # A file read identical to an earlier, still-verbatim read of the same path
+    # (no edit in between) becomes a short pointer to that earlier copy.
+    dedupe_reads: bool = True
+    dedupe_tools: bool = True  # drop exact duplicate tool definitions
+    # Opt-in: a long description shared by several tools is kept on the first
+    # one only; the others point to it.
+    share_tool_descriptions: bool = False
     limits: Limits = field(default_factory=Limits)
 
     @classmethod
@@ -108,6 +139,11 @@ class Settings:
             image_max_edge=int(c.get("image_max_edge", base.image_max_edge)),
             aggressive=bool(c.get("aggressive", False)),
             keep_fresh=int(c.get("keep_fresh", base.keep_fresh)),
+            dedupe_reads=bool(c.get("dedupe_reads", base.dedupe_reads)),
+            dedupe_tools=bool(c.get("dedupe_tools", base.dedupe_tools)),
+            share_tool_descriptions=bool(
+                c.get("share_tool_descriptions", base.share_tool_descriptions)
+            ),
         )
 
     def cache_key(self) -> tuple:
@@ -118,6 +154,9 @@ class Settings:
             self.reversible,
             self.prose_model,
             self.limits,
+            self.dedupe_reads,
+            self.dedupe_tools,
+            self.share_tool_descriptions,
         )
 
     def harder(self) -> Settings:
@@ -204,7 +243,7 @@ def _run(messages, method: str, settings: Settings | None, store: Store | None) 
     before = count_messages(messages)
     if settings.aggressive or (settings.budget_tokens and before > settings.budget_tokens):
         settings = settings.harder()
-    out = copy.deepcopy(messages)
+    out = _copy(messages, {})
 
     # First pass counts tool results so the most recent N can be protected.
     # Counting changes nothing (each slot is reassigned its own value), so no copy.
@@ -212,12 +251,42 @@ def _run(messages, method: str, settings: Settings | None, store: Store | None) 
     getattr(counter, method)(messages)
     walker = _Walker(settings, store if settings.reversible else None)
     walker.skip_from = counter.seen - settings.protect_recent if settings.protect_recent else None
+    walker.repeat_reads, walker.pinned = counter.repeat_reads, counter.pinned
     if settings.aggressive:
         walker.stale_before = counter.seen - settings.keep_fresh
     getattr(walker, method)(out)
 
     after = count_messages(out) if walker.items else before
     return CompressResult(out, before, after, walker.items)
+
+
+_ATOMIC = (str, int, float, bool, type(None))
+
+
+def _copy(value, memo: dict):
+    """`copy.deepcopy` for parsed JSON, a few times faster on long conversations.
+
+    Plain dicts and lists are copied here (an object that appears twice is
+    still copied once, as deepcopy does); anything else goes to deepcopy.
+    """
+    cls = type(value)
+    if cls in _ATOMIC:
+        return value
+    if cls is dict or cls is list:
+        done = memo.get(id(value))
+        if done is not None:
+            return done
+        if cls is list:
+            new_list: list = []
+            memo[id(value)] = new_list
+            new_list.extend([_copy(v, memo) for v in value])
+            return new_list
+        new: dict = {}
+        memo[id(value)] = new
+        for k, v in value.items():
+            new[k if type(k) is str else copy.deepcopy(k, memo)] = _copy(v, memo)
+        return new
+    return copy.deepcopy(value, memo)
 
 
 def _put(container, key, old, new) -> None:
@@ -266,6 +335,14 @@ class _Walker:
         self.stale_before: int | None = None  # aggressive mode: results before this are stale
         self.items: list[CompressedItem] = []
         self.tool_names: dict[str, str] = {}
+        # Repeated file reads (found in the counting pass, applied in the real one).
+        self.read_calls: dict[str, tuple[str | None, int]] = {}  # call id -> (path, edits so far)
+        self.edit_log: list[str | None] = []  # arguments of non-read calls; None = unknown edit
+        self.read_heads: dict[tuple[str, str], tuple[int, int]] = {}
+        self.repeat_reads: dict[int, str] = {}  # result index -> path of the earlier copy
+        self.pinned: set[int] = set()  # reads a later read points to: kept verbatim
+        self.gemini_pending: dict[str, deque[str]] = {}
+        self.gemini_calls = 0
         # The last thing the user actually typed before a tool result. It only
         # depends on earlier history, so older results compress the same way on
         # every turn and the provider's prompt cache keeps hitting.
@@ -282,16 +359,19 @@ class _Walker:
                 for call in msg.get("tool_calls") or []:  # OpenAI
                     fn = call.get("function") or {}
                     if call.get("id"):
-                        self.tool_names[call["id"]] = fn.get("name", "")
+                        self._note_call(call["id"], fn.get("name", ""), fn.get("arguments"))
                 if isinstance(content, list):  # Anthropic
                     for block in content:
                         if isinstance(block, dict) and block.get("type") == "tool_use":
-                            self.tool_names[block.get("id", "")] = block.get("name", "")
+                            self._note_call(
+                                block.get("id", ""), block.get("name", ""), block.get("input")
+                            )
                 continue
 
             if role == "tool":  # OpenAI tool result
-                name = self.tool_names.get(msg.get("tool_call_id", ""))
-                _put(msg, "content", content, self._tool_result(content, name))
+                call_id = msg.get("tool_call_id", "")
+                name = self.tool_names.get(call_id)
+                _put(msg, "content", content, self._tool_result(content, name, call_id))
                 continue
 
             if role == "user":
@@ -307,9 +387,10 @@ class _Walker:
                         if btype == "text":
                             texts.append(block.get("text", ""))
                         elif btype == "tool_result":
-                            name = self.tool_names.get(block.get("tool_use_id", ""))
+                            call_id = block.get("tool_use_id", "")
+                            name = self.tool_names.get(call_id)
                             old = block.get("content")
-                            _put(block, "content", old, self._tool_result(old, name))
+                            _put(block, "content", old, self._tool_result(old, name, call_id))
                         elif btype in ("image", "image_url"):
                             _put(content, i, block, self._image(block))
                     self._note_user_text(texts)
@@ -337,10 +418,19 @@ class _Walker:
                     self._note_user_text(texts)
             elif kind.endswith("_call") and item.get("call_id"):
                 name = item.get("name") or kind.removesuffix("_call")
-                self.tool_names[item["call_id"]] = name
+                args = next((item[k] for k in ("arguments", "input", "action") if k in item), None)
+                # Only Codex's code-mode tool runs a script; other freeform tools
+                # (apply_patch) send text that merely may contain `tools.x(`.
+                script = item.get("input") if name == CODE_MODE_TOOL else None
+                if isinstance(script, str):
+                    self._note_script(item["call_id"], self._code_mode_tool(name, script), script)
+                else:
+                    self._note_call(item["call_id"], name, args)
             elif kind.endswith("_call_output") and "output" in item:
-                name = self.tool_names.get(item.get("call_id", ""))
-                _put(item, "output", item["output"], self._tool_result(item["output"], name))
+                call_id = item.get("call_id", "")
+                name = self.tool_names.get(call_id)
+                old = item["output"]
+                _put(item, "output", old, self._tool_result(old, name, call_id))
 
     def walk_gemini(self, contents: list[dict[str, Any]]) -> None:
         for turn in contents:
@@ -352,10 +442,14 @@ class _Walker:
                     continue
                 if "text" in part and turn.get("role") == "user":
                     texts.append(part.get("text") or "")
+                fc = part.get("functionCall")
+                if isinstance(fc, dict):
+                    self._note_gemini_call(fc)
                 fr = part.get("functionResponse")
                 if isinstance(fr, dict) and "response" in fr:
                     old = fr["response"]
-                    _put(fr, "response", old, self._tool_result(old, fr.get("name")))
+                    call_id = self._gemini_result_id(fr)
+                    _put(fr, "response", old, self._tool_result(old, fr.get("name"), call_id))
                 blob = part.get("inlineData")
                 if isinstance(blob, dict):
                     _put(part, "inlineData", blob, self._image(blob))
@@ -370,6 +464,138 @@ class _Walker:
         if typed:
             self.last_user_text = "\n".join(typed)
 
+    # ------------------------------------------------------------ repeated reads
+
+    def _note_call(self, call_id: str, name: str, args: Any) -> None:
+        self.tool_names[call_id] = name
+        if not self.counting or not self.s.dedupe_reads:
+            return
+        parsed = _args_obj(args)
+        if self._old_read(name):
+            self.read_calls[call_id] = (_path_of(parsed), len(self.edit_log))
+            return
+        text = parsed if isinstance(parsed, str) else json.dumps(parsed, ensure_ascii=False)
+        # An edit whose arguments don't name a file could have changed any file.
+        unknown = (
+            self._edits(name)
+            and not (isinstance(parsed, dict) and _path_of(parsed))
+            and (not isinstance(parsed, str) or not parsed.strip())
+        )
+        self.edit_log.append(None if unknown else text)
+
+    def _note_script(self, call_id: str, name: str, script: str) -> None:
+        """A code-mode script. Its reads have no path we can trust, so it never
+        counts as a read; if it calls any edit tool, the target may be built at
+        run time (`tools.apply_patch(p)`), so it counts as touching every file."""
+        self.tool_names[call_id] = name
+        if not self.counting or not self.s.dedupe_reads:
+            return
+        edits = bool(_CODE_MODE_ALIAS.search(script)) or any(
+            self._edits(c) for c in _code_mode_names(script)
+        )
+        self.edit_log.append(None if edits else script)
+
+    def _edits(self, name: str | None) -> bool:
+        if not name or self._old_read(name):
+            return False
+        short = name.rsplit("__", 1)[-1]
+        return short in DEFAULT_PROTECTED_TOOLS or any(w in short.lower() for w in EDIT_WORDS)
+
+    def _note_gemini_call(self, fc: dict[str, Any]) -> None:
+        # Gemini pairs calls and responses by id when given, otherwise by name and order.
+        name = fc.get("name") or ""
+        call_id = fc.get("id")
+        if not call_id:
+            call_id = f"gemini#{self.gemini_calls}"
+            self.gemini_pending.setdefault(name, deque()).append(call_id)
+        self.gemini_calls += 1
+        self._note_call(call_id, name, fc.get("args"))
+
+    def _gemini_result_id(self, fr: dict[str, Any]) -> str | None:
+        if fr.get("id"):
+            return fr["id"]
+        pending = self.gemini_pending.get(fr.get("name") or "")
+        return pending.popleft() if pending else None
+
+    def _scan_read(self, index: int, content: Any, tool: str | None, call_id: str | None) -> None:
+        """Counting pass: is this read identical to an earlier one still in the request?
+
+        Only protected reads qualify: those stay verbatim unless aggressive mode
+        compresses them once stale. In aggressive mode a read only points to an
+        earlier copy that was still fresh when it arrived (at most `keep_fresh`
+        results back), and that copy is then never compressed, so neither result
+        changes more than once as the conversation grows.
+        """
+        info = self.read_calls.get(call_id) if call_id is not None else None
+        if not info or not info[0] or not self._old_read(tool) or not self._protected(tool):
+            return
+        path, edits_at_call = info
+        text = _read_text(content)
+        if text is None or text.startswith("[siftctx"):
+            return
+        # Keyed on the file text: block fields such as cache_control don't make
+        # a read different.
+        key = (path, ref_for(text))
+        head = self.read_heads.get(key)
+        if head is not None:
+            first, edits_then = head
+            close = (
+                not self.s.aggressive or first in self.pinned or index - first <= self.s.keep_fresh
+            )
+            if close and not self._edited_since(path, edits_then) and self._worth(text, path):
+                self.repeat_reads[index] = path
+                self.pinned.add(first)
+                return
+        self.read_heads[key] = (index, edits_at_call)
+
+    def _edited_since(self, path: str, start: int) -> bool:
+        name = _basename(path)
+        return any(t is None or name in t for t in self.edit_log[start:])
+
+    def _marker(self, text: str, path: str) -> str:
+        if self.s.reversible:
+            ref = ref_for(text)
+            return (
+                f"[siftctx ref={ref} | identical to the earlier read of {path} above; unchanged. "
+                f'The original can be fetched with the siftctx_retrieve tool: ref="{ref}".]'
+            )
+        return f"[siftctx | identical to the earlier read of {path} above; unchanged]"
+
+    def _worth(self, text: str, path: str) -> bool:
+        before, after = count_text(text), count_text(self._marker(text, path))
+        return before >= 2 * after and after <= before * (1 - self.s.min_saving)
+
+    def _repeat_read(self, content: Any, tool: str | None, path: str) -> Any:
+        text = _read_text(content) or ""
+        marker = self._marker(text, path)
+        ref = ref_for(text) if self.store else None
+        # Same marker every turn; the cache only tells whether it was sent before.
+        key = ("repeat_read", ref_for(text), path, str(self.store.path) if self.store else None)
+        repeat = _CACHE.get(key) is not None
+        if not repeat:
+            if self.store:
+                self.store.put(text)
+            _CACHE.put(key, True)
+        self.items.append(
+            CompressedItem(
+                ref, tool, "repeat_read", count_text(text), count_text(marker), repeat=repeat
+            )
+        )
+        if isinstance(content, dict):  # Gemini functionResponse.response must stay an object
+            return {next(iter(content)) if len(content) == 1 else "output": marker}
+        if isinstance(content, list):
+            # One block, keeping the blocks' other fields (cache_control): dropping
+            # a cache breakpoint would change what the provider caches.
+            fields = [p for p in content if isinstance(p, dict)]
+            if not fields:
+                return [marker]
+            block = {"type": fields[0].get("type", "text")}
+            for p in fields:
+                block.update((k, v) for k, v in p.items() if k not in ("type", "text"))
+            block["text"] = marker
+            return [block]
+        return marker
+
     def _protected(self, tool: str | None) -> bool:
         if not tool:
             return False
@@ -381,12 +607,39 @@ class _Walker:
             or any(m in tool for m in MEMORY_TOOLS)
         )
 
-    def _tool_result(self, content: Any, tool: str | None) -> Any:
+    def _code_mode_tool(self, name: str, script: str) -> str:
+        """Codex's code mode sends one freeform `exec` tool whose script calls the
+        real tools (`tools.apply_patch(...)`, `tools.mcp__siftctx__siftctx_retrieve(...)`).
+        If the script calls a protected tool, protect the whole result, by the
+        most protective tool it calls: retrieve/memory, then edits, then reads
+        (aggressive mode compresses stale reads, never the others)."""
+        if _CODE_MODE_ALIAS.search(script):
+            return "apply_patch"  # unknown calls: keep the result exact
+        protected = [c for c in _code_mode_names(script) if self._protected(c)]
+        for wanted in (
+            lambda c: RETRIEVE_TOOL in c or any(m in c for m in MEMORY_TOOLS),
+            lambda c: not self._old_read(c),
+            lambda c: True,
+        ):
+            found = next((c for c in protected if wanted(c)), None)
+            if found:
+                return found
+        return name
+
+    def _tool_result(self, content: Any, tool: str | None, call_id: str | None = None) -> Any:
         index = self.seen
         self.seen += 1
         if self.counting:
+            if self.s.dedupe_reads:
+                self._scan_read(index, content, tool, call_id)
             return content
-        stale = self.stale_before is not None and index < self.stale_before
+        recent = self.skip_from is not None and index >= self.skip_from
+        if index in self.repeat_reads and not recent:
+            return self._repeat_read(content, tool, self.repeat_reads[index])
+        # A read a later identical read points to stays verbatim, even when stale.
+        stale = (
+            self.stale_before is not None and index < self.stale_before and index not in self.pinned
+        )
         if self._protected(tool) and not (stale and self._old_read(tool)):
             return content
         if self.skip_from is not None and index >= self.skip_from:
@@ -532,3 +785,148 @@ class _Walker:
                 repeat=getattr(self, "_repeat_image", False),
             )
         )
+
+
+# ---------------------------------------------------------------- repeated reads
+
+
+def _args_obj(args: Any) -> Any:
+    """Tool call arguments as an object; OpenAI sends them as a JSON string."""
+    if isinstance(args, str):
+        try:
+            return json.loads(args)
+        except ValueError:
+            return args
+    return args if args is not None else {}
+
+
+def _path_of(args: Any) -> str | None:
+    if isinstance(args, dict):
+        for key in PATH_ARGS:
+            value = args.get(key)
+            if isinstance(value, str) and value.strip():
+                return value
+    return None
+
+
+def _basename(path: str) -> str:
+    return path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1] or path
+
+
+def _read_text(content: Any) -> str | None:
+    """The text of a file read result, or None if it holds anything else (images)."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list) and content:
+        parts = []
+        for p in content:
+            if isinstance(p, str):
+                parts.append(p)
+            elif (
+                isinstance(p, dict)
+                and p.get("type") in ("text", "input_text", "output_text")
+                and isinstance(p.get("text"), str)
+            ):
+                parts.append(p["text"])
+            else:
+                return None
+        return "\n".join(parts)
+    if isinstance(content, dict) and content and all(isinstance(v, str) for v in content.values()):
+        if len(content) == 1:
+            return next(iter(content.values()))
+        return json.dumps(content, ensure_ascii=False)
+    return None
+
+
+# ---------------------------------------------------------------- tool definitions
+
+
+def dedupe_tools(tools: Any, settings: Settings | None = None) -> tuple[list[Any], int, int] | None:
+    """Drop exact duplicate tool definitions from a request's `tools` list.
+
+    Handles Anthropic, OpenAI Chat/Responses and Gemini (`functionDeclarations`)
+    tool lists. The first copy of each definition stays where it was, so the
+    result is the same for the same input. With `share_tool_descriptions`, a long
+    description that several tools share is kept on the first tool only.
+
+    Returns (new list, tokens before, tokens after), or None if nothing changed.
+    The input is never modified.
+    """
+    settings = settings or Settings()
+    if not isinstance(tools, list) or not (
+        settings.dedupe_tools or settings.share_tool_descriptions
+    ):
+        return None
+    out = copy.deepcopy(tools)
+    changed = False
+    if settings.dedupe_tools:
+        seen: set[str] = set()
+        decls_seen: set[str] = set()
+        kept = []
+        for tool in out:
+            key = _canon(tool)
+            if key in seen:
+                changed = True
+                continue
+            seen.add(key)
+            field_name = _decl_field(tool)
+            if field_name:  # Gemini: one tool object holds many declarations
+                decls = tool[field_name]
+                unique = []
+                for decl in decls:
+                    k = _canon(decl)
+                    if k not in decls_seen:
+                        decls_seen.add(k)
+                        unique.append(decl)
+                if len(unique) != len(decls):
+                    changed = True
+                    if not unique:  # Gemini rejects an empty declarations list
+                        if len(tool) == 1:
+                            continue
+                        del tool[field_name]
+                    else:
+                        tool[field_name] = unique
+            kept.append(tool)
+        out = kept
+    if settings.share_tool_descriptions:
+        first: dict[str, str] = {}
+        for holder in _tool_holders(out):
+            text, name = holder.get("description"), holder.get("name")
+            if not isinstance(text, str) or len(text) < SHARED_DESCRIPTION_MIN_CHARS:
+                continue
+            if not isinstance(name, str) or not name:
+                continue
+            if text in first and first[text] != name:
+                holder["description"] = f"Same description as the {first[text]} tool."
+                changed = True
+            else:
+                first.setdefault(text, name)
+    if not changed:
+        return None
+    return out, count_messages(tools), count_messages(out)
+
+
+def _canon(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, ensure_ascii=False)
+
+
+def _decl_field(tool: Any) -> str | None:
+    if isinstance(tool, dict):
+        for key in ("functionDeclarations", "function_declarations"):
+            if isinstance(tool.get(key), list):
+                return key
+    return None
+
+
+def _tool_holders(tools: list[Any]):
+    """The dicts that carry each tool's name and description, in order."""
+    for tool in tools:
+        if not isinstance(tool, dict):
+            continue
+        field_name = _decl_field(tool)
+        if field_name:
+            yield from (d for d in tool[field_name] if isinstance(d, dict))
+        elif isinstance(tool.get("function"), dict):
+            yield tool["function"]
+        elif "name" in tool:
+            yield tool

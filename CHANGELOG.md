@@ -1,5 +1,63 @@
 # Changelog
 
+## Unreleased
+
+- Less time added per request, with byte-identical output. On a simulated
+  60-turn session (Anthropic format, M1 Pro, median of `process_request`
+  including store writes), a request whose history was already compressed
+  went from about 4.4 ms to 2.4 ms, and the first request after a restart
+  from about 133 ms to 84 ms.
+  Token counts of history not seen before are computed on several threads,
+  line matching and templating use faster equivalent regexes, and the proxy
+  loads the tokenizer at start-up instead of on the first request (~70 ms).
+- Tests: CI checks that p90 added latency stays under 50 ms on a replayed
+  30-turn session, and that compressed output for the bench samples doesn't
+  change.
+- Shorter replies (`[steering] concise`, off by default): the instruction now
+  says code, commands and tool calls are unaffected, so only prose gets
+  shorter. It's never added twice when a request already has it, is added to an
+  existing OpenAI system/developer message with content parts instead of a
+  second system message, follows Gemini's `system_instruction` spelling when a
+  client uses it, and no longer starts OpenAI Responses `instructions` with
+  blank lines. With it on, the system prompt changes once after updating, so
+  the first request misses the prompt cache. The output-token saving isn't
+  measured yet.
+- Repeated file reads: a read that returns exactly the same text as an earlier
+  read of the same file, still in the request in full and with no edit or write
+  to that file in between, becomes a short pointer to the earlier copy. The
+  earlier copy is never changed, and the original stays retrievable. On by
+  default (`dedupe_reads`). In aggressive mode the earlier copy is then kept
+  exact instead of being compressed once it is old.
+- Tool definitions that appear twice, byte for byte, in one request are sent
+  once (`dedupe_tools`, on by default). Opt-in `share_tool_descriptions` keeps a
+  long description shared by several tools on the first tool only.
+- `siftctx bench` has ten more samples: test runners (pytest, `node --test`,
+  `go test`, `cargo test`), package managers (npm, uv) and container and cloud
+  tools (docker build, kubectl, aws, terraform). Four are real output captured
+  locally (scrubbed); the rest are synthetic. Each checks that the failing test
+  names and error lines survive.
+- Fix: errors that were dropped on some real tool output are now kept:
+  exception names like `ValueError`, Rust panics, uv's "No solution found",
+  Kubernetes `CrashLoopBackOff`/`OOMKilled`, Terraform "must be replaced", and
+  failure marks (`✖`, `×`). Error lines now take priority over lines that only
+  match the question, so a question word matching every line can't crowd them out.
+- Fix: long tool lines (kubectl tables, docker build steps, npm's verbose log)
+  were treated as prose; they now get line compression, which always keeps errors.
+- JSON lists keep the odd item out, e.g. the one stopped server among running
+  ones, even when nothing in it looks like an error.
+- Fix: `siftctx wrap claude --port N` sent requests to port 8787 anyway when
+  `siftctx connect` was on, because Claude Code prefers `env` in
+  settings.json over the environment. The wrapper now also passes the address
+  with `--settings`.
+- Fix: with Codex 0.172's script-based tool calls, a `siftctx_retrieve` result
+  was compressed again, so the original never came back in full. Results of
+  scripts that call a protected tool are now left alone, and a script that
+  calls an edit tool counts as changing files for repeated-read detection.
+- Fix: Codex requests showed 0 input and output tokens on the dashboard: the
+  ChatGPT backend's per-tool counts were read instead of the totals.
+- Docs: base URL settings for Cline, Roo Code, Kilo Code and Continue, and
+  what has been tested with each agent.
+
 ## 0.5.1 (2026-12-17)
 
 - Fix: the dashboard showed an empty limit-warning bar (and sometimes the

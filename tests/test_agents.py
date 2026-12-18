@@ -7,9 +7,11 @@ from starlette.testclient import TestClient
 
 import siftctx.wrap as wrap
 from siftctx import compress_input
+from siftctx.pipeline import Settings
 from siftctx.proxy import build_app, route_for
 from siftctx.store import default_store
 from tests.test_compress import big_log
+from tests.test_features import py_source
 
 
 def responses_input(output, tool="shell"):
@@ -50,6 +52,175 @@ def test_codex_json_wrapped_output_keeps_error_line():
 def test_codex_apply_patch_protected():
     items = responses_input(big_log(), tool="apply_patch")
     assert compress_input(items).messages[-1]["output"] == big_log()
+
+
+def code_mode_input(script, output):
+    """Codex code mode: one freeform `exec` tool whose JS calls the real tools."""
+    return [
+        {"type": "message", "role": "user", "content": [{"type": "input_text", "text": "x"}]},
+        {"type": "custom_tool_call", "name": "exec", "call_id": "c1", "input": script},
+        {
+            "type": "custom_tool_call_output",
+            "call_id": "c1",
+            "output": [
+                {"type": "input_text", "text": "Script completed\nOutput:\n"},
+                {"type": "input_text", "text": output},
+            ],
+        },
+    ]
+
+
+def test_codex_code_mode_retrieve_not_compressed_again():
+    # Seen live with Codex 0.172: the retrieved original came back through `exec`
+    # and was compressed a second time, so retrieval never returned it in full.
+    script = 'const r = await tools.mcp__siftctx__siftctx_retrieve({ref:"abc"}); text(r);'
+    out = compress_input(code_mode_input(script, big_log())).messages[-1]["output"]
+    assert out[1]["text"] == big_log()
+
+
+def test_codex_code_mode_apply_patch_protected():
+    script = "const r = await tools.apply_patch(`*** Begin Patch`); text(r);"
+    out = compress_input(code_mode_input(script, big_log())).messages[-1]["output"]
+    assert out[1]["text"] == big_log()
+
+
+CODE_MODE_SETTINGS = (Settings(), Settings(aggressive=True, keep_fresh=2))
+
+
+def codex_session(calls, pad=0):
+    """Codex items: (kind, name, args or script, output) per call, then `pad` shell
+    results (with pad=4, in aggressive mode every call above is stale)."""
+    items = [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "x"}]}]
+    calls = list(calls) + [("function_call", "shell", "{}", "ok")] * pad
+    for i, (kind, name, args, output) in enumerate(calls):
+        field = "input" if kind == "custom_tool_call" else "arguments"
+        items.append({"type": kind, "name": name, "call_id": f"c{i}", field: args})
+        items.append({"type": f"{kind}_output", "call_id": f"c{i}", "output": output})
+    return items
+
+
+def out_of(items, i):
+    return items[2 + 2 * i]["output"]
+
+
+def codex_read(path):
+    return ("function_call", "read_file", json.dumps({"path": path}), py_source(80))
+
+
+def is_pointer(value):
+    return isinstance(value, str) and value.startswith("[siftctx ref=") and "earlier read" in value
+
+
+def check_edit_between_reads(script_call, settings):
+    """`script_call` between two identical reads of src/a.py: its own output
+    stays exact even when stale, and the later read is not turned into a pointer."""
+    calls = [codex_read("src/a.py"), script_call, codex_read("src/a.py")]
+    stale = compress_input(codex_session(calls, pad=4), settings).messages
+    assert out_of(stale, 1) == script_call[3]
+    fresh = compress_input(codex_session(calls), settings).messages
+    assert out_of(fresh, 2) == py_source(80)
+    # Control: with a harmless call in between, the later read does point back.
+    calls[1] = ("custom_tool_call", "exec", 'text(await tools.exec_command({cmd:"ls"}));', "ok")
+    assert is_pointer(out_of(compress_input(codex_session(calls), settings).messages, 2))
+
+
+@pytest.mark.parametrize("settings", CODE_MODE_SETTINGS)
+def test_codex_freeform_apply_patch_mentioning_tools_read_stays_exact(settings):
+    """Only the code-mode `exec` script is scanned for `tools.x(` calls; a patch
+    that happens to contain `tools.read(` is still an apply_patch."""
+    patch = (
+        "*** Begin Patch\n*** Update File: src/a.py\n"
+        "+data = await tools.read({path: 'x'})\n*** End Patch"
+    )
+    check_edit_between_reads(("custom_tool_call", "apply_patch", patch, big_log()), settings)
+
+
+@pytest.mark.parametrize("settings", CODE_MODE_SETTINGS)
+def test_codex_code_mode_read_then_patch_is_an_edit(settings):
+    script = (
+        'const b = await tools.read_file({path: "src/b.py"});\n'
+        'await tools.apply_patch("*** Begin Patch\\n*** Update File: src/a.py\\n...");\n'
+        "text(b);"
+    )
+    check_edit_between_reads(("custom_tool_call", "exec", script, big_log()), settings)
+
+
+@pytest.mark.parametrize("settings", CODE_MODE_SETTINGS)
+def test_codex_code_mode_patch_from_a_variable_blocks_later_dedupe(settings):
+    script = "const p = makePatch();\nconst r = await tools.apply_patch(p);\ntext(r);"
+    check_edit_between_reads(("custom_tool_call", "exec", script, big_log()), settings)
+
+
+@pytest.mark.parametrize("settings", CODE_MODE_SETTINGS)
+def test_codex_code_mode_read_and_retrieve_keeps_retrieved_text_exact(settings):
+    script = (
+        'const a = await tools.read_file({path: "src/a.py"});\n'
+        'const r = await tools.mcp__siftctx__siftctx_retrieve({ref: "abc"});\ntext(r);'
+    )
+    items = codex_session([("custom_tool_call", "exec", script, big_log())], pad=4)
+    assert out_of(compress_input(items, settings).messages, 0) == big_log()
+
+
+@pytest.mark.parametrize("settings", CODE_MODE_SETTINGS)
+@pytest.mark.parametrize(
+    "script",
+    [
+        'const r = await tools["mcp__siftctx__siftctx_retrieve"]({ref: "abc"}); text(r);',
+        "const {mcp__siftctx__siftctx_retrieve: get} = tools;\ntext(await get({ref: 'abc'}));",
+        'text(await tools?.mcp__siftctx__siftctx_retrieve({ref: "abc"}));',
+    ],
+    ids=["bracket", "destructured", "optional"],
+)
+def test_codex_code_mode_retrieve_in_other_call_shapes_stays_exact(script, settings):
+    items = codex_session([("custom_tool_call", "exec", script, big_log())], pad=4)
+    assert out_of(compress_input(items, settings).messages, 0) == big_log()
+
+
+@pytest.mark.parametrize("settings", CODE_MODE_SETTINGS)
+@pytest.mark.parametrize(
+    "script",
+    [
+        'const t = tools;\nawait t.apply_patch(mk("src/" + "a" + ".py"));\ntext("ok");',
+        'await tools["apply_patch"](mk("src/" + "a" + ".py"));\ntext("ok");',
+        'await tools.apply_patch.call(null, mk("src/" + "a" + ".py"));\ntext("ok");',
+        'await run(tools, "src/" + "a" + ".py");\ntext("ok");',
+    ],
+    ids=["aliased", "bracket", "call", "passed-around"],
+)
+def test_codex_code_mode_edit_in_other_call_shapes_blocks_later_dedupe(script, settings):
+    check_edit_between_reads(("custom_tool_call", "exec", script, big_log()), settings)
+
+
+def test_shutdown_does_not_wait_for_a_stuck_tokenizer_warm_up(monkeypatch):
+    """Offline, loading tiktoken's encoding can hang; stopping the proxy must not."""
+    import threading
+    import time
+
+    from siftctx import tokens
+
+    release = threading.Event()
+    monkeypatch.setattr(tokens, "_encoder", lambda: release.wait(30))
+    app = build_app(store=default_store(), transport=httpx.MockTransport(lambda r: None))
+    done = threading.Event()
+
+    def run():
+        with TestClient(app):
+            pass
+        done.set()
+
+    started = time.monotonic()
+    threading.Thread(target=run, daemon=True).start()
+    try:
+        assert done.wait(5), "shutdown waited for the tokenizer"
+        assert time.monotonic() - started < 5
+    finally:
+        release.set()
+
+
+def test_codex_code_mode_shell_output_compressed():
+    script = 'const r = await tools.exec_command({cmd:"cat build.log"}); text(r.output);'
+    out = compress_input(code_mode_input(script, big_log())).messages[-1]["output"]
+    assert out[1]["text"].startswith("[siftctx ref=")
 
 
 def test_injected_context_does_not_steer_relevance():
@@ -133,6 +304,78 @@ def test_copilot_request_compressed():
     assert agents[0]["name"] == "copilot" and agents[0]["saved"] > 0
 
 
+# ------------------------------------------- base-URL agents (Cline, Roo, Kilo, Continue)
+
+# The request each extension sends once its provider base URL points at the
+# proxy: Cline, Roo Code and Kilo Code (Anthropic provider, base URL
+# http://127.0.0.1:8787) use the Anthropic SDK, which posts to {base}/v1/messages;
+# their "OpenAI Compatible" provider (base URL http://127.0.0.1:8787/v1) and
+# Continue's openai provider (apiBase http://127.0.0.1:8787/v1/) post to
+# /v1/chat/completions; Continue's anthropic provider (apiBase
+# http://127.0.0.1:8787/v1/) posts to /v1/messages.
+ANTHROPIC_TOOL_TURN = [
+    {"role": "user", "content": "why did the build fail?"},
+    {
+        "role": "assistant",
+        "content": [{"type": "tool_use", "id": "t1", "name": "execute_command", "input": {}}],
+    },
+    {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": ""}]},
+]
+
+
+@pytest.mark.parametrize(
+    "path, headers, body, upstream",
+    [
+        (
+            "/v1/messages",
+            {"x-api-key": "sk-ant-test", "anthropic-version": "2023-06-01"},
+            {"model": "claude-x", "max_tokens": 10, "messages": ANTHROPIC_TOOL_TURN},
+            "https://api.anthropic.com/v1/messages",
+        ),
+        (
+            "/v1/chat/completions",
+            {"authorization": "Bearer sk-test"},
+            {
+                "model": "gpt-x",
+                "stream": True,
+                "messages": [
+                    {"role": "user", "content": "why did the build fail?"},
+                    {
+                        "role": "assistant",
+                        "tool_calls": [
+                            {
+                                "id": "c1",
+                                "type": "function",
+                                "function": {"name": "execute_command", "arguments": "{}"},
+                            }
+                        ],
+                    },
+                    {"role": "tool", "tool_call_id": "c1", "content": ""},
+                ],
+            },
+            "https://api.openai.com/v1/chat/completions",
+        ),
+    ],
+)
+def test_base_url_extensions_routed_and_compressed(path, headers, body, upstream):
+    body = json.loads(json.dumps(body))
+    last = body["messages"][-1]
+    if isinstance(last["content"], list):
+        last["content"][0]["content"] = big_log()
+    else:
+        last["content"] = big_log()
+    body["unknown_field"] = {"kept": True}
+    client, seen = make_client()
+    r = client.post(path, json=body, headers=headers)
+    assert r.status_code == 200
+    assert seen["url"] == upstream
+    for key, value in headers.items():
+        assert seen["headers"][key] == value  # the extension's own key is forwarded as is
+    assert seen["body"]["unknown_field"] == {"kept": True}
+    sent = json.dumps(seen["body"]["messages"][-1])
+    assert "[siftctx ref=" in sent and "FATAL disk full" in sent
+
+
 # ---------------------------------------------------------------- dashboard
 
 
@@ -190,6 +433,18 @@ def test_copilot_env_points_at_proxy_and_drops_byok(fake_bins, monkeypatch):
 def test_claude_env(fake_bins):
     _, env = wrap.claude_command(9000, [])
     assert env["ANTHROPIC_BASE_URL"] == "http://127.0.0.1:9000"
+
+
+def test_claude_wrap_port_beats_settings_env(fake_bins, monkeypatch):
+    # Seen live: `siftctx connect` puts env.ANTHROPIC_BASE_URL (port 8787) in
+    # settings.json, which Claude Code prefers over the process environment, so
+    # `siftctx wrap claude --port N` still went to 8787. --settings outranks it.
+    monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", "X-Gateway-Key: secret")
+    cmd, env = wrap.claude_command(9000, ["-p", "hi"])
+    settings = json.loads(cmd[cmd.index("--settings") + 1])
+    assert settings["env"] == {"ANTHROPIC_BASE_URL": "http://127.0.0.1:9000"}
+    assert "secret" not in " ".join(cmd)  # custom headers stay out of the command line
+    assert "X-Gateway-Key: secret" in env["ANTHROPIC_CUSTOM_HEADERS"]
 
 
 def test_shared_proxy_stopped_only_by_last_session(monkeypatch):

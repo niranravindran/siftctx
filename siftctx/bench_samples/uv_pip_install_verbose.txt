@@ -1,0 +1,1606 @@
+DEBUG Searching for user configuration in: `/home/user/.config/uv/uv.toml`
+DEBUG uv 0.11.19 (Homebrew 2026-06-03 aarch64-apple-darwin)
+DEBUG Checking for Python interpreter at path `.venv/bin/python`
+DEBUG Using Python 3.12.13 environment at: .venv
+DEBUG At least one requirement is not satisfied: numpy<1.20
+DEBUG Using request connect timeout of 10s and read timeout of 30s
+DEBUG Solving with installed Python version: 3.12.13
+DEBUG Solving with target Python version: >=3.12.13
+DEBUG Adding direct dependency: fastapi*
+DEBUG Adding direct dependency: uvicorn[standard]*
+DEBUG Adding direct dependency: sqlalchemy*
+DEBUG Adding direct dependency: alembic*
+DEBUG Adding direct dependency: httpx*
+DEBUG Adding direct dependency: pydantic-settings*
+DEBUG Adding direct dependency: celery[redis]*
+DEBUG Adding direct dependency: boto3*
+DEBUG Adding direct dependency: pandas>=2.2
+DEBUG Adding direct dependency: numpy<1.20
+DEBUG No cache entry for: https://pypi.org/simple/sqlalchemy/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/sqlalchemy/
+DEBUG No cache entry for: https://pypi.org/simple/boto3/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/boto3/
+DEBUG No cache entry for: https://pypi.org/simple/celery/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/celery/
+DEBUG No cache entry for: https://pypi.org/simple/fastapi/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/fastapi/
+DEBUG No cache entry for: https://pypi.org/simple/pandas/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/pandas/
+DEBUG No cache entry for: https://pypi.org/simple/alembic/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/alembic/
+DEBUG Found stale response for: https://pypi.org/simple/httpx/
+DEBUG Sending revalidation request for: https://pypi.org/simple/httpx/
+DEBUG Found stale response for: https://pypi.org/simple/uvicorn/
+DEBUG Sending revalidation request for: https://pypi.org/simple/uvicorn/
+DEBUG Found stale response for: https://pypi.org/simple/pydantic-settings/
+DEBUG Sending revalidation request for: https://pypi.org/simple/pydantic-settings/
+DEBUG Found stale response for: https://pypi.org/simple/numpy/
+DEBUG Sending revalidation request for: https://pypi.org/simple/numpy/
+DEBUG Found not-modified response for: https://pypi.org/simple/numpy/
+DEBUG Found not-modified response for: https://pypi.org/simple/uvicorn/
+DEBUG Found not-modified response for: https://pypi.org/simple/httpx/
+DEBUG Found not-modified response for: https://pypi.org/simple/pydantic-settings/
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/0c/91/6f86d2781c752382f77f9b7f1dbbbaafd5172e9cc7b36a9804f99a0d9007/uvicorn-0.58.0-py3-none-any.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/82/c6/dddba524648da23345e446e6413530474e19e44122dba752d34ae7c4ae57/httpx-0.29.0-py3-none-any.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/d3/35/b4540541f66c9bd9508e44e1147af2032a43bed1f279a696c22dfa4e0e4e/pydantic_settings-2.16.4-py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/d3/35/b4540541f66c9bd9508e44e1147af2032a43bed1f279a696c22dfa4e0e4e/pydantic_settings-2.16.4-py3-none-any.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/6a/9d/984f87a8d5b28b1d4afc042d8f436a76d6210fb582214f35a0ea1db3be66/numpy-1.19.5-cp36-cp36m-macosx_10_9_x86_64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/6a/9d/984f87a8d5b28b1d4afc042d8f436a76d6210fb582214f35a0ea1db3be66/numpy-1.19.5-cp36-cp36m-macosx_10_9_x86_64.whl.metadata
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*,`; after: `>=2.7, !=3.0.*, !=3.1.*, !=3.2.*, !=3.3.*, !=3.4.*`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.6,`; after: `>=3.6`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+WARN Fixing invalid version specifier by removing trailing comma (before: `>=3.7,`; after: `>=3.7`)
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/e9/cf/cd7fcb9d8f5a21fa420ddf19ee96969e36820182275a731abdf4260ed86a/celery-5.7.0-py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/e9/cf/cd7fcb9d8f5a21fa420ddf19ee96969e36820182275a731abdf4260ed86a/celery-5.7.0-py3-none-any.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/11/3c/8740f5b4e1bd57333e4f84265b9b6363da4f7cf70f5622dd1e2fde7a0bd5/alembic-1.20.1-py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/11/3c/8740f5b4e1bd57333e4f84265b9b6363da4f7cf70f5622dd1e2fde7a0bd5/alembic-1.20.1-py3-none-any.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/5e/96/f77bb3a0a3fdaa6877bbe4cebf2b9792e495a267c3ded1483fe73f296b58/fastapi-0.168.3-py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/5e/96/f77bb3a0a3fdaa6877bbe4cebf2b9792e495a267c3ded1483fe73f296b58/fastapi-0.168.3-py3-none-any.whl.metadata
+DEBUG Searching for a compatible version of fastapi (*)
+DEBUG Selecting: fastapi==0.168.3 [compatible] (fastapi-0.168.3-py3-none-any.whl)
+DEBUG Skipping file for pandas: pandas-0.1.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.10.0.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.10.0.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.10.0.win-amd64-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.10.0.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.10.0.win-amd64-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.10.0.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.10.0.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.10.0.win32-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.10.0.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.10.0.win32-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.10.1.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.10.1.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.10.1.win-amd64-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.10.1.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.10.1.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.10.1.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.10.1.win32-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.10.1.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.11.0.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.11.0.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.11.0.win-amd64-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.11.0.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.11.0.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.11.0.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.11.0.win32-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.11.0.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.12.0.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.12.0.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.12.0.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.12.0.win-amd64-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.12.0.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.12.0.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.12.0.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.12.0.win32-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.13.0.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.13.0.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.13.0.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.13.0.win-amd64-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.13.0.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.13.0.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.13.0.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.13.0.win32-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.13.1.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.13.1.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.13.1.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.13.1.win-amd64-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.13.1.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.13.1.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.13.1.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.13.1.win32-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.14.0.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.14.0.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.14.0.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.14.0.win-amd64-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.14.0.win-amd64-py3.4.exe
+DEBUG Skipping file for pandas: pandas-0.14.0.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.14.0.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.14.0.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.14.0.win32-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.14.0.win32-py3.4.exe
+DEBUG Skipping file for pandas: pandas-0.14.1.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.14.1.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.14.1.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.14.1.win-amd64-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.14.1.win-amd64-py3.4.exe
+DEBUG Skipping file for pandas: pandas-0.14.1.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.14.1.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.14.1.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.14.1.win32-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.14.1.win32-py3.4.exe
+DEBUG Skipping file for pandas: pandas-0.15.0.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.15.0.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.15.0.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.15.0.win-amd64-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.15.0.win-amd64-py3.4.exe
+DEBUG Skipping file for pandas: pandas-0.15.0.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.15.0.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.15.0.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.15.0.win32-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.15.0.win32-py3.4.exe
+DEBUG Skipping file for pandas: pandas-0.15.1.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.15.1.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.15.1.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.15.1.win-amd64-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.15.1.win-amd64-py3.4.exe
+DEBUG Skipping file for pandas: pandas-0.15.1.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.15.1.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.15.1.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.15.1.win32-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.15.1.win32-py3.4.exe
+DEBUG Skipping file for pandas: pandas-0.15.2.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.15.2.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.15.2.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.15.2.win-amd64-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.15.2.win-amd64-py3.4.exe
+DEBUG Skipping file for pandas: pandas-0.15.2.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.15.2.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.15.2.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.15.2.win32-py3.3.exe
+DEBUG Skipping file for pandas: pandas-0.15.2.win32-py3.4.exe
+DEBUG Skipping file for pandas: pandas-0.3.0.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.3.0.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.3.0.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.3.0.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.3.0.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.4.0.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.4.0.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.4.0.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.4.0.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.4.0.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.4.1.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.4.1.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.4.1.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.4.1.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.4.1.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.4.2.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.4.2.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.4.2.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.4.2.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.4.2.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.4.3.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.4.3.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.4.3.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.4.3.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.4.3.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.4.3.win32-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.4.3.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.5.0.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.5.0.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.5.0.win-amd64-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.5.0.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.5.0.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.5.0.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.5.0.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.5.0.win32-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.5.0.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.6.0.win-amd64-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.6.0.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.6.0.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.6.0.win-amd64-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.6.0.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.6.0.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.6.0.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.6.0.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.6.0.win32-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.6.0.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.6.1.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.6.1.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.6.1.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.6.1.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.6.1.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.6.1.win32-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.6.1.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.7.0.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.7.0.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.7.0.win-amd64-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.7.0.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.7.0.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.7.0.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.7.0.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.7.0.win32-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.7.0.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.7.1.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.7.1.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.7.1.win-amd64-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.7.1.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.7.1.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.7.1.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.7.1.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.7.1.win32-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.7.1.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.7.2.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.7.2.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.7.2.win-amd64-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.7.2.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.7.2.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.7.2.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.7.2.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.7.2.win32-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.7.2.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.7.3.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.7.3.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.7.3.win-amd64-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.7.3.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.7.3.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.7.3.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.7.3.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.7.3.win32-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.7.3.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.8.0.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.8.0.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.8.0.win-amd64-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.8.0.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.8.0.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.8.0.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.8.0.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.8.0.win32-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.8.0.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.8.1.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.8.1.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.8.1.win-amd64-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.8.1.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.8.1.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.8.1.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.8.1.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.8.1.win32-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.8.1.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.9.0.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.9.0.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.9.0.win-amd64-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.9.0.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.9.0.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.9.0.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.9.0.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.9.0.win32-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.9.0.win32-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.9.1.win-amd64-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.9.1.win-amd64-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.9.1.win-amd64-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.9.1.win-amd64-py3.2.exe
+DEBUG Skipping file for pandas: pandas-0.9.1.win32-py2.5.exe
+DEBUG Skipping file for pandas: pandas-0.9.1.win32-py2.6.exe
+DEBUG Skipping file for pandas: pandas-0.9.1.win32-py2.7.exe
+DEBUG Skipping file for pandas: pandas-0.9.1.win32-py3.1.exe
+DEBUG Skipping file for pandas: pandas-0.9.1.win32-py3.2.exe
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/3c/09/de1a750767d6884efb0aabaed17931d547cecb121f09b0a00b2e3250b377/pandas-3.1.2-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/3c/09/de1a750767d6884efb0aabaed17931d547cecb121f09b0a00b2e3250b377/pandas-3.1.2-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Adding transitive dependency for fastapi==0.168.3: starlette>=1.6.0
+DEBUG Adding transitive dependency for fastapi==0.168.3: anyio>=4.1.0
+DEBUG Adding transitive dependency for fastapi==0.168.3: pydantic>=2.9.0
+DEBUG Adding transitive dependency for fastapi==0.168.3: typing-extensions>=4.13.0
+DEBUG Adding transitive dependency for fastapi==0.168.3: typing-inspection>=0.4.2
+DEBUG Adding transitive dependency for fastapi==0.168.3: annotated-doc>=0.0.2
+DEBUG Adding transitive dependency for fastapi==0.168.3: opentelemetry-api>=1.44.0
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Adding transitive dependency for uvicorn==0.58.0: uvicorn==0.58.0
+DEBUG Adding transitive dependency for uvicorn==0.58.0: uvicorn[standard]==0.58.0
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Adding transitive dependency for uvicorn==0.58.0: click>=7.0
+DEBUG Adding transitive dependency for uvicorn==0.58.0: h11>=0.8
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Adding transitive dependency for uvicorn==0.58.0: httptools>=0.8.0
+DEBUG Adding transitive dependency for uvicorn==0.58.0: python-dotenv>=0.13
+DEBUG Adding transitive dependency for uvicorn==0.58.0: pyyaml>=5.1
+DEBUG Adding transitive dependency for uvicorn==0.58.0: uvloop{platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'}>=0.15.1
+DEBUG Adding transitive dependency for uvicorn==0.58.0: watchfiles>=0.20
+DEBUG Adding transitive dependency for uvicorn==0.58.0: websockets>=13.0
+DEBUG Found stale response for: https://pypi.org/simple/h11/
+DEBUG Sending revalidation request for: https://pypi.org/simple/h11/
+DEBUG Found stale response for: https://pypi.org/simple/typing-extensions/
+DEBUG Sending revalidation request for: https://pypi.org/simple/typing-extensions/
+DEBUG Found stale response for: https://pypi.org/simple/starlette/
+DEBUG Sending revalidation request for: https://pypi.org/simple/starlette/
+DEBUG Found stale response for: https://pypi.org/simple/annotated-doc/
+DEBUG Sending revalidation request for: https://pypi.org/simple/annotated-doc/
+DEBUG Found stale response for: https://pypi.org/simple/typing-inspection/
+DEBUG Sending revalidation request for: https://pypi.org/simple/typing-inspection/
+DEBUG Found stale response for: https://pypi.org/simple/opentelemetry-api/
+DEBUG Sending revalidation request for: https://pypi.org/simple/opentelemetry-api/
+DEBUG Found stale response for: https://pypi.org/simple/anyio/
+DEBUG Sending revalidation request for: https://pypi.org/simple/anyio/
+DEBUG Found stale response for: https://pypi.org/simple/click/
+DEBUG Sending revalidation request for: https://pypi.org/simple/click/
+DEBUG Found stale response for: https://pypi.org/simple/python-dotenv/
+DEBUG Sending revalidation request for: https://pypi.org/simple/python-dotenv/
+DEBUG Found stale response for: https://pypi.org/simple/pyyaml/
+DEBUG Sending revalidation request for: https://pypi.org/simple/pyyaml/
+DEBUG Found stale response for: https://pypi.org/simple/uvloop/
+DEBUG Sending revalidation request for: https://pypi.org/simple/uvloop/
+DEBUG Found stale response for: https://pypi.org/simple/httptools/
+DEBUG Sending revalidation request for: https://pypi.org/simple/httptools/
+DEBUG Found stale response for: https://pypi.org/simple/watchfiles/
+DEBUG Sending revalidation request for: https://pypi.org/simple/watchfiles/
+DEBUG Found stale response for: https://pypi.org/simple/pydantic/
+DEBUG Sending revalidation request for: https://pypi.org/simple/pydantic/
+DEBUG Found stale response for: https://pypi.org/simple/websockets/
+DEBUG Sending revalidation request for: https://pypi.org/simple/websockets/
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/0c/5d/f67126dbd8d4792f6d99c1bb4cb74c0796b8a07dcb34da966aa10c595d8f/boto3-1.45.3-py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/0c/5d/f67126dbd8d4792f6d99c1bb4cb74c0796b8a07dcb34da966aa10c595d8f/boto3-1.45.3-py3-none-any.whl.metadata
+DEBUG Skipping file for sqlalchemy: SQLAlchemy-0.1.1-py2.4.egg
+DEBUG Skipping file for sqlalchemy: SQLAlchemy-0.1.2-py2.4.egg
+DEBUG Skipping file for sqlalchemy: SQLAlchemy-0.1.3-py2.4.egg
+DEBUG Skipping file for sqlalchemy: SQLAlchemy-0.1.4-py2.4.egg
+DEBUG Found not-modified response for: https://pypi.org/simple/annotated-doc/
+DEBUG Found not-modified response for: https://pypi.org/simple/anyio/
+DEBUG Found not-modified response for: https://pypi.org/simple/starlette/
+DEBUG Found not-modified response for: https://pypi.org/simple/typing-extensions/
+DEBUG Found not-modified response for: https://pypi.org/simple/h11/
+DEBUG Found not-modified response for: https://pypi.org/simple/typing-inspection/
+DEBUG Found not-modified response for: https://pypi.org/simple/opentelemetry-api/
+DEBUG Found not-modified response for: https://pypi.org/simple/click/
+DEBUG Found not-modified response for: https://pypi.org/simple/python-dotenv/
+DEBUG Found not-modified response for: https://pypi.org/simple/uvloop/
+DEBUG Found not-modified response for: https://pypi.org/simple/pyyaml/
+DEBUG Found not-modified response for: https://pypi.org/simple/httptools/
+DEBUG Found not-modified response for: https://pypi.org/simple/pydantic/
+DEBUG Found not-modified response for: https://pypi.org/simple/watchfiles/
+DEBUG Found not-modified response for: https://pypi.org/simple/websockets/
+DEBUG Searching for a compatible version of sqlalchemy (*)
+DEBUG Selecting: sqlalchemy==2.1.10 [compatible] (sqlalchemy-2.1.10-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/b1/7a/7f92e1d4288a0b20e2657a2438b3d1df8a07bc3c65dc16eed469a0e7bf7e/pyyaml-6.0.5-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/b1/7a/7f92e1d4288a0b20e2657a2438b3d1df8a07bc3c65dc16eed469a0e7bf7e/pyyaml-6.0.5-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/c4/e3/8caf4188d7daa887f9727dfb5f7c2035d096cc5e92411c4d77e852e71bfa/uvloop-0.24.0-cp312-cp312-macosx_10_13_universal2.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/c4/e3/8caf4188d7daa887f9727dfb5f7c2035d096cc5e92411c4d77e852e71bfa/uvloop-0.24.0-cp312-cp312-macosx_10_13_universal2.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/da/ed/0916b8b7ebd1deeaf22acba71b68c57b4b6b69aa1918f3812dea208b4276/httptools-0.9.0-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/da/ed/0916b8b7ebd1deeaf22acba71b68c57b4b6b69aa1918f3812dea208b4276/httptools-0.9.0-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/63/8a/d364e896ba0ae63f43cd560da9277027fa588e732b98ba7751c4c63b5df2/sqlalchemy-2.1.10-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/63/8a/d364e896ba0ae63f43cd560da9277027fa588e732b98ba7751c4c63b5df2/sqlalchemy-2.1.10-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/04/4b/29cac41a4d98d144bf5f6d33995617b185d14b22401f75ca86f384e87ff1/h11-0.16.0-py3-none-any.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/31/7d/164b7ffc8624fe9efb4221bf9af485d5c1e41b9ae118045d2b6dc5457d8b/click-8.5.1-py3-none-any.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/df/7a/5fb1f2575720f2eede57a24fa0b30a44b12e38d3ca1ca1268a4df2b6475b/opentelemetry_api-1.46.2-py3-none-any.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/de/0c/ea2544850a7c135e15033a5c7a8e7211136184b7ae63e2239d557c2b3019/typing_inspection-0.4.5-py3-none-any.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/60/d1/38f3a3405989a89ac18390803e70c6ad7c7760da4f9b83cbeca0c44a0c72/python_dotenv-1.2.4-py3-none-any.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/88/2e/947cfe02def9371c07cd5bf5b6b61c829e9aecb9904db02a66cfafbc1eec/starlette-1.10.0-py3-none-any.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/c7/8a/894799b485fe9473ad10422a0d9668e53fb78e3a2b5cc6061159572844ad/watchfiles-1.3.0-cp310-abi3-macosx_11_0_arm64.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/74/b6/cff249107473f149c6c916a49cba967379fa63b0a7d2dce6896d6848f0a3/websockets-17.4-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/74/b6/cff249107473f149c6c916a49cba967379fa63b0a7d2dce6896d6848f0a3/websockets-17.4-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/8a/8c/824a686c4ba815ddb0722f9e66272088bccd4e1ae1d2f7015375e4a4fc7f/pydantic-2.14.4-py3-none-any.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/5e/b1/9530d6bee606979d54501adcc767d958a38929827f11a524b0d93429d2ad/annotated_doc-0.0.7-py3-none-any.whl.metadata
+DEBUG Adding transitive dependency for sqlalchemy==2.1.10: typing-extensions>=4.6.0
+DEBUG Searching for a compatible version of alembic (*)
+DEBUG Selecting: alembic==1.20.1 [compatible] (alembic-1.20.1-py3-none-any.whl)
+DEBUG Adding transitive dependency for alembic==1.20.1: sqlalchemy>=2.0
+DEBUG Adding transitive dependency for alembic==1.20.1: mako*
+DEBUG Adding transitive dependency for alembic==1.20.1: typing-extensions>=4.12
+DEBUG Searching for a compatible version of httpx (*)
+DEBUG Selecting: httpx==0.29.0 [compatible] (httpx-0.29.0-py3-none-any.whl)
+DEBUG Adding transitive dependency for httpx==0.29.0: anyio*
+DEBUG Adding transitive dependency for httpx==0.29.0: certifi*
+DEBUG Adding transitive dependency for httpx==0.29.0: httpcore>=1.dev0, <2.dev0
+DEBUG No cache entry for: https://pypi.org/simple/mako/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/mako/
+DEBUG Adding transitive dependency for httpx==0.29.0: idna*
+DEBUG Searching for a compatible version of pydantic-settings (*)
+DEBUG Selecting: pydantic-settings==2.16.4 [compatible] (pydantic_settings-2.16.4-py3-none-any.whl)
+DEBUG Adding transitive dependency for pydantic-settings==2.16.4: pydantic>=2.7.0
+DEBUG Adding transitive dependency for pydantic-settings==2.16.4: python-dotenv>=1.2.2
+DEBUG Adding transitive dependency for pydantic-settings==2.16.4: typing-extensions>=4.0.0
+DEBUG Adding transitive dependency for pydantic-settings==2.16.4: typing-inspection>=0.4.0
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Adding transitive dependency for celery==5.7.0: celery==5.7.0
+DEBUG Adding transitive dependency for celery==5.7.0: celery[redis]==5.7.0
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Adding transitive dependency for celery==5.7.0: billiard>=4.3.2
+DEBUG Adding transitive dependency for celery==5.7.0: kombu>=5.7.0
+DEBUG Adding transitive dependency for celery==5.7.0: vine>=5.1.0, <6.0
+DEBUG Adding transitive dependency for celery==5.7.0: click>=8.3.1, <9.0
+DEBUG Adding transitive dependency for celery==5.7.0: click-didyoumean>=0.3.1
+DEBUG Adding transitive dependency for celery==5.7.0: click-repl>=0.4.1
+DEBUG Adding transitive dependency for celery==5.7.0: click-plugins>=1.1.1.2
+DEBUG Adding transitive dependency for celery==5.7.0: python-dateutil>=2.9.0.post0, <2.9.0.post0+
+DEBUG Adding transitive dependency for celery==5.7.0: tzlocal*
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Adding transitive dependency for celery==5.7.0: kombu[redis]*
+DEBUG No cache entry for: https://pypi.org/simple/kombu/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/kombu/
+DEBUG No cache entry for: https://pypi.org/simple/billiard/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/billiard/
+DEBUG No cache entry for: https://pypi.org/simple/vine/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/vine/
+DEBUG No cache entry for: https://pypi.org/simple/click-didyoumean/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/click-didyoumean/
+DEBUG No cache entry for: https://pypi.org/simple/click-repl/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/click-repl/
+DEBUG No cache entry for: https://pypi.org/simple/click-plugins/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/click-plugins/
+DEBUG No cache entry for: https://pypi.org/simple/tzlocal/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/tzlocal/
+DEBUG Found stale response for: https://pypi.org/simple/certifi/
+DEBUG Sending revalidation request for: https://pypi.org/simple/certifi/
+DEBUG Found stale response for: https://pypi.org/simple/idna/
+DEBUG Sending revalidation request for: https://pypi.org/simple/idna/
+DEBUG Found stale response for: https://pypi.org/simple/python-dateutil/
+DEBUG Sending revalidation request for: https://pypi.org/simple/python-dateutil/
+DEBUG Found stale response for: https://pypi.org/simple/httpcore/
+DEBUG Sending revalidation request for: https://pypi.org/simple/httpcore/
+DEBUG Found not-modified response for: https://pypi.org/simple/python-dateutil/
+DEBUG Found not-modified response for: https://pypi.org/simple/httpcore/
+DEBUG Found not-modified response for: https://pypi.org/simple/certifi/
+DEBUG Found not-modified response for: https://pypi.org/simple/idna/
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/ec/57/56b9bcc3c9c6a792fcbaf139543cee77261f3651ca9da0c93f5c1221264b/python_dateutil-2.9.0.post0-py2.py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/ec/57/56b9bcc3c9c6a792fcbaf139543cee77261f3651ca9da0c93f5c1221264b/python_dateutil-2.9.0.post0-py2.py3-none-any.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/7b/c1/9be4e1a8a30db8729a86628073910e56f85aaf8a659e053f376a2e6ea5a8/tzlocal-5.4.5-py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/7b/c1/9be4e1a8a30db8729a86628073910e56f85aaf8a659e053f376a2e6ea5a8/tzlocal-5.4.5-py3-none-any.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/7e/f5/f66802a942d491edb555dd61e3a9961140fd64c90bce1eafd741609d334d/httpcore-1.0.9-py3-none-any.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/6d/a0/053d6af3e8f871e0073b4a36732d9e65be77a72e5434c31b94f6af78a6bb/mako-1.4.3-py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/6d/a0/053d6af3e8f871e0073b4a36732d9e65be77a72e5434c31b94f6af78a6bb/mako-1.4.3-py3-none-any.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/84/20/f73d8e0bff9708b0f2337220be1b5d7ebd738bc3a89b63cf44d257157014/kombu-5.7.0-py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/84/20/f73d8e0bff9708b0f2337220be1b5d7ebd738bc3a89b63cf44d257157014/kombu-5.7.0-py3-none-any.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/a4/f6/12dc0f2e0159c2b416818b7fedcda15b520043773364a81d7389809a5af5/click_repl-0.4.1-py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/a4/f6/12dc0f2e0159c2b416818b7fedcda15b520043773364a81d7389809a5af5/click_repl-0.4.1-py3-none-any.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/1b/5b/974430b5ffdb7a4f1941d13d83c64a0395114503cc357c6b9ae4ce5047ed/click_didyoumean-0.3.1-py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/1b/5b/974430b5ffdb7a4f1941d13d83c64a0395114503cc357c6b9ae4ce5047ed/click_didyoumean-0.3.1-py3-none-any.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/3d/9a/2abecb28ae875e39c8cad711eb1186d8d14eab564705325e77e4e6ab9ae5/click_plugins-1.1.1.2-py2.py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/3d/9a/2abecb28ae875e39c8cad711eb1186d8d14eab564705325e77e4e6ab9ae5/click_plugins-1.1.1.2-py2.py3-none-any.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/03/ff/7c0c86c43b3cbb927e0ccc0255cb4057ceba4799cd44ae95174ce8e8b5b2/vine-5.1.0-py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/03/ff/7c0c86c43b3cbb927e0ccc0255cb4057ceba4799cd44ae95174ce8e8b5b2/vine-5.1.0-py3-none-any.whl.metadata
+DEBUG Skipping file for billiard: billiard-2.7.3.11-py2.5-linux-i686.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.11-py2.5-macosx-10.8-x86_64.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.11-py2.6-linux-i686.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.11-py2.6-macosx-10.8-intel.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.11-py2.7-linux-i686.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.11-py2.7-macosx-10.6-intel.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.12-py2.7-win32.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.13-py2.5-macosx-10.8-x86_64.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.13-py2.6-macosx-10.8-intel.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.13-py2.7-macosx-10.6-intel.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.13-py2.7-win32.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.14-py2.5-macosx-10.8-x86_64.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.14-py2.6-macosx-10.8-intel.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.14-py2.7-macosx-10.6-intel.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.18-py2.6-macosx-10.8-intel.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.18-py2.7-macosx-10.6-intel.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.9-py2.5-linux-i686.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.9-py2.5-macosx-10.7-universal.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.9-py2.6-linux-i686.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.9-py2.6-macosx-10.7-universal.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.9-py2.7-linux-i686.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.9-py2.7-macosx-10.6-universal.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.9-py2.7-macosx-10.7-universal.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.9-py2.7-win32.egg
+DEBUG Skipping file for billiard: billiard-2.7.3.9.win32-py2.7.exe
+DEBUG Skipping file for billiard: billiard-3.3.0.15.win-amd64-py2.7.exe
+DEBUG Skipping file for billiard: billiard-3.3.0.3-py2.7-macosx-10.6-intel.egg
+DEBUG Skipping file for billiard: billiard-3.3.0.3-py2.7.egg
+DEBUG Skipping file for billiard: billiard-3.3.0.3.win-amd64-py2.7.exe
+DEBUG Skipping file for billiard: billiard-3.3.0.3.win-amd64.exe
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/21/05/3d445479b3f7e4ae0901cdf2c45f561b436d1a5b8ed1c5c97e260152ae50/billiard-4.3.2-py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/21/05/3d445479b3f7e4ae0901cdf2c45f561b436d1a5b8ed1c5c97e260152ae50/billiard-4.3.2-py3-none-any.whl.metadata
+DEBUG Adding transitive dependency for python-dateutil==2.9.0.post0: six>=1.5
+DEBUG Searching for a compatible version of boto3 (*)
+DEBUG Selecting: boto3==1.45.3 [compatible] (boto3-1.45.3-py3-none-any.whl)
+DEBUG Adding transitive dependency for boto3==1.45.3: botocore>=1.45.3, <1.46.0
+DEBUG Adding transitive dependency for boto3==1.45.3: jmespath>=0.7.1, <2.0.0
+DEBUG Adding transitive dependency for boto3==1.45.3: s3transfer>=0.19.0, <0.20.0
+DEBUG Searching for a compatible version of pandas (>=2.2)
+DEBUG Selecting: pandas==3.1.2 [compatible] (pandas-3.1.2-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG Adding transitive dependency for pandas==3.1.2: numpy{python_full_version < '3.14'}>=2.0.2
+DEBUG Adding transitive dependency for pandas==3.1.2: python-dateutil>=2.9.0
+DEBUG No cache entry for: https://pypi.org/simple/botocore/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/botocore/
+DEBUG Recording unit propagation conflict of numpy{python_full_version < '3.14'} from incompatibility of (numpy, pandas)
+DEBUG No cache entry for: https://pypi.org/simple/jmespath/
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Sending fresh GET request for: https://pypi.org/simple/jmespath/
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG No cache entry for: https://pypi.org/simple/s3transfer/
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Sending fresh GET request for: https://pypi.org/simple/s3transfer/
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of fastapi (*)
+DEBUG Selecting: fastapi==0.168.3 [compatible] (fastapi-0.168.3-py3-none-any.whl)
+DEBUG Searching for a compatible version of sqlalchemy (*)
+DEBUG Selecting: sqlalchemy==2.1.10 [compatible] (sqlalchemy-2.1.10-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG Searching for a compatible version of alembic (*)
+DEBUG Selecting: alembic==1.20.1 [compatible] (alembic-1.20.1-py3-none-any.whl)
+DEBUG Searching for a compatible version of httpx (*)
+DEBUG Selecting: httpx==0.29.0 [compatible] (httpx-0.29.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of pydantic-settings (*)
+DEBUG Selecting: pydantic-settings==2.16.4 [compatible] (pydantic_settings-2.16.4-py3-none-any.whl)
+DEBUG Searching for a compatible version of boto3 (*)
+DEBUG Selecting: boto3==1.45.3 [compatible] (boto3-1.45.3-py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==3.1.1 [compatible] (pandas-3.1.1-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG Found stale response for: https://pypi.org/simple/six/
+DEBUG Sending revalidation request for: https://pypi.org/simple/six/
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/f8/e2/dbcb8b3639358f49a723cbe7e9e505be378a981b5e5dbc403bca978b368a/pandas-3.1.1-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/f8/e2/dbcb8b3639358f49a723cbe7e9e505be378a981b5e5dbc403bca978b368a/pandas-3.1.1-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Adding transitive dependency for pandas==3.1.1: numpy{python_full_version < '3.14'}>=2.0.2
+DEBUG Adding transitive dependency for pandas==3.1.1: python-dateutil>=2.9.0
+DEBUG Recording unit propagation conflict of numpy{python_full_version < '3.14'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of fastapi (*)
+DEBUG Selecting: fastapi==0.168.3 [compatible] (fastapi-0.168.3-py3-none-any.whl)
+DEBUG Searching for a compatible version of sqlalchemy (*)
+DEBUG Selecting: sqlalchemy==2.1.10 [compatible] (sqlalchemy-2.1.10-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG Searching for a compatible version of alembic (*)
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/1b/4b/af8ca15261db52ab07f5d0c2d4c1bc28d822ea4c2a79756bc2606c012e7c/pandas-3.1.0-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/1b/4b/af8ca15261db52ab07f5d0c2d4c1bc28d822ea4c2a79756bc2606c012e7c/pandas-3.1.0-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Selecting: alembic==1.20.1 [compatible] (alembic-1.20.1-py3-none-any.whl)
+DEBUG Searching for a compatible version of httpx (*)
+DEBUG Selecting: httpx==0.29.0 [compatible] (httpx-0.29.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of pydantic-settings (*)
+DEBUG Selecting: pydantic-settings==2.16.4 [compatible] (pydantic_settings-2.16.4-py3-none-any.whl)
+DEBUG Searching for a compatible version of boto3 (*)
+DEBUG Selecting: boto3==1.45.3 [compatible] (boto3-1.45.3-py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==3.1.0 [compatible] (pandas-3.1.0-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG Found not-modified response for: https://pypi.org/simple/six/
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl.metadata
+DEBUG Found fresh response for: https://files.pythonhosted.org/packages/b7/ce/149a00dd41f10bc29e5921b496af8b574d8413afcd5e30dfa0ed46c2cc5e/six-1.17.0-py2.py3-none-any.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/8a/ed/8594f59638e7c96391c6faa86ed7ff69c08ee18cc384af3cfcb374b711ab/s3transfer-0.19.4-py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/8a/ed/8594f59638e7c96391c6faa86ed7ff69c08ee18cc384af3cfcb374b711ab/s3transfer-0.19.4-py3-none-any.whl.metadata
+DEBUG Adding transitive dependency for pandas==3.1.0: numpy{python_full_version < '3.14'}>=2.0.2
+DEBUG Adding transitive dependency for pandas==3.1.0: python-dateutil>=2.9.0
+DEBUG Recording unit propagation conflict of numpy{python_full_version < '3.14'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Package pandas has too many conflicts (affected), prioritizing
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==3.0.6 [compatible] (pandas-3.0.6-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/18/8f/48907c7c707b61a8e5018c32e1a3f70623209bfb59020a2f6196159d3aa7/pandas-3.0.6-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/18/8f/48907c7c707b61a8e5018c32e1a3f70623209bfb59020a2f6196159d3aa7/pandas-3.0.6-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Adding transitive dependency for pandas==3.0.6: numpy{python_full_version < '3.14'}>=1.26.0
+DEBUG Adding transitive dependency for pandas==3.0.6: python-dateutil>=2.8.2
+DEBUG Recording unit propagation conflict of numpy{python_full_version < '3.14'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <3.0.6 | >3.0.6, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==3.0.5 [compatible] (pandas-3.0.5-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/68/56/fbe81c09195924d8b7b8d4461a20458fe80a6a5ed6b24f0314da684277e1/pandas-3.0.5-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/68/56/fbe81c09195924d8b7b8d4461a20458fe80a6a5ed6b24f0314da684277e1/pandas-3.0.5-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Adding transitive dependency for pandas==3.0.5: numpy{python_full_version < '3.14'}>=1.26.0
+DEBUG Adding transitive dependency for pandas==3.0.5: python-dateutil>=2.8.2
+DEBUG Recording unit propagation conflict of numpy{python_full_version < '3.14'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Package pandas has too many conflicts (culprit), already (ConflictEarly(Reverse(8)), PubGrubTiebreaker(Reverse(10)))
+DEBUG Package numpy has too many conflicts (culprit), deprioritizing and backtracking
+DEBUG Package numpy is not decided, cannot backtrack
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <3.0.5 | >3.0.5, <3.0.6 | >3.0.6, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Searching for a compatible version of pandas (>=2.2, <3.0.4 | >3.0.4, <3.0.5 | >3.0.5, <3.0.6 | >3.0.6, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==3.0.3 [compatible] (pandas-3.0.3-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/cf/3d/b16412745651e855f357e5e66930248688378853a6e2698a214e331fba1f/pandas-3.0.3-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/cf/3d/b16412745651e855f357e5e66930248688378853a6e2698a214e331fba1f/pandas-3.0.3-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Prefetched 5 `pandas` versions
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/35/d0/4831af68ce30cc2d03c697bea8450e3225a835ef497d0d70f31b8cdde965/pandas-3.0.2-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/35/d0/4831af68ce30cc2d03c697bea8450e3225a835ef497d0d70f31b8cdde965/pandas-3.0.2-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/7c/f1/e2567ffc8951ab371db2e40b2fe068e36b81d8cf3260f06ae508700e5504/pandas-3.0.1-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/7c/f1/e2567ffc8951ab371db2e40b2fe068e36b81d8cf3260f06ae508700e5504/pandas-3.0.1-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/a5/7b/9254310594e9774906bacdd4e732415e1f86ab7dbb4b377ef9ede58cd8ec/pandas-3.0.0-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/a5/7b/9254310594e9774906bacdd4e732415e1f86ab7dbb4b377ef9ede58cd8ec/pandas-3.0.0-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/5c/bd/bf8064d9cfa214294356c2d6702b716d3cf3bb24be59287a6a21e24cae6b/pandas-2.3.3-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/5c/bd/bf8064d9cfa214294356c2d6702b716d3cf3bb24be59287a6a21e24cae6b/pandas-2.3.3-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/ff/02/bed074e76f64497ddc3f83399b40fd765e154b9c66610981b1083d341760/botocore-1.45.3-py3-none-any.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/ff/02/bed074e76f64497ddc3f83399b40fd765e154b9c66610981b1083d341760/botocore-1.45.3-py3-none-any.whl.metadata
+DEBUG Adding transitive dependency for pandas==3.0.3: numpy{python_full_version < '3.14'}>=1.26.0
+DEBUG Adding transitive dependency for pandas==3.0.3: python-dateutil>=2.8.2
+DEBUG Recording unit propagation conflict of numpy{python_full_version < '3.14'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <3.0.3 | >3.0.3, <3.0.4 | >3.0.4, <3.0.5 | >3.0.5, <3.0.6 | >3.0.6, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==3.0.2 [compatible] (pandas-3.0.2-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG Adding transitive dependency for pandas==3.0.2: numpy{python_full_version < '3.14'}>=1.26.0
+DEBUG Adding transitive dependency for pandas==3.0.2: python-dateutil>=2.8.2
+DEBUG Recording unit propagation conflict of numpy{python_full_version < '3.14'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <3.0.2 | >3.0.2, <3.0.3 | >3.0.3, <3.0.4 | >3.0.4, <3.0.5 | >3.0.5, <3.0.6 | >3.0.6, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==3.0.1 [compatible] (pandas-3.0.1-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG Adding transitive dependency for pandas==3.0.1: numpy{python_full_version < '3.14'}>=1.26.0
+DEBUG Adding transitive dependency for pandas==3.0.1: python-dateutil>=2.8.2
+DEBUG Recording unit propagation conflict of numpy{python_full_version < '3.14'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <3.0.1 | >3.0.1, <3.0.2 | >3.0.2, <3.0.3 | >3.0.3, <3.0.4 | >3.0.4, <3.0.5 | >3.0.5, <3.0.6 | >3.0.6, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==3.0.0 [compatible] (pandas-3.0.0-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG Adding transitive dependency for pandas==3.0.0: numpy{python_full_version < '3.14'}>=1.26.0
+DEBUG Adding transitive dependency for pandas==3.0.0: python-dateutil>=2.8.2
+DEBUG Recording unit propagation conflict of numpy{python_full_version < '3.14'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <3.0.0 | >3.0.0, <3.0.1 | >3.0.1, <3.0.2 | >3.0.2, <3.0.3 | >3.0.3, <3.0.4 | >3.0.4, <3.0.5 | >3.0.5, <3.0.6 | >3.0.6, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==2.3.3 [compatible] (pandas-2.3.3-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG Adding transitive dependency for pandas==2.3.3: numpy{python_full_version >= '3.12'}>=1.26.0
+DEBUG Adding transitive dependency for pandas==2.3.3: python-dateutil>=2.8.2
+DEBUG Adding transitive dependency for pandas==2.3.3: pytz>=2020.1
+DEBUG Adding transitive dependency for pandas==2.3.3: tzdata>=2022.7
+DEBUG Recording unit propagation conflict of numpy{python_full_version >= '3.12'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <2.3.3 | >2.3.3, <3.0.0 | >3.0.0, <3.0.1 | >3.0.1, <3.0.2 | >3.0.2, <3.0.3 | >3.0.3, <3.0.4 | >3.0.4, <3.0.5 | >3.0.5, <3.0.6 | >3.0.6, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==2.3.2 [compatible] (pandas-2.3.2-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG No cache entry for: https://pypi.org/simple/pytz/
+DEBUG Sending fresh GET request for: https://pypi.org/simple/pytz/
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/99/b0/756e52f6582cade5e746f19bad0517ff27ba9c73404607c0306585c201b3/pandas-2.3.2-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/99/b0/756e52f6582cade5e746f19bad0517ff27ba9c73404607c0306585c201b3/pandas-2.3.2-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Prefetched 7 `pandas` versions
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/1e/e0/801cdb3564e65a5ac041ab99ea6f1d802a6c325bb6e58c79c06a3f1cd010/pandas-2.3.1-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/1e/e0/801cdb3564e65a5ac041ab99ea6f1d802a6c325bb6e58c79c06a3f1cd010/pandas-2.3.1-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/9f/cc/ae8ea3b800757a70c9fdccc68b67dc0280a6e814efcf74e4211fd5dea1ca/pandas-2.3.0-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/9f/cc/ae8ea3b800757a70c9fdccc68b67dc0280a6e814efcf74e4211fd5dea1ca/pandas-2.3.0-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/e1/0c/ad295fd74bfac85358fd579e271cded3ac969de81f62dd0142c426b9da91/pandas-2.2.3-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/e1/0c/ad295fd74bfac85358fd579e271cded3ac969de81f62dd0142c426b9da91/pandas-2.2.3-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/db/7c/9a60add21b96140e22465d9adf09832feade45235cd22f4cb1668a25e443/pandas-2.2.2-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/db/7c/9a60add21b96140e22465d9adf09832feade45235cd22f4cb1668a25e443/pandas-2.2.2-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/19/4e/6a7f400d4b65f82e37eefa7dbbe3e6f0a4fa542ca7ebb68c787eeebdc497/pandas-2.2.1-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/19/4e/6a7f400d4b65f82e37eefa7dbbe3e6f0a4fa542ca7ebb68c787eeebdc497/pandas-2.2.1-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG No cache entry for: https://files.pythonhosted.org/packages/72/33/e873f8bdeac9a954f93f33fb6fbdf3ded68e0096b154008855616559c64c/pandas-2.2.0-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Sending fresh GET request for: https://files.pythonhosted.org/packages/72/33/e873f8bdeac9a954f93f33fb6fbdf3ded68e0096b154008855616559c64c/pandas-2.2.0-cp312-cp312-macosx_11_0_arm64.whl.metadata
+DEBUG Found stale response for: https://pypi.org/simple/tzdata/
+DEBUG Sending revalidation request for: https://pypi.org/simple/tzdata/
+DEBUG Skipping file for pytz: pytz-2004d.tar.gz
+DEBUG Skipping file for pytz: pytz-2005e.tar.gz
+DEBUG Skipping file for pytz: pytz-2005i.tar.gz
+DEBUG Skipping file for pytz: pytz-2005k.tar.bz2
+DEBUG Skipping file for pytz: pytz-2005k.tar.gz
+DEBUG Skipping file for pytz: pytz-2005k.zip
+DEBUG Skipping file for pytz: pytz-2005m.tar.bz2
+DEBUG Skipping file for pytz: pytz-2005m.tar.gz
+DEBUG Skipping file for pytz: pytz-2005m.zip
+DEBUG Skipping file for pytz: pytz-2006g-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2006g.tar.bz2
+DEBUG Skipping file for pytz: pytz-2006g.tar.gz
+DEBUG Skipping file for pytz: pytz-2006g.zip
+DEBUG Skipping file for pytz: pytz-2006j-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2006j.tar.bz2
+DEBUG Skipping file for pytz: pytz-2006j.tar.gz
+DEBUG Skipping file for pytz: pytz-2006j.zip
+DEBUG Skipping file for pytz: pytz-2006p-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2006p-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2006p.tar.bz2
+DEBUG Skipping file for pytz: pytz-2006p.tar.gz
+DEBUG Skipping file for pytz: pytz-2006p.zip
+DEBUG Skipping file for pytz: pytz-2007c-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2007c-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2007d-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2007d-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2007d-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2007d.tar.bz2
+DEBUG Skipping file for pytz: pytz-2007d.tar.gz
+DEBUG Skipping file for pytz: pytz-2007d.zip
+DEBUG Skipping file for pytz: pytz-2007f-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2007f-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2007f-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2007f.tar.bz2
+DEBUG Skipping file for pytz: pytz-2007f.tar.gz
+DEBUG Skipping file for pytz: pytz-2007f.zip
+DEBUG Skipping file for pytz: pytz-2007g-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2007g-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2007g-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2007g.tar.bz2
+DEBUG Skipping file for pytz: pytz-2007g.tar.gz
+DEBUG Skipping file for pytz: pytz-2007g.zip
+DEBUG Skipping file for pytz: pytz-2007i-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2007i-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2007i-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2007i.tar.bz2
+DEBUG Skipping file for pytz: pytz-2007i.tar.gz
+DEBUG Skipping file for pytz: pytz-2007i.zip
+DEBUG Skipping file for pytz: pytz-2007k-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2007k-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2007k-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2007k.tar.bz2
+DEBUG Skipping file for pytz: pytz-2007k.tar.gz
+DEBUG Skipping file for pytz: pytz-2007k.zip
+DEBUG Skipping file for pytz: pytz-2008a-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2008a-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2008a-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2008b-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2008b-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2008b-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2008c-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2008c-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2008c-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2008g-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2008g-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2008g-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2008g-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2008g.tar.bz2
+DEBUG Skipping file for pytz: pytz-2008g.tar.gz
+DEBUG Skipping file for pytz: pytz-2008g.zip
+DEBUG Skipping file for pytz: pytz-2008h-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2008h-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2008h-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2008h-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2008h.tar.bz2
+DEBUG Skipping file for pytz: pytz-2008h.tar.gz
+DEBUG Skipping file for pytz: pytz-2008h.zip
+DEBUG Skipping file for pytz: pytz-2008i-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2008i-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2008i-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2008i-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2008i.tar.bz2
+DEBUG Skipping file for pytz: pytz-2008i.tar.gz
+DEBUG Skipping file for pytz: pytz-2008i.zip
+DEBUG Skipping file for pytz: pytz-2009a-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2009a-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2009a-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2009a-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2009d-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2009d-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2009d-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2009d-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2009d.tar.bz2
+DEBUG Skipping file for pytz: pytz-2009d.tar.gz
+DEBUG Skipping file for pytz: pytz-2009d.zip
+DEBUG Skipping file for pytz: pytz-2009e-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2009e-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2009e-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2009e-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2009e.tar.bz2
+DEBUG Skipping file for pytz: pytz-2009e.tar.gz
+DEBUG Skipping file for pytz: pytz-2009e.zip
+DEBUG Skipping file for pytz: pytz-2009f-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2009f-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2009f-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2009f-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2009f.tar.bz2
+DEBUG Skipping file for pytz: pytz-2009f.tar.gz
+DEBUG Skipping file for pytz: pytz-2009f.zip
+DEBUG Skipping file for pytz: pytz-2009g-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2009g-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2009g-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2009g-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2009g.tar.bz2
+DEBUG Skipping file for pytz: pytz-2009g.tar.gz
+DEBUG Skipping file for pytz: pytz-2009g.zip
+DEBUG Skipping file for pytz: pytz-2009i-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2009i-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2009i-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2009i-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2009i.tar.bz2
+DEBUG Skipping file for pytz: pytz-2009i.tar.gz
+DEBUG Skipping file for pytz: pytz-2009i.zip
+DEBUG Skipping file for pytz: pytz-2009j-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2009j-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2009j-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2009j-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2009j.tar.bz2
+DEBUG Skipping file for pytz: pytz-2009j.tar.gz
+DEBUG Skipping file for pytz: pytz-2009j.zip
+DEBUG Skipping file for pytz: pytz-2009l-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2009l-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2009l-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2009l-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2009l.tar.bz2
+DEBUG Skipping file for pytz: pytz-2009l.tar.gz
+DEBUG Skipping file for pytz: pytz-2009l.zip
+DEBUG Skipping file for pytz: pytz-2009n-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2009n-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2009n-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2009n-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2009n.tar.bz2
+DEBUG Skipping file for pytz: pytz-2009n.tar.gz
+DEBUG Skipping file for pytz: pytz-2009n.zip
+DEBUG Skipping file for pytz: pytz-2009p-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2009p-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2009p-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2009p-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2009p.tar.bz2
+DEBUG Skipping file for pytz: pytz-2009p.tar.gz
+DEBUG Skipping file for pytz: pytz-2009p.zip
+DEBUG Skipping file for pytz: pytz-2009r-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2009r-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2009r-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2009r-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2009u-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2009u-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2009u-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2009u-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2009u.tar.bz2
+DEBUG Skipping file for pytz: pytz-2009u.tar.gz
+DEBUG Skipping file for pytz: pytz-2009u.zip
+DEBUG Skipping file for pytz: pytz-2010b-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2010b-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2010b-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2010b-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2010e-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2010e-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2010e-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2010e-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2010e.tar.bz2
+DEBUG Skipping file for pytz: pytz-2010e.tar.gz
+DEBUG Skipping file for pytz: pytz-2010e.zip
+DEBUG Skipping file for pytz: pytz-2010g-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2010g-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2010g-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2010g-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2010g.tar.bz2
+DEBUG Skipping file for pytz: pytz-2010g.tar.gz
+DEBUG Skipping file for pytz: pytz-2010g.zip
+DEBUG Skipping file for pytz: pytz-2010h-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2010h-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2010h-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2010h-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2010h.tar.bz2
+DEBUG Skipping file for pytz: pytz-2010h.tar.gz
+DEBUG Skipping file for pytz: pytz-2010h.zip
+DEBUG Skipping file for pytz: pytz-2010k-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2010k-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2010k-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2010k-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2010k.tar.bz2
+DEBUG Skipping file for pytz: pytz-2010k.tar.gz
+DEBUG Skipping file for pytz: pytz-2010k.zip
+DEBUG Skipping file for pytz: pytz-2010l-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2010l-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2010l-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2010l-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2010l.tar.bz2
+DEBUG Skipping file for pytz: pytz-2010l.tar.gz
+DEBUG Skipping file for pytz: pytz-2010l.zip
+DEBUG Skipping file for pytz: pytz-2010o-py2.3.egg
+DEBUG Skipping file for pytz: pytz-2010o-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2010o-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2010o-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2010o-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2010o.tar.bz2
+DEBUG Skipping file for pytz: pytz-2010o.tar.gz
+DEBUG Skipping file for pytz: pytz-2010o.zip
+DEBUG Skipping file for pytz: pytz-2011b-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2011b-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2011b-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2011b-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2011b-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2011c-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2011c-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2011c-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2011c-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2011c-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2011c-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2011d-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2011d-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2011d-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2011d-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2011d-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2011d-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2011d.tar.bz2
+DEBUG Skipping file for pytz: pytz-2011d.tar.gz
+DEBUG Skipping file for pytz: pytz-2011d.zip
+DEBUG Skipping file for pytz: pytz-2011e-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2011e-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2011e-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2011e-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2011e-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2011e-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2011e.tar.bz2
+DEBUG Skipping file for pytz: pytz-2011e.tar.gz
+DEBUG Skipping file for pytz: pytz-2011e.zip
+DEBUG Skipping file for pytz: pytz-2011g-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2011g-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2011g-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2011g-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2011g-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2011g-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2011g.tar.bz2
+DEBUG Skipping file for pytz: pytz-2011g.tar.gz
+DEBUG Skipping file for pytz: pytz-2011g.zip
+DEBUG Skipping file for pytz: pytz-2011h-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2011h-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2011h-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2011h-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2011h-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2011h-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2011h.tar.bz2
+DEBUG Skipping file for pytz: pytz-2011h.tar.gz
+DEBUG Skipping file for pytz: pytz-2011h.zip
+DEBUG Skipping file for pytz: pytz-2011j-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2011j-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2011j-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2011j-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2011j-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2011j-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2011j.tar.bz2
+DEBUG Skipping file for pytz: pytz-2011j.tar.gz
+DEBUG Skipping file for pytz: pytz-2011j.zip
+DEBUG Skipping file for pytz: pytz-2011k-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2011k-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2011k-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2011k-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2011k-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2011k-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2011k.tar.bz2
+DEBUG Skipping file for pytz: pytz-2011k.tar.gz
+DEBUG Skipping file for pytz: pytz-2011k.zip
+DEBUG Skipping file for pytz: pytz-2011n-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2011n-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2011n-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2011n-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2011n-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2011n-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2011n.tar.bz2
+DEBUG Skipping file for pytz: pytz-2011n.tar.gz
+DEBUG Skipping file for pytz: pytz-2011n.zip
+DEBUG Skipping file for pytz: pytz-2012b-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2012b-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2012b-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2012b-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2012b-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2012b-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2012c-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2012c-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2012c-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2012c-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2012c-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2012c-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2012d-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2012d-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2012d-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2012d-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2012d-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2012d-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2012d.tar.bz2
+DEBUG Skipping file for pytz: pytz-2012d.tar.gz
+DEBUG Skipping file for pytz: pytz-2012d.zip
+DEBUG Skipping file for pytz: pytz-2012f-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2012f-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2012f-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2012f-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2012f-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2012f-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2012f.tar.bz2
+DEBUG Skipping file for pytz: pytz-2012f.tar.gz
+DEBUG Skipping file for pytz: pytz-2012f.zip
+DEBUG Skipping file for pytz: pytz-2012g-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2012g-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2012g-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2012g-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2012g-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2012g-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2012g.tar.bz2
+DEBUG Skipping file for pytz: pytz-2012g.tar.gz
+DEBUG Skipping file for pytz: pytz-2012g.zip
+DEBUG Skipping file for pytz: pytz-2012h-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2012h-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2012h-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2012h-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2012h-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2012h-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2012h.tar.bz2
+DEBUG Skipping file for pytz: pytz-2012h.tar.gz
+DEBUG Skipping file for pytz: pytz-2012j-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2012j-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2012j-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2012j-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2012j-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2012j-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2012j.tar.bz2
+DEBUG Skipping file for pytz: pytz-2012j.tar.gz
+DEBUG Skipping file for pytz: pytz-2012j.zip
+DEBUG Skipping file for pytz: pytz-2013.6-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2013.6-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2013.6-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2013.6-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2013.6-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2013.6-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2013.6-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2013.7-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2013.7-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2013.7-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2013.7-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2013.7-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2013.8-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2013.8-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2013.8-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2013.8-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2013.8-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2013.8-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2013.8-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2013.9-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2013.9-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2013.9-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2013.9-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2013.9-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2013.9-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2013b-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2013b-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2013b-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2013b-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2013b-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2013b-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2013d-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2013d-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2013d-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2013d-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2013d-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2013d-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2013d-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2013d.tar.bz2
+DEBUG Skipping file for pytz: pytz-2013d.tar.gz
+DEBUG Skipping file for pytz: pytz-2013d.zip
+DEBUG Skipping file for pytz: pytz-2014.1.1-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2014.1.1-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2014.1.1-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2014.1.1-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2014.1.1-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2014.10-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2014.10-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2014.10-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2014.10-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2014.10-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2014.10-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2014.10-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2014.10-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2014.2-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2014.2-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2014.2-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2014.3-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2014.3-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2014.3-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2014.3-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2014.3-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2014.4-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2014.4-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2014.4-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2014.4-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2014.4-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2014.7-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2014.7-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2014.7-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2014.7-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2014.7-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2014.9-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2014.9-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2014.9-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2014.9-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2014.9-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2014.9-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2014.9-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2014.9-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2015.2-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2015.2-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2015.2-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2015.2-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2015.2-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2015.2-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2015.2-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2015.2-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2015.4-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2015.4-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2015.4-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2015.4-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2015.4-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2015.4-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2015.4-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2015.4-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2015.6-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2015.6-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2015.6-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2015.6-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2015.6-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2015.6-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2015.6-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2015.6-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2015.6-py3.5.egg
+DEBUG Skipping file for pytz: pytz-2015.7-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2015.7-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2015.7-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2015.7-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2015.7-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2015.7-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2015.7-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2015.7-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2015.7-py3.5.egg
+DEBUG Skipping file for pytz: pytz-2016.1-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2016.1-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2016.1-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2016.1-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2016.1-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2016.1-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2016.1-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2016.1-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2016.1-py3.5.egg
+DEBUG Skipping file for pytz: pytz-2016.10-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2016.10-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2016.10-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2016.10-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2016.10-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2016.10-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2016.10-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2016.10-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2016.10-py3.5.egg
+DEBUG Skipping file for pytz: pytz-2016.2-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2016.2-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2016.2-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2016.2-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2016.2-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2016.2-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2016.2-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2016.2-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2016.2-py3.5.egg
+DEBUG Skipping file for pytz: pytz-2016.3-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2016.3-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2016.3-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2016.3-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2016.3-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2016.3-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2016.3-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2016.3-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2016.3-py3.5.egg
+DEBUG Skipping file for pytz: pytz-2016.4-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2016.4-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2016.4-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2016.4-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2016.4-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2016.4-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2016.4-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2016.4-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2016.4-py3.5.egg
+DEBUG Skipping file for pytz: pytz-2016.6-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2016.6-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2016.6-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2016.6-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2016.6-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2016.6-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2016.6-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2016.6-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2016.6-py3.5.egg
+DEBUG Skipping file for pytz: pytz-2016.6.1-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2016.6.1-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2016.6.1-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2016.6.1-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2016.6.1-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2016.6.1-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2016.6.1-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2016.6.1-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2016.6.1-py3.5.egg
+DEBUG Skipping file for pytz: pytz-2016.7-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2016.7-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2016.7-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2016.7-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2016.7-py3.1.egg
+DEBUG Skipping file for pytz: pytz-2016.7-py3.2.egg
+DEBUG Skipping file for pytz: pytz-2016.7-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2016.7-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2016.7-py3.5.egg
+DEBUG Skipping file for pytz: pytz-2017.2-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2017.2-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2017.2-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2017.2-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2017.2-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2017.2-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2017.2-py3.5.egg
+DEBUG Skipping file for pytz: pytz-2017.3-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2017.3-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2017.3-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2017.3-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2017.3-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2017.3-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2017.3-py3.5.egg
+DEBUG Skipping file for pytz: pytz-2018.3-py2.4.egg
+DEBUG Skipping file for pytz: pytz-2018.3-py2.5.egg
+DEBUG Skipping file for pytz: pytz-2018.3-py2.6.egg
+DEBUG Skipping file for pytz: pytz-2018.3-py2.7.egg
+DEBUG Skipping file for pytz: pytz-2018.3-py3.3.egg
+DEBUG Skipping file for pytz: pytz-2018.3-py3.4.egg
+DEBUG Skipping file for pytz: pytz-2018.3-py3.5.egg
+DEBUG Found not-modified response for: https://pypi.org/simple/tzdata/
+DEBUG Adding transitive dependency for pandas==2.3.2: numpy{python_full_version >= '3.12'}>=1.26.0
+DEBUG Adding transitive dependency for pandas==2.3.2: python-dateutil>=2.8.2
+DEBUG Adding transitive dependency for pandas==2.3.2: pytz>=2020.1
+DEBUG Adding transitive dependency for pandas==2.3.2: tzdata>=2022.7
+DEBUG Recording unit propagation conflict of numpy{python_full_version >= '3.12'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <2.3.2 | >2.3.2, <2.3.3 | >2.3.3, <3.0.0 | >3.0.0, <3.0.1 | >3.0.1, <3.0.2 | >3.0.2, <3.0.3 | >3.0.3, <3.0.4 | >3.0.4, <3.0.5 | >3.0.5, <3.0.6 | >3.0.6, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==2.3.1 [compatible] (pandas-2.3.1-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG Adding transitive dependency for pandas==2.3.1: numpy{python_full_version >= '3.12'}>=1.26.0
+DEBUG Adding transitive dependency for pandas==2.3.1: python-dateutil>=2.8.2
+DEBUG Adding transitive dependency for pandas==2.3.1: pytz>=2020.1
+DEBUG Adding transitive dependency for pandas==2.3.1: tzdata>=2022.7
+DEBUG Recording unit propagation conflict of numpy{python_full_version >= '3.12'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <2.3.1 | >2.3.1, <2.3.2 | >2.3.2, <2.3.3 | >2.3.3, <3.0.0 | >3.0.0, <3.0.1 | >3.0.1, <3.0.2 | >3.0.2, <3.0.3 | >3.0.3, <3.0.4 | >3.0.4, <3.0.5 | >3.0.5, <3.0.6 | >3.0.6, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==2.3.0 [compatible] (pandas-2.3.0-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG Adding transitive dependency for pandas==2.3.0: numpy{python_full_version >= '3.12'}>=1.26.0
+DEBUG Adding transitive dependency for pandas==2.3.0: python-dateutil>=2.8.2
+DEBUG Adding transitive dependency for pandas==2.3.0: pytz>=2020.1
+DEBUG Adding transitive dependency for pandas==2.3.0: tzdata>=2022.7
+DEBUG Recording unit propagation conflict of numpy{python_full_version >= '3.12'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <2.3.0 | >2.3.0, <2.3.1 | >2.3.1, <2.3.2 | >2.3.2, <2.3.3 | >2.3.3, <3.0.0 | >3.0.0, <3.0.1 | >3.0.1, <3.0.2 | >3.0.2, <3.0.3 | >3.0.3, <3.0.4 | >3.0.4, <3.0.5 | >3.0.5, <3.0.6 | >3.0.6, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==2.2.3 [compatible] (pandas-2.2.3-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG Adding transitive dependency for pandas==2.2.3: numpy{python_full_version >= '3.12'}>=1.26.0
+DEBUG Adding transitive dependency for pandas==2.2.3: python-dateutil>=2.8.2
+DEBUG Adding transitive dependency for pandas==2.2.3: pytz>=2020.1
+DEBUG Adding transitive dependency for pandas==2.2.3: tzdata>=2022.7
+DEBUG Recording unit propagation conflict of numpy{python_full_version >= '3.12'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <2.2.3 | >2.2.3, <2.3.0 | >2.3.0, <2.3.1 | >2.3.1, <2.3.2 | >2.3.2, <2.3.3 | >2.3.3, <3.0.0 | >3.0.0, <3.0.1 | >3.0.1, <3.0.2 | >3.0.2, <3.0.3 | >3.0.3, <3.0.4 | >3.0.4, <3.0.5 | >3.0.5, <3.0.6 | >3.0.6, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==2.2.2 [compatible] (pandas-2.2.2-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG Adding transitive dependency for pandas==2.2.2: numpy{python_full_version >= '3.12'}>=1.26.0
+DEBUG Adding transitive dependency for pandas==2.2.2: python-dateutil>=2.8.2
+DEBUG Adding transitive dependency for pandas==2.2.2: pytz>=2020.1
+DEBUG Adding transitive dependency for pandas==2.2.2: tzdata>=2022.7
+DEBUG Recording unit propagation conflict of numpy{python_full_version >= '3.12'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <2.2.2 | >2.2.2, <2.2.3 | >2.2.3, <2.3.0 | >2.3.0, <2.3.1 | >2.3.1, <2.3.2 | >2.3.2, <2.3.3 | >2.3.3, <3.0.0 | >3.0.0, <3.0.1 | >3.0.1, <3.0.2 | >3.0.2, <3.0.3 | >3.0.3, <3.0.4 | >3.0.4, <3.0.5 | >3.0.5, <3.0.6 | >3.0.6, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==2.2.1 [compatible] (pandas-2.2.1-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG Adding transitive dependency for pandas==2.2.1: numpy{python_full_version >= '3.12'}>=1.26.0, <2
+DEBUG Adding transitive dependency for pandas==2.2.1: python-dateutil>=2.8.2
+DEBUG Adding transitive dependency for pandas==2.2.1: pytz>=2020.1
+DEBUG Adding transitive dependency for pandas==2.2.1: tzdata>=2022.7
+DEBUG Recording unit propagation conflict of numpy{python_full_version >= '3.12'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>=2.2, <2.2.1 | >2.2.1, <2.2.2 | >2.2.2, <2.2.3 | >2.2.3, <2.3.0 | >2.3.0, <2.3.1 | >2.3.1, <2.3.2 | >2.3.2, <2.3.3 | >2.3.3, <3.0.0 | >3.0.0, <3.0.1 | >3.0.1, <3.0.2 | >3.0.2, <3.0.3 | >3.0.3, <3.0.4 | >3.0.4, <3.0.5 | >3.0.5, <3.0.6 | >3.0.6, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG Selecting: pandas==2.2.0 [compatible] (pandas-2.2.0-cp312-cp312-macosx_11_0_arm64.whl)
+DEBUG Adding transitive dependency for pandas==2.2.0: numpy{python_full_version >= '3.12'}>=1.26.0, <2
+DEBUG Adding transitive dependency for pandas==2.2.0: python-dateutil>=2.8.2
+DEBUG Adding transitive dependency for pandas==2.2.0: pytz>=2020.1
+DEBUG Adding transitive dependency for pandas==2.2.0: tzdata>=2022.7
+DEBUG Recording unit propagation conflict of numpy{python_full_version >= '3.12'} from incompatibility of (numpy, pandas)
+DEBUG Recording unit propagation conflict of pandas from incompatibility of (numpy, pandas)
+DEBUG Searching for a compatible version of uvicorn[standard] (*)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of uvicorn[standard] (==0.58.0)
+DEBUG Selecting: uvicorn==0.58.0 [compatible] (uvicorn-0.58.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (*)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of celery[redis] (==5.7.0)
+DEBUG Selecting: celery==5.7.0 [compatible] (celery-5.7.0-py3-none-any.whl)
+DEBUG Searching for a compatible version of python-dateutil (>=2.9.0.post0, <2.9.0.post0+)
+DEBUG Selecting: python-dateutil==2.9.0.post0 [compatible] (python_dateutil-2.9.0.post0-py2.py3-none-any.whl)
+DEBUG Searching for a compatible version of pandas (>2.2.0, <2.2.1 | >2.2.1, <2.2.2 | >2.2.2, <2.2.3 | >2.2.3, <2.3.0 | >2.3.0, <2.3.1 | >2.3.1, <2.3.2 | >2.3.2, <2.3.3 | >2.3.3, <3.0.0 | >3.0.0, <3.0.1 | >3.0.1, <3.0.2 | >3.0.2, <3.0.3 | >3.0.3, <3.0.4 | >3.0.4, <3.0.5 | >3.0.5, <3.0.6 | >3.0.6, <3.1.0 | >3.1.0, <3.1.1 | >3.1.1, <3.1.2 | >3.1.2)
+DEBUG No compatible version found for: pandas
+  × No solution found when resolving dependencies:
+  ╰─▶ Because only the following versions of pandas are available:
+          pandas<=2.2.0
+          pandas==2.2.1
+          pandas==2.2.2
+          pandas==2.2.3
+          pandas==2.3.0
+          pandas==2.3.1
+          pandas==2.3.2
+          pandas==2.3.3
+          pandas==3.0.0
+          pandas==3.0.1
+          pandas==3.0.2
+          pandas==3.0.3
+          pandas==3.0.4
+          pandas==3.0.5
+          pandas==3.0.6
+          pandas==3.1.0
+          pandas==3.1.1
+          pandas==3.1.2
+      and pandas>=2.2.0,<=2.2.1 depends on numpy>=1.26.0,<2, we can conclude
+      that pandas>=2.2.0,<2.2.2 depends on numpy>=1.26.0,<2.
+      And because pandas>=2.2.2,<=2.3.3 depends on numpy>=1.26.0 and
+      numpy{python_full_version < '3.14'}>=1.26.0, we can conclude that all
+      of:
+          pandas>=2.2.0,<3.0.4
+          pandas>3.0.4,<3.1.0
+      depend on numpy>=1.26.0.
+      And because pandas==3.0.4 was yanked (reason: Reported segfaults
+      with datetime-related functionality) and pandas>=3.1.0 depends on
+      numpy{python_full_version < '3.14'}>=2.0.2, we can conclude that
+      pandas>=2.2.0 depends on numpy>=1.26.0.
+      And because you require pandas>=2.2 and numpy<1.20, we can conclude that
+      your requirements are unsatisfiable.
+
+hint: Pre-releases are available for `pandas` in the requested range (e.g., 3.1.0rc0), but pre-releases weren't enabled (try: `--prerelease=allow`)

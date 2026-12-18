@@ -31,6 +31,16 @@ jobs:
       - run: uv sync --extra dev --python ${{ matrix.python }}
       - run: uv run pytest -q
 
+  latency:
+    # The p90 latency check and output digests with tiktoken, as `siftctx[all]`
+    # installs run (the test matrix above uses the chars/4 estimate).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv sync --extra all --extra dev --python 3.12
+      - run: uv run pytest -q tests/test_latency.py tests/test_speed.py
+
   build:
     runs-on: ubuntu-latest
     steps:

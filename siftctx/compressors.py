@@ -14,9 +14,26 @@ import json
 import re
 from dataclasses import dataclass
 
+# The error keywords are listed once here; both IMPORTANT and the ASCII fast
+# path in `_ascii_matcher` are built from these, so they can't drift apart.
+# Whole words (lower-case letters and spaces, starting and ending with a letter).
+_KEYWORDS = tuple(
+    "error|errors|fatal|exception|traceback|fail|failed|failure|panic|panicked|critical|"
+    "warn|warning|denied|refused|timeout|timed out|abort|aborted|segfault|assert|"
+    # Failures that don't say "error": dependency resolvers, Kubernetes, Terraform.
+    "unsatisfiable|no solution found|crashloopbackoff|imagepullbackoff|errimagepull|"
+    "oomkilled|evicted|must be replaced|forces replacement".split("|")
+)
+# Word endings inside a longer word: ValueError, AssertionError, NullPointerException.
+_CLASS_SUFFIXES = ("error", "exception")
+# Failure marks of test runners and installers (node --test, jest, vitest, uv),
+# standing alone so "30×" doesn't count. All non-ASCII (the fast path relies on it).
+_FAIL_MARKS = "✖✕✗✘×"
+
 IMPORTANT = re.compile(
-    r"\b(error|errors|fatal|exception|traceback|fail|failed|failure|panic|critical|"
-    r"warn|warning|denied|refused|timeout|timed out|abort|aborted|segfault|assert)\b",
+    r"\b(?:" + "|".join(_KEYWORDS) + r")\b"
+    r"|\B(?:" + "|".join(_CLASS_SUFFIXES) + r")\b"
+    rf"|[{_FAIL_MARKS}](?<!\S[{_FAIL_MARKS}])(?!\S)",
     re.IGNORECASE,
 )
 
@@ -70,6 +87,42 @@ def _matches(text: str, terms: frozenset[str]) -> bool:
     return matcher(terms).search(text) is not None
 
 
+# What `_ascii_matcher` assumes about the lists above; checked at import so a
+# new entry that breaks it fails every test instead of silently dropping lines.
+assert all(re.fullmatch(r"[a-z](?:[a-z ]*[a-z])?", w) for w in _KEYWORDS + _CLASS_SUFFIXES)
+assert not any(c.isascii() for c in _FAIL_MARKS)
+
+
+@functools.lru_cache(maxsize=256)
+def _ascii_matcher(terms: frozenset[str]) -> re.Pattern:
+    """`matcher(terms)` for lower-cased ASCII text, several times faster.
+
+    Every alternative starts with a literal letter, so the regex engine skips
+    positions that can't start a match instead of trying each alternative
+    there. For a word character x, `x(?<!\\w.)` is `\\bx` and `x(?<=\\w.)` is
+    `\\Bx`. The failure marks are non-ASCII so they can't occur in this text.
+    Matches never span a newline, so the lines with a match are exactly those
+    of `matcher(terms)`.
+    """
+    parts = [w[0] + r"(?<!\w.)" + w[1:] + r"\b" for w in _KEYWORDS]
+    parts += [w[0] + r"(?<=\w.)" + w[1:] + r"\b" for w in _CLASS_SUFFIXES]
+    parts += [re.escape(t.lower()) for t in sorted(terms)]
+    return re.compile("|".join(parts))
+
+
+@functools.lru_cache(maxsize=256)
+def _terms_matcher(terms: frozenset[str]) -> re.Pattern:
+    """The user's question words only, without the error keywords."""
+    return re.compile("|".join(re.escape(t) for t in sorted(terms)), re.IGNORECASE)
+
+
+def _is_important(text: str) -> bool:
+    """`IMPORTANT.search(text) is not None`, faster for ASCII text."""
+    if text.isascii():
+        return _ascii_matcher(frozenset()).search(text.lower()) is not None
+    return IMPORTANT.search(text) is not None
+
+
 def matching_lines(text: str, terms: frozenset[str]) -> list[int]:
     """Indexes of lines that match, found with one pass over the whole text."""
     starts = [0]
@@ -77,7 +130,13 @@ def matching_lines(text: str, terms: frozenset[str]) -> list[int]:
         starts.append(m.end())
     found: list[int] = []
     last = -1
-    for m in matcher(terms).finditer(text):
+    if text.isascii() and all(t.isascii() and "\n" not in t for t in terms):
+        # For ASCII, re.IGNORECASE is exactly "compare lower-cased", and lower()
+        # keeps every character in place, so match positions are the same.
+        matches = _ascii_matcher(terms).finditer(text.lower())
+    else:
+        matches = matcher(terms).finditer(text)
+    for m in matches:
         line = bisect.bisect_right(starts, m.start()) - 1
         if line != last:
             found.append(line)
@@ -132,6 +191,20 @@ def _looks_like_code(sample: list[str], text: str) -> bool:
     )
 
 
+# A plain word, optionally wrapped in quotes, brackets or punctuation.
+_WORDY = re.compile(r"""^[("'`*_\[]*[A-Za-z][a-z'’-]*[)"'`.,;:!?*_\]]*$""")
+
+
+def _sentence_like(line: str) -> bool:
+    """Eight or more words, mostly plain ones.
+
+    Prose is mostly plain words; long tool lines (kubectl tables, docker build
+    steps, npm's verbose log) are mostly names, numbers, paths and URLs.
+    """
+    tokens = line.split()
+    return len(tokens) >= 8 and sum(1 for t in tokens if _WORDY.match(t)) >= 0.6 * len(tokens)
+
+
 def kind_of(text: str) -> str:
     stripped = text.lstrip()
     if stripped[:1] in "[{":
@@ -152,7 +225,7 @@ def kind_of(text: str) -> str:
             return "code"
         if sum(1 for ln in sample if _LOGLIKE.match(ln)) / len(sample) > 0.3:
             return "lines"
-        sentence_like = sum(1 for ln in sample if len(ln.split()) >= 8 and not _LOGLIKE.match(ln))
+        sentence_like = sum(1 for ln in sample if _sentence_like(ln) and not _LOGLIKE.match(ln))
         if sentence_like / len(sample) > 0.5:
             return "prose"
         return "lines"
@@ -161,17 +234,21 @@ def kind_of(text: str) -> str:
 
 # ---------------------------------------------------------------- normalising
 
+# Timestamps, UUIDs, hex and numbers. The UUID and hex patterns are written
+# `[hex](?<!\w.)...` rather than `\b[0-9a-f]...` with re.I: the same matches,
+# but a leading character class lets the regex engine skip ahead quickly.
+_H = "[0-9a-fA-F]"
 _NORMALISERS = [
     (
         re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?"),
         "<ts>",
     ),
     (
-        re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I),
+        re.compile(rf"{_H}(?<!\w.){_H}{{7}}-{_H}{{4}}-{_H}{{4}}-{_H}{{4}}-{_H}{{12}}\b"),
         "<uuid>",
     ),
-    (re.compile(r"\b0x[0-9a-f]+\b", re.I), "<hex>"),
-    (re.compile(r"\b[0-9a-f]{12,}\b", re.I), "<hex>"),
+    (re.compile(rf"0(?<!\w.)[xX]{_H}+\b"), "<hex>"),
+    (re.compile(rf"{_H}(?<!\w.){_H}{{11,}}\b"), "<hex>"),
     (re.compile(r"\d+(?:\.\d+)?"), "#"),
 ]
 
@@ -180,6 +257,20 @@ def template(line: str) -> str:
     for pattern, repl in _NORMALISERS:
         line = pattern.sub(repl, line)
     return line.strip()
+
+
+def templates(lines: list[str]) -> list[str]:
+    """`[template(ln) for ln in lines]` with five regex passes in total, not five per line.
+
+    Same result: no normaliser can match a newline, and a newline is a word
+    boundary just like the start or end of a string.
+    """
+    if not lines or any("\n" in ln for ln in lines):
+        return [template(ln) for ln in lines]
+    text = "\n".join(lines)
+    for pattern, repl in _NORMALISERS:
+        text = pattern.sub(repl, text)
+    return [ln.strip() for ln in text.split("\n")]
 
 
 # ---------------------------------------------------------------- line text
@@ -193,13 +284,16 @@ def compress_lines(text: str, terms: frozenset[str], limits: Limits = Limits()) 
     keep.update(range(max(0, n - limits.tail_lines), n))
 
     # Important lines, but don't let one repeated error template flood the output.
+    # Error lines claim the budget first: a question word can match every line
+    # ("tests" in a pytest run) and would otherwise crowd out the traceback.
+    matched = [i for i in matching_lines(text, terms) if i < n]
+    if terms:
+        errors = [i for i in matched if IMPORTANT.search(lines[i])]
+        error_set = set(errors)
+        matched = errors + [i for i in matched if i not in error_set]
     seen_templates: dict[str, int] = {}
     important = 0
-    for i in matching_lines(text, terms):
-        if i >= n:
-            break
-        line = lines[i]
-        t = template(line)
+    for i, t in zip(matched, templates([lines[i] for i in matched]), strict=True):
         seen_templates[t] = seen_templates.get(t, 0) + 1
         if seen_templates[t] > 2 or important >= limits.max_important:
             continue
@@ -234,10 +328,8 @@ def _gap_summary(gap: list[str]) -> str:
     counts: dict[str, int] = {}
     # A spread-out sample is enough to name the most common pattern.
     step = max(1, len(gap) // 300)
-    for line in gap[::step]:
-        if line.strip():
-            t = template(line)
-            counts[t] = counts.get(t, 0) + 1
+    for t in templates([line for line in gap[::step] if line.strip()]):
+        counts[t] = counts.get(t, 0) + 1
     if not counts:
         return f"[... {len(gap)} blank lines omitted ...]"
     common, c = max(counts.items(), key=lambda kv: (kv[1], kv[0]))
@@ -271,13 +363,36 @@ def _shrink(value, terms, limits):
         return [_shrink(v, terms, limits) for v in value]
 
     keep = set(range(limits.json_keep_head)) | set(range(n - limits.json_keep_tail, n))
-    matched = 0
+    # Pick the items to keep in order: errors, then items matching the question,
+    # then odd ones out. A few places are kept for odd ones out, since a question
+    # word like "prod" can match every item.
+    cap = limits.json_max_matches
+    errors: list[int] = []
+    asked: list[int] = []
     for i, item in enumerate(value):
-        if i in keep or matched >= limits.json_max_matches:
+        if len(errors) >= cap:
+            break
+        if i in keep:
             continue
-        if _matches(json.dumps(item, ensure_ascii=False), terms):
+        dumped = json.dumps(item, ensure_ascii=False)
+        if _is_important(dumped):
+            errors.append(i)
+        elif terms and len(asked) < cap and _terms_matcher(terms).search(dumped):
+            asked.append(i)
+    odd: list[int] = []
+    if len(errors) < cap:
+        found = set(errors)
+        odd = [i for i in _outliers(value) if i not in keep and i not in found]
+    asked_set = set(asked)
+    reserve = min(len([i for i in odd if i not in asked_set]), max(1, cap // 4))
+    first = max(0, cap - len(errors) - reserve)
+    seen: set[int] = set()
+    for i in errors + asked[:first] + odd + asked[first:]:
+        if len(seen) >= cap:
+            break
+        if i not in seen:
+            seen.add(i)
             keep.add(i)
-            matched += 1
 
     out = []
     omitted = 0
@@ -296,6 +411,44 @@ def _shrink(value, terms, limits):
     if keys:
         out.append(f"[siftctx: {n} items total; item keys: {', '.join(keys[:20])}]")
     return out
+
+
+def _leaves(value, path: str = "", depth: int = 0) -> set[tuple[str, object]]:
+    """(path, value) for the short scalar fields of a JSON value."""
+    if isinstance(value, dict) and depth < 5:
+        out: set[tuple[str, object]] = set()
+        for k, v in value.items():
+            out |= _leaves(v, f"{path}.{k}", depth + 1)
+        return out
+    if isinstance(value, list) and depth < 5:
+        out = set()
+        for v in value[:20]:
+            out |= _leaves(v, path + "[]", depth + 1)
+        return out
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        if not isinstance(value, str) or len(value) <= 100:
+            return {(path, value)}
+    return set()
+
+
+def _outliers(items: list) -> list[int]:
+    """Indexes of items that lack a field value nearly every other item has.
+
+    E.g. the one instance whose state is "stopped" among 149 "running" ones.
+    """
+    n = len(items)
+    if n < 20:
+        return []
+    leaves = [_leaves(x) for x in items]
+    counts: dict[tuple[str, object], int] = {}
+    for s in leaves:
+        for leaf in s:
+            counts[leaf] = counts.get(leaf, 0) + 1
+    rare = max(1, n // 50)  # "nearly every": all but 2%
+    common = {leaf for leaf, c in counts.items() if n - rare <= c < n}
+    if not common:
+        return []
+    return [i for i, s in enumerate(leaves) if not common <= s]
 
 
 def _common_keys(items: list) -> list[str]:

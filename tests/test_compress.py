@@ -1,5 +1,6 @@
 import copy
 import json
+import re
 
 from siftctx import compress
 from siftctx.mcp_server import retrieve
@@ -139,3 +140,135 @@ def test_code_below_threshold_untouched():
     code = "\n".join(f"def f{i}(x):\n    return x + {i}\n" for i in range(150))
     r = compress(openai_msgs(code, tool="cat"))
     assert r.messages[-1]["content"] == code
+
+
+# ---------------------------------------------------------------- real-world tool output
+
+
+def _out(text, question):
+    r = compress(openai_msgs(text, question=question, tool="Bash"))
+    assert r.items, "expected the output to be compressed"
+    return r.messages[-1]["content"]
+
+
+def test_exception_lines_kept_when_question_matches_every_line():
+    # pytest -v: "tests" (from the question) matches every PASSED line, which
+    # used to fill the important-line budget before the traceback was reached.
+    lines = [
+        f"tests/test_m{i % 16}.py::test_case[{i}] PASSED{' ' * 20}[{i % 100:3d}%]"
+        for i in range(400)
+    ]
+    lines += [
+        "=================================== FAILURES ===================================",
+        "__________________________ test_parse_sku_lowercase ___________________________",
+        "    def parse_sku(s):",
+        '>       prefix, num = s.split("-")',
+        "E       ValueError: too many values to unpack (expected 2)",
+        "",
+        "shop.py:13: ValueError",
+    ]
+    lines += [f"filler {i}" for i in range(20)]
+    out = _out("\n".join(lines), "Why are the tests failing?")
+    assert "E       ValueError: too many values to unpack (expected 2)" in out
+
+
+def test_tabular_output_with_many_columns_is_lines_not_prose():
+    from siftctx.compressors import kind_of
+
+    rows = [
+        f"default        api-{i:08x}-abcde   1/1     Running            0               "
+        f"{i % 40}d    10.42.{i % 9}.{i % 250:<5} node-{i % 12}"
+        for i in range(300)
+    ]
+    rows[211] = rows[211].replace("1/1     Running           ", "0/1     CrashLoopBackOff  ")
+    text = "NAMESPACE      NAME   READY   STATUS   RESTARTS   AGE   IP   NODE\n" + "\n".join(rows)
+    assert kind_of(text) == "lines"
+    out = _out(text, "Is anything wrong in the cluster?")
+    assert "CrashLoopBackOff" in out and f"api-{211:08x}" in out
+
+
+def test_verbose_installer_log_is_lines_and_keeps_errors():
+    from siftctx.compressors import kind_of
+
+    lines = [
+        f"npm http fetch GET 200 https://registry.npmjs.org/pkg-{i} {i % 900}ms (cache miss)"
+        for i in range(400)
+    ]
+    lines[300] = "npm error Error: Cannot find module 'node-addon-api'"
+    text = "\n".join(lines)
+    assert kind_of(text) == "lines"
+    assert "Cannot find module 'node-addon-api'" in _out(text, "What happened?")
+
+
+def test_resolver_and_cluster_failures_kept_without_error_words():
+    lines = [f"DEBUG Selecting: pkg{i}==1.{i}.0 [compatible]" for i in range(600)]
+    lines[500] = "  × No solution found when resolving dependencies:"
+    lines[510] = "      your requirements are unsatisfiable."
+    lines[520] = "thread 'orders::tests::refund' panicked at src/orders.rs:88:9:"
+    lines[530] = "payments   billing-7c9d8f6b5d-x2kqp   0/1   OOMKilled   3   2d"
+    lines[540] = "  ✖ TENOFF never goes below zero (1.46ms)"
+    out = _out("\n".join(lines), "What happened?")
+    for needle in (
+        "No solution found",
+        "unsatisfiable",
+        "panicked at src/orders.rs",
+        "OOMKilled",
+        "TENOFF never goes below zero",
+    ):
+        assert needle in out, needle
+
+
+def test_terraform_replacement_kept():
+    blocks = []
+    for i in range(80):
+        blocks += [
+            f"  # aws_s3_object.asset[{i}] will be created",
+            '  + resource "aws_s3_object" "asset" {',
+            f'      + key    = "assets/{i:08x}.bin"',
+            "    }",
+            "",
+        ]
+    blocks[300:300] = [
+        "  # aws_db_instance.orders must be replaced",
+        '-/+ resource "aws_db_instance" "orders" {',
+        '      ~ engine_version = "14.11" -> "16.3" # forces replacement',
+        "    }",
+    ]
+    out = _out("\n".join(blocks), "Looks good?")
+    assert "aws_db_instance.orders must be replaced" in out
+    assert "# forces replacement" in out
+
+
+def test_json_list_keeps_outlier_item_when_question_matches_every_item():
+    items = [
+        {"InstanceId": f"i-{i:017x}", "State": {"Name": "running"}, "Tags": [{"Value": "prod"}]}
+        for i in range(150)
+    ]
+    items[97]["State"]["Name"] = "stopped"
+    text = json.dumps({"Reservations": [{"Instances": [x]} for x in items]}, indent=2)
+    out = _out(text, "Are all the prod servers up?")
+    assert f"i-{97:017x}" in out and '"stopped"' in out
+
+
+def test_json_list_keeps_asked_item_when_many_items_are_odd():
+    """Many items lacking a common field must not push out the one the user asked about."""
+    items = [{"id": f"svc-{i:04d}", "zone": "eu-west-1a", "owner": "core"} for i in range(600)]
+    odd = range(10, 600, 50)  # 12 odd ones out (no owner), more than the cap of 10
+    for i in odd:
+        del items[i]["owner"]
+    items[580]["id"] = "billing-gateway"
+    out = _out(json.dumps(items, indent=2), "Where does billing-gateway run?")
+    assert "billing-gateway" in out
+    # The odd ones out still get some room.
+    assert sum(f'"svc-{i:04d}"' in out for i in odd) >= 1
+
+
+def test_bench_samples_have_no_personal_details():
+    from importlib import resources
+
+    for f in (resources.files("siftctx") / "bench_samples").iterdir():
+        text = f.read_text(encoding="utf-8")
+        for bad in ("/Users/", "/private/", "C:\\Users"):
+            assert bad not in text, (f.name, bad)
+        emails = set(re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b", text))
+        assert all(e.rsplit("@", 1)[1] == "example.com" for e in emails), (f.name, emails)

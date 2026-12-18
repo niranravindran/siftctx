@@ -17,7 +17,8 @@ full original locally, so the model can fetch it back when it needs it.
 
 **A 5,000-line build log goes from 145,062 tokens to 1,159 (99% smaller)**, with
 the error lines kept. On the built-in samples, logs, JSON and grep output shrink
-by 97–99% and source files by 72%. In everyday Claude Code use, the tool output
+by 97–99% and source files by 72%; real pytest, Node test, npm and uv output
+captured for the benchmark shrinks by 55–95%. In everyday Claude Code use, the tool output
 it compresses comes out about 53% smaller. Overall savings depend on how much of
 your context is tool output: there it has been about 4% of all tokens sent, and
 [aggressive mode](#aggressive-mode) goes further (see [Performance](#performance)).
@@ -258,18 +259,56 @@ While connected, those agents need the proxy running; `siftctx doctor` checks.
 |---|---|
 | Claude Code (VS Code, JetBrains) | Full compression with `siftctx connect`, plus tools |
 | Codex (VS Code, Cursor, Windsurf extension) | Full compression with `siftctx connect`, plus tools |
-| Cline, Roo Code, Continue, Kilo Code | Full compression: set the provider's base URL to `http://127.0.0.1:8787` (Anthropic) or `http://127.0.0.1:8787/v1` (OpenAI), with the service running |
+| Cline, Roo Code, Continue, Kilo Code | Full compression: point the provider's base URL at the proxy (settings below), with the service running |
 | GitHub Copilot in VS Code, Cursor's own models, Antigravity | Tools only (memory, search, retrieve): their model requests don't go through a configurable endpoint |
 
 `siftctx mcp install --agent cursor` (or `vscode`, `windsurf`, `antigravity`)
 adds the tools; `siftctx setup` does this for every agent it finds.
 
-**Tested so far:** Claude Code and Codex have been run end to end through
-Siftctx, both with `siftctx wrap` and with `siftctx connect`'s settings (which
-the IDE extensions share). The IDE extensions themselves and Cline/Continue
-haven't been tried yet. The Copilot CLI, Gemini CLI and OpenCode wrappers follow each tool's
-documented settings and are covered by unit tests, but haven't been run against
-the real CLIs yet. Reports are welcome.
+Base URLs for agents you configure yourself (your own API key stays in the
+extension; Siftctx only forwards it):
+
+| Agent | Provider setting | Base URL |
+|---|---|---|
+| Cline, Roo Code, Kilo Code | Anthropic → Use custom base URL | `http://127.0.0.1:8787` |
+| Cline, Roo Code, Kilo Code | OpenAI Compatible → Base URL | `http://127.0.0.1:8787/v1` |
+| Continue (`config.yaml`) | `provider: anthropic`, `apiBase:` | `http://127.0.0.1:8787/v1/` |
+| Continue (`config.yaml`) | `provider: openai`, `apiBase:` | `http://127.0.0.1:8787/v1/` |
+
+The Anthropic SDK adds `/v1/messages` itself, so leave `/v1` off for Cline,
+Roo and Kilo; Continue adds only `messages`, so keep it there. `/v1` routes go
+to `api.anthropic.com` (requests with an `anthropic-version` header) or
+`api.openai.com`. For another OpenAI-compatible provider, add it under
+`[upstreams]` in the config (see [Configuration](#configuration)) and use
+`http://127.0.0.1:8787/u/<name>` in place of its address, e.g.
+`http://127.0.0.1:8787/u/openrouter/v1` for `openrouter = "https://openrouter.ai/api"`. Siftctx
+compresses tool results sent as tool calls (`tool_result` blocks, `role: "tool"`
+messages); tool output an agent pastes into a plain user message passes through
+unchanged.
+
+**Tested so far** (macOS, December 2026):
+
+- Claude Code 2.1.352 and Codex 0.172 run end to end with `siftctx wrap`:
+  tool output compressed, the original fetched back with `siftctx_retrieve`,
+  replies streamed. Both also work with `siftctx connect`'s settings.
+- The Claude Code VS Code extension (2.1.348): its bundled `claude` was run
+  with `siftctx connect`'s settings and its requests reached the proxy. The
+  extension's side panel itself hasn't been clicked through. The Codex IDE
+  extension hasn't been tried.
+- Copilot CLI 1.0.128 (with a Copilot Free seat) runs through `siftctx wrap
+  copilot`: requests reach the proxy and succeed. Copilot saved long command
+  output to a file instead of sending it, so nothing was compressed in that run.
+- Gemini CLI 0.74 with a personal Google login reaches the proxy, but Google
+  then refuses the login ("This client is no longer supported for Gemini Code
+  Assist for individuals"), with or without Siftctx. The model request through
+  Siftctx is covered by unit tests only. API-key and Workspace logins haven't
+  been tried.
+- OpenCode, Cline, Roo Code, Continue and Kilo Code haven't been run. Their
+  requests are covered by unit tests, and the proxy's `/v1/messages`,
+  `/v1/chat/completions` and `/v1/responses` routes were checked against the
+  real APIs.
+
+Reports are welcome.
 
 ### Agent notes
 
@@ -283,8 +322,16 @@ the real CLIs yet. Reports are welcome.
   Codex's shell tool also caps output at around 12,000 tokens on its own, and
   anything Codex drops never reaches Siftctx. Siftctx's tools are pre-approved
   in Codex because they only read stored output or save a local note.
+  Newer Codex versions run tools from a script (one `exec` tool); Siftctx
+  reads the script to tell which tools it called, so `siftctx_retrieve` and
+  `apply_patch` results stay exact.
 - **Copilot CLI** Business, Enterprise or data-residency seats may use a
-  different API host. Set `SIFTCTX_COPILOT_UPSTREAM` to it.
+  different API host. Set `SIFTCTX_COPILOT_UPSTREAM` to it. Copilot can save
+  long command output to a temporary file and give the model only the path
+  (it did so for 42 KB of output in testing); Siftctx doesn't see output saved
+  that way.
+- **Gemini CLI** has no per-launch option for MCP servers: run
+  `siftctx mcp install --agent gemini` once to add `siftctx_retrieve`.
 
 ## Dashboard
 
@@ -409,6 +456,24 @@ siftctx learn --apply CLAUDE.md    # add them to an instructions file
 siftctx learn --to-memory          # or save them as shared memories
 ```
 
+### Shorter replies
+
+Output tokens cost several times as much as input tokens (five times on
+Anthropic's price list). Turn on **Ask agents for shorter answers** (dashboard
+Settings, `siftctx setup`, or `concise = true` under `[steering]`) and Siftctx
+appends one fixed instruction to the system prompt of every request (Anthropic `system`, OpenAI Chat
+system/developer message, OpenAI Responses `instructions`, Gemini
+`systemInstruction`):
+
+> Keep prose replies concise: no preamble, no recap of what you just did, no
+> restating the question. Code, commands and tool calls are unaffected; write
+> them in full.
+
+It's the same text on every request, so prompt caching keeps working, and it is
+never added twice. User messages, tool results and `max_tokens` are left alone.
+Off by default. How much it saves is untested: `siftctx bench` measures input
+compression only.
+
 ### Session notes
 
 Off by default. Turn it on with `siftctx sessions on` (or in the dashboard's
@@ -517,6 +582,19 @@ runs in Docker: `docker compose up` (it's published on `127.0.0.1:8787` only).
    goes to `~/.siftctx/store.db`.
 4. The request goes on to your provider; the response streams straight back.
 
+Two more things happen to every request:
+
+- **Repeated file reads:** if the agent reads a file again and gets exactly the
+  same text as an earlier read that is still in the conversation in full, with
+  no edit or write naming that file in between, the later copy becomes a
+  one-line pointer to the earlier one (with a `siftctx_retrieve` reference).
+  The earlier copy is never changed. Turn off with `dedupe_reads = false`.
+- **Duplicate tool definitions:** a tool definition that appears twice,
+  byte for byte, in the same request is sent once. Turn off with
+  `dedupe_tools = false`. With `share_tool_descriptions = true` (off by
+  default), a long description shared by several tools is kept on the first
+  tool only.
+
 ### Aggressive mode
 
 Off by default. Turn it on in the dashboard's Settings tab, or with
@@ -545,7 +623,9 @@ Mac), each turn took about 80 ms, down from about 250 ms before images were
 cached. Your numbers depend on your conversations and machine.
 `siftctx perf` and the dashboard's **Time added** tile show the real numbers
 for your sessions. The test suite fails if a 60-turn session takes more than
-a few seconds to compress, so a change that redoes work every turn is caught.
+a few seconds to compress, so a change that redoes work every turn is caught,
+and if the p90 time added per request on a replayed 30-turn simulated session
+reaches 50 ms (about 5 ms on an M1 Pro).
 
 The dashboard's **Where your tokens go** card shows what an average request
 carried (system prompt, tool definitions, conversation, what Siftctx removed)
@@ -553,16 +633,31 @@ and how much of the input the provider served from its prompt cache, read from
 the usage figures in its replies. For a worked example from 576 real requests,
 see [What fills a Claude Code request? I measured 576 of them](https://dev.to/niran_ravindran_92a5c2248/what-fills-a-claude-code-request-i-measured-576-of-them-5a58).
 
-`siftctx bench` runs the compressors on generated sample outputs. These are
-repetitive by design, so expect lower savings on real output:
+`siftctx bench` runs the compressors on sample tool outputs and checks that the
+key lines (failing test names, error messages, the one broken pod or stopped
+server) survive. *Synthetic* samples are generated in the tool's format and are
+repetitive by design. *Real* samples were captured by running the tool locally
+(paths and names scrubbed); they live in `siftctx/bench_samples/`. Expect lower
+savings on your own output. Figures from `siftctx bench` with exact token
+counts (`uv sync --extra all`); share of that one tool result:
 
-| Sample | Saved | Key line kept |
-|---|---|---|
-| Build log, 5,000 lines | 99% | yes |
-| JSON API response, 800 rows | 99% | yes |
-| grep results, 1,500 matches | 97% | yes |
-| Source file, 120 functions | 72% | yes |
-| Long document, 40 paragraphs | 92% | yes |
+| Sample | Source | Saved | Key lines kept |
+|---|---|---|---|
+| Build log, 5,000 lines | synthetic | 99.2% | yes |
+| JSON API response, 800 rows | synthetic | 99.1% | yes |
+| grep results, 1,500 matches | synthetic | 97.2% | yes |
+| Source file, 120 functions | synthetic | 72.0% | yes |
+| Long document, 40 paragraphs | synthetic | 91.8% | yes |
+| `pytest -v`, 2 failures | real | 55.8% | yes |
+| `node --test`, 2 failures | real | 75.1% | yes |
+| `go test -v`, 1 failure | synthetic | 90.0% | yes |
+| `cargo test`, 1 failure | synthetic | 84.9% | yes |
+| `npm install --verbose`, failed | real | 81.2% | yes |
+| `uv pip install -v`, no solution | real | 95.8% | yes |
+| `docker build`, failed step | synthetic | 94.7% | yes |
+| `kubectl get pods -A`, 420 pods | synthetic | 90.9% | yes |
+| `aws ec2 describe-instances`, 150 | synthetic | 92.1% | yes |
+| `terraform plan`, 60 resources | synthetic | 92.3% | yes |
 
 ## Works well with
 
@@ -596,6 +691,9 @@ budget_tokens = 0         # compress harder above this request size (0 = off)
 aggressive = false        # see "Aggressive mode" below
 keep_fresh = 8            # aggressive mode: the latest N tool results aren't "old"
 protected_tools = []      # extra tools whose output is never compressed
+dedupe_reads = true       # an unchanged re-read of a file points to the earlier copy
+dedupe_tools = true       # send byte-identical tool definitions once
+share_tool_descriptions = false  # long shared tool descriptions: keep the first only
 images = true
 prose_model = ""          # "llmlingua" to use LLMLingua-2 for long text
 
