@@ -116,6 +116,13 @@ def _terms_matcher(terms: frozenset[str]) -> re.Pattern:
     return re.compile("|".join(re.escape(t) for t in sorted(terms)), re.IGNORECASE)
 
 
+def _is_important(text: str) -> bool:
+    """`IMPORTANT.search(text) is not None`, faster for ASCII text."""
+    if text.isascii():
+        return _ascii_matcher(frozenset()).search(text.lower()) is not None
+    return IMPORTANT.search(text) is not None
+
+
 def matching_lines(text: str, terms: frozenset[str]) -> list[int]:
     """Indexes of lines that match, found with one pass over the whole text."""
     starts = [0]
@@ -367,7 +374,7 @@ def _shrink(value, terms, limits):
         if i in keep:
             continue
         dumped = json.dumps(item, ensure_ascii=False)
-        if IMPORTANT.search(dumped):
+        if _is_important(dumped):
             errors.append(i)
         elif terms and len(asked) < cap and _terms_matcher(terms).search(dumped):
             asked.append(i)

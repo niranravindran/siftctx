@@ -264,6 +264,17 @@ def test_fast_matching_lines_agrees_on_every_error_alternative():
             assert compressors.matching_lines(text, terms) == _reference_matching_lines(text, terms)
 
 
+def test_fast_important_check_agrees_with_the_regex():
+    texts = []
+    for seed in range(200):
+        for ascii_only in (True, False):
+            lines = _fragment_lines(seed, 8, ascii_only)
+            texts += lines + ["\n".join(lines), json.dumps(lines, ensure_ascii=False)]
+    assert any(t.isascii() for t in texts) and not all(t.isascii() for t in texts)
+    for text in texts:
+        assert compressors._is_important(text) == (compressors.IMPORTANT.search(text) is not None)
+
+
 def test_fast_matching_lines_on_known_lines():
     lines = [
         "E       ValueError: too many values to unpack",  # 0 kept
