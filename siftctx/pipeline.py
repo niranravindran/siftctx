@@ -81,8 +81,20 @@ EDIT_WORDS = ("edit", "write", "patch", "replace", "create")
 SHARED_DESCRIPTION_MIN_CHARS = 400
 RETRIEVE_TOOL = "siftctx_retrieve"
 CODE_MODE_TOOL = "exec"  # Codex code mode: one freeform tool whose script calls the rest
-_CODE_MODE_CALL = re.compile(r"\btools\.([A-Za-z0-9_]+)\s*\(")
+# Every name-like token in a code-mode script. Matching tokens rather than
+# `tools.name(` calls also catches `tools["name"](...)`, `tools?.name(...)` and
+# destructuring (`const {name: f} = tools`): any protected tool the script
+# mentions protects the result, which only errs towards keeping it.
+_CODE_MODE_NAME = re.compile(r"[A-Za-z_$][\w$-]*")
+# `tools` used other than as `tools.x`, `tools?.x` or `tools[...]` (aliased or
+# passed around): we can't tell what the script calls.
+_CODE_MODE_ALIAS = re.compile(r"\btools\b(?!\s*(?:\?\.|\.|\[))")
 MEMORY_TOOLS = ("siftctx_memory", "siftctx_search", "siftctx_sessions")
+
+
+def _code_mode_names(script: str) -> list[str]:
+    """Distinct name-like tokens of a code-mode script, in order of appearance."""
+    return list(dict.fromkeys(_CODE_MODE_NAME.findall(script)))
 
 
 @dataclass
@@ -478,7 +490,9 @@ class _Walker:
         self.tool_names[call_id] = name
         if not self.counting or not self.s.dedupe_reads:
             return
-        edits = any(self._edits(c) for c in _CODE_MODE_CALL.findall(script))
+        edits = bool(_CODE_MODE_ALIAS.search(script)) or any(
+            self._edits(c) for c in _code_mode_names(script)
+        )
         self.edit_log.append(None if edits else script)
 
     def _edits(self, name: str | None) -> bool:
@@ -599,7 +613,9 @@ class _Walker:
         If the script calls a protected tool, protect the whole result, by the
         most protective tool it calls: retrieve/memory, then edits, then reads
         (aggressive mode compresses stale reads, never the others)."""
-        protected = [c for c in _CODE_MODE_CALL.findall(script) if self._protected(c)]
+        if _CODE_MODE_ALIAS.search(script):
+            return "apply_patch"  # unknown calls: keep the result exact
+        protected = [c for c in _code_mode_names(script) if self._protected(c)]
         for wanted in (
             lambda c: RETRIEVE_TOOL in c or any(m in c for m in MEMORY_TOOLS),
             lambda c: not self._old_read(c),

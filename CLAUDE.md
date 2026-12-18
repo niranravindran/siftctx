@@ -30,9 +30,12 @@ contain `siftctx/dashboard.html`), the TypeScript SDK tests and a Docker smoke t
 - **Edits stay exact.** Results of edit/write tools are never compressed; recent
   file reads are never compressed (`DEFAULT_PROTECTED_TOOLS`, `READ_TOOLS` in
   `siftctx/pipeline.py`). The one exception is `dedupe_reads` (on by default): a
-  re-read may become a pointer only when a byte-identical copy of the same path
-  is still verbatim earlier in the request and nothing in between could have
-  edited that file.
+  re-read may become a pointer only when its text is byte-identical to an
+  earlier read of the same path that is still verbatim in the request, and no
+  known edit in between (an edit/write call naming that file, an edit with an
+  unknown target, or a Codex script that calls or could call an edit tool)
+  could have touched it. Shell commands aren't tracked, so the guarantee is
+  identical text, not an unchanged file history.
 - **No credentials on disk or in logs.** The proxy forwards auth headers only.
 - **Honest numbers.** Savings claims in the README, dashboard, posts and
   changelog must match `siftctx bench` or `siftctx stats`, and say which one

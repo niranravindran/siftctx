@@ -161,6 +161,36 @@ def test_codex_code_mode_read_and_retrieve_keeps_retrieved_text_exact(settings):
     assert out_of(compress_input(items, settings).messages, 0) == big_log()
 
 
+@pytest.mark.parametrize("settings", CODE_MODE_SETTINGS)
+@pytest.mark.parametrize(
+    "script",
+    [
+        'const r = await tools["mcp__siftctx__siftctx_retrieve"]({ref: "abc"}); text(r);',
+        "const {mcp__siftctx__siftctx_retrieve: get} = tools;\ntext(await get({ref: 'abc'}));",
+        'text(await tools?.mcp__siftctx__siftctx_retrieve({ref: "abc"}));',
+    ],
+    ids=["bracket", "destructured", "optional"],
+)
+def test_codex_code_mode_retrieve_in_other_call_shapes_stays_exact(script, settings):
+    items = codex_session([("custom_tool_call", "exec", script, big_log())], pad=4)
+    assert out_of(compress_input(items, settings).messages, 0) == big_log()
+
+
+@pytest.mark.parametrize("settings", CODE_MODE_SETTINGS)
+@pytest.mark.parametrize(
+    "script",
+    [
+        'const t = tools;\nawait t.apply_patch(mk("src/" + "a" + ".py"));\ntext("ok");',
+        'await tools["apply_patch"](mk("src/" + "a" + ".py"));\ntext("ok");',
+        'await tools.apply_patch.call(null, mk("src/" + "a" + ".py"));\ntext("ok");',
+        'await run(tools, "src/" + "a" + ".py");\ntext("ok");',
+    ],
+    ids=["aliased", "bracket", "call", "passed-around"],
+)
+def test_codex_code_mode_edit_in_other_call_shapes_blocks_later_dedupe(script, settings):
+    check_edit_between_reads(("custom_tool_call", "exec", script, big_log()), settings)
+
+
 def test_shutdown_does_not_wait_for_a_stuck_tokenizer_warm_up(monkeypatch):
     """Offline, loading tiktoken's encoding can hang; stopping the proxy must not."""
     import threading
