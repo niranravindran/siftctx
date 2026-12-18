@@ -9,6 +9,7 @@ the counts from them. Used for the dashboard's prompt-cache figure.
 
 from __future__ import annotations
 
+import json
 import re
 
 KEEP = 64 * 1024
@@ -106,16 +107,48 @@ def parse(text: str, upstream: str) -> dict:
         }
     # OpenAI Chat (prompt_tokens) and Responses (input_tokens): cached tokens are
     # part of the prompt count there.
-    prompt = _last(text, "prompt_tokens")
-    if prompt is None:
-        prompt = _last(text, "input_tokens")
-    cached = _last(text, "cached_tokens") or 0
-    output = _last(text, "completion_tokens")
-    if output is None:
-        output = _last(text, "output_tokens")
+    found = _usage_object(text)
+    if found is not None:
+        prompt = _int(found, "prompt_tokens", "input_tokens")
+        details = found.get("prompt_tokens_details") or found.get("input_tokens_details")
+        cached = _int(details, "cached_tokens") if isinstance(details, dict) else None
+        output = _int(found, "completion_tokens", "output_tokens")
+    else:
+        prompt = _last(text, "prompt_tokens")
+        if prompt is None:
+            prompt = _last(text, "input_tokens")
+        cached = _last(text, "cached_tokens")
+        output = _last(text, "completion_tokens")
+        if output is None:
+            output = _last(text, "output_tokens")
+    cached = cached or 0
     return {
         "input_tokens": None if prompt is None else max(prompt - cached, 0),
         "cache_read": cached,
         "cache_write": 0,
         "output_tokens": output,
     }
+
+
+def _usage_object(text: str) -> dict | None:
+    """The last complete `"usage": {...}` object in the reply.
+
+    Read as JSON rather than by key: the ChatGPT Codex backend nests per-item and
+    per-tool counts (`attribution`, `tool_usage`) that reuse the same key names.
+    """
+    for m in reversed(list(re.finditer(r'"usage"\s*:\s*(?=\{)', text))):
+        try:
+            value, _ = json.JSONDecoder().raw_decode(text, m.end())
+        except ValueError:
+            continue  # cut off by the head/tail window
+        if isinstance(value, dict) and _int(value, "prompt_tokens", "input_tokens") is not None:
+            return value
+    return None
+
+
+def _int(obj: dict, *keys: str) -> int | None:
+    for key in keys:
+        value = obj.get(key)
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+    return None
