@@ -271,4 +271,4 @@ def test_bench_samples_have_no_personal_details():
         for bad in ("/Users/", "/private/", "C:\\Users"):
             assert bad not in text, (f.name, bad)
         emails = set(re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\b", text))
-        assert all(e.endswith("example.com") for e in emails), (f.name, emails)
+        assert all(e.rsplit("@", 1)[1] == "example.com" for e in emails), (f.name, emails)

@@ -6,7 +6,9 @@ leave them as they are; if a change is meant to alter output, update them in
 the same commit and say why.
 """
 
+import base64
 import hashlib
+import io
 import json
 import random
 import time
@@ -20,8 +22,8 @@ from siftctx.store import Store
 from tests.test_features import png_b64
 
 # sha256 of every output below, with the chars/4 estimate and with tiktoken.
-GOLDEN_ESTIMATE = "88f0ccfe0a1b2a04dbf803e036e476c4e01f647cc7676e7b1852eb4d47cf8eaf"
-GOLDEN_TIKTOKEN = "0b798a84b2e0ebd679f7959d18bd294af217d0dc5574acf3a2115a849b4fa9a9"
+GOLDEN_ESTIMATE = "9b5e2ba7d2802ce3caf61ac481ec0805fe00f973f4752a8cc0157419f7a42070"
+GOLDEN_TIKTOKEN = "ea25c86bd6361959ceb9a0c22fcecc1eccf7a5c7d9317b7cdd4920ff16f194b3"
 
 
 def _clear_caches():
@@ -103,8 +105,26 @@ def _outputs(store: Store) -> str:
         image = png_b64(1800, 1200)
         for i, sc in enumerate(bench.SCENARIOS):
             add(compress(_anthropic(i, sc.make(random.Random(i)), image), settings, store))
-    blob = json.dumps(out, sort_keys=True, ensure_ascii=True).encode()
+    blob = json.dumps(_portable(out), sort_keys=True, ensure_ascii=True).encode()
     return hashlib.sha256(blob).hexdigest()
+
+
+def _portable(value):
+    """Swap each base64 image for its pixel size. Pillow's PNG/JPEG bytes differ
+    between platforms (bundled zlib/libjpeg builds), both for the test's input
+    image and for resized output, while text and structure must not."""
+    if isinstance(value, list):
+        return [_portable(v) for v in value]
+    if not isinstance(value, dict):
+        return value
+    src = value.get("source")
+    if value.get("type") == "image" and isinstance(src, dict) and src.get("type") == "base64":
+        from PIL import Image
+
+        with Image.open(io.BytesIO(base64.b64decode(src["data"]))) as img:
+            size = list(img.size)
+        return {**value, "source": {**src, "data": size}}
+    return {k: _portable(v) for k, v in value.items()}
 
 
 @pytest.fixture
