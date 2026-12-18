@@ -17,7 +17,8 @@ full original locally, so the model can fetch it back when it needs it.
 
 **A 5,000-line build log goes from 145,062 tokens to 1,159 (99% smaller)**, with
 the error lines kept. On the built-in samples, logs, JSON and grep output shrink
-by 97–99% and source files by 72%. In everyday Claude Code use, the tool output
+by 97–99% and source files by 72%; real pytest, Node test, npm and uv output
+captured for the benchmark shrinks by 55–95%. In everyday Claude Code use, the tool output
 it compresses comes out about 53% smaller. Overall savings depend on how much of
 your context is tool output: there it has been about 4% of all tokens sent, and
 [aggressive mode](#aggressive-mode) goes further (see [Performance](#performance)).
@@ -553,16 +554,31 @@ and how much of the input the provider served from its prompt cache, read from
 the usage figures in its replies. For a worked example from 576 real requests,
 see [What fills a Claude Code request? I measured 576 of them](https://dev.to/niran_ravindran_92a5c2248/what-fills-a-claude-code-request-i-measured-576-of-them-5a58).
 
-`siftctx bench` runs the compressors on generated sample outputs. These are
-repetitive by design, so expect lower savings on real output:
+`siftctx bench` runs the compressors on sample tool outputs and checks that the
+key lines (failing test names, error messages, the one broken pod or stopped
+server) survive. *Synthetic* samples are generated in the tool's format and are
+repetitive by design. *Real* samples were captured by running the tool locally
+(paths and names scrubbed); they live in `siftctx/bench_samples/`. Expect lower
+savings on your own output. Figures from `siftctx bench` with exact token
+counts (`uv sync --extra all`); share of that one tool result:
 
-| Sample | Saved | Key line kept |
-|---|---|---|
-| Build log, 5,000 lines | 99% | yes |
-| JSON API response, 800 rows | 99% | yes |
-| grep results, 1,500 matches | 97% | yes |
-| Source file, 120 functions | 72% | yes |
-| Long document, 40 paragraphs | 92% | yes |
+| Sample | Source | Saved | Key lines kept |
+|---|---|---|---|
+| Build log, 5,000 lines | synthetic | 99.2% | yes |
+| JSON API response, 800 rows | synthetic | 99.1% | yes |
+| grep results, 1,500 matches | synthetic | 97.2% | yes |
+| Source file, 120 functions | synthetic | 72.0% | yes |
+| Long document, 40 paragraphs | synthetic | 91.8% | yes |
+| `pytest -v`, 2 failures | real | 55.8% | yes |
+| `node --test`, 2 failures | real | 75.1% | yes |
+| `go test -v`, 1 failure | synthetic | 90.0% | yes |
+| `cargo test`, 1 failure | synthetic | 84.9% | yes |
+| `npm install --verbose`, failed | real | 81.2% | yes |
+| `uv pip install -v`, no solution | real | 95.8% | yes |
+| `docker build`, failed step | synthetic | 94.7% | yes |
+| `kubectl get pods -A`, 420 pods | synthetic | 90.9% | yes |
+| `aws ec2 describe-instances`, 150 | synthetic | 92.1% | yes |
+| `terraform plan`, 60 resources | synthetic | 92.3% | yes |
 
 ## Works well with
 

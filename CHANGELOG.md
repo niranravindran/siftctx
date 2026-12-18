@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- `siftctx bench` has ten more samples: test runners (pytest, `node --test`,
+  `go test`, `cargo test`), package managers (npm, uv) and container and cloud
+  tools (docker build, kubectl, aws, terraform). Four are real output captured
+  locally (scrubbed); the rest are synthetic. Each checks that the failing test
+  names and error lines survive.
+- Fix: errors that were dropped on some real tool output are now kept:
+  exception names like `ValueError`, Rust panics, uv's "No solution found",
+  Kubernetes `CrashLoopBackOff`/`OOMKilled`, Terraform "must be replaced", and
+  failure marks (`✖`, `×`). Error lines now take priority over lines that only
+  match the question, so a question word matching every line can't crowd them out.
+- Fix: long tool lines (kubectl tables, docker build steps, npm's verbose log)
+  were treated as prose; they now get line compression, which always keeps errors.
+- JSON lists keep the odd item out, e.g. the one stopped server among running
+  ones, even when nothing in it looks like an error.
+
 ## 0.5.1 (2026-12-17)
 
 - Fix: the dashboard showed an empty limit-warning bar (and sometimes the

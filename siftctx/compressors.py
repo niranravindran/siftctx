@@ -15,8 +15,16 @@ import re
 from dataclasses import dataclass
 
 IMPORTANT = re.compile(
-    r"\b(error|errors|fatal|exception|traceback|fail|failed|failure|panic|critical|"
-    r"warn|warning|denied|refused|timeout|timed out|abort|aborted|segfault|assert)\b",
+    r"\b(?:error|errors|fatal|exception|traceback|fail|failed|failure|panic|panicked|critical|"
+    r"warn|warning|denied|refused|timeout|timed out|abort|aborted|segfault|assert|"
+    # Failures that don't say "error": dependency resolvers, Kubernetes, Terraform.
+    r"unsatisfiable|no solution found|crashloopbackoff|imagepullbackoff|errimagepull|"
+    r"oomkilled|evicted|must be replaced|forces replacement)\b"
+    # Exception class names: ValueError, AssertionError, NullPointerException.
+    r"|\B(?:error|exception)\b"
+    # Failure marks of test runners and installers (node --test, jest, vitest, uv),
+    # standing alone so "30×" doesn't count.
+    r"|[✖✕✗✘×](?<!\S[✖✕✗✘×])(?!\S)",
     re.IGNORECASE,
 )
 
@@ -68,6 +76,12 @@ def matcher(terms: frozenset[str]) -> re.Pattern:
 
 def _matches(text: str, terms: frozenset[str]) -> bool:
     return matcher(terms).search(text) is not None
+
+
+@functools.lru_cache(maxsize=256)
+def _terms_matcher(terms: frozenset[str]) -> re.Pattern:
+    """The user's question words only, without the error keywords."""
+    return re.compile("|".join(re.escape(t) for t in sorted(terms)), re.IGNORECASE)
 
 
 def matching_lines(text: str, terms: frozenset[str]) -> list[int]:
@@ -132,6 +146,20 @@ def _looks_like_code(sample: list[str], text: str) -> bool:
     )
 
 
+# A plain word, optionally wrapped in quotes, brackets or punctuation.
+_WORDY = re.compile(r"""^[("'`*_\[]*[A-Za-z][a-z'’-]*[)"'`.,;:!?*_\]]*$""")
+
+
+def _sentence_like(line: str) -> bool:
+    """Eight or more words, mostly plain ones.
+
+    Prose is mostly plain words; long tool lines (kubectl tables, docker build
+    steps, npm's verbose log) are mostly names, numbers, paths and URLs.
+    """
+    tokens = line.split()
+    return len(tokens) >= 8 and sum(1 for t in tokens if _WORDY.match(t)) >= 0.6 * len(tokens)
+
+
 def kind_of(text: str) -> str:
     stripped = text.lstrip()
     if stripped[:1] in "[{":
@@ -152,7 +180,7 @@ def kind_of(text: str) -> str:
             return "code"
         if sum(1 for ln in sample if _LOGLIKE.match(ln)) / len(sample) > 0.3:
             return "lines"
-        sentence_like = sum(1 for ln in sample if len(ln.split()) >= 8 and not _LOGLIKE.match(ln))
+        sentence_like = sum(1 for ln in sample if _sentence_like(ln) and not _LOGLIKE.match(ln))
         if sentence_like / len(sample) > 0.5:
             return "prose"
         return "lines"
@@ -193,11 +221,16 @@ def compress_lines(text: str, terms: frozenset[str], limits: Limits = Limits()) 
     keep.update(range(max(0, n - limits.tail_lines), n))
 
     # Important lines, but don't let one repeated error template flood the output.
+    # Error lines claim the budget first: a question word can match every line
+    # ("tests" in a pytest run) and would otherwise crowd out the traceback.
+    matched = [i for i in matching_lines(text, terms) if i < n]
+    if terms:
+        errors = [i for i in matched if IMPORTANT.search(lines[i])]
+        error_set = set(errors)
+        matched = errors + [i for i in matched if i not in error_set]
     seen_templates: dict[str, int] = {}
     important = 0
-    for i in matching_lines(text, terms):
-        if i >= n:
-            break
+    for i in matched:
         line = lines[i]
         t = template(line)
         seen_templates[t] = seen_templates.get(t, 0) + 1
@@ -271,13 +304,32 @@ def _shrink(value, terms, limits):
         return [_shrink(v, terms, limits) for v in value]
 
     keep = set(range(limits.json_keep_head)) | set(range(n - limits.json_keep_tail, n))
-    matched = 0
+    # Pick the items to keep in order: errors, then odd ones out, then items
+    # matching the question (a question word like "prod" can match them all).
+    cap = limits.json_max_matches
+    errors: list[int] = []
+    asked: list[int] = []
     for i, item in enumerate(value):
-        if i in keep or matched >= limits.json_max_matches:
+        if len(errors) >= cap:
+            break
+        if i in keep:
             continue
-        if _matches(json.dumps(item, ensure_ascii=False), terms):
+        dumped = json.dumps(item, ensure_ascii=False)
+        if IMPORTANT.search(dumped):
+            errors.append(i)
+        elif terms and len(asked) < cap and _terms_matcher(terms).search(dumped):
+            asked.append(i)
+    odd: list[int] = []
+    if len(errors) < cap:
+        found = set(errors)
+        odd = [i for i in _outliers(value) if i not in keep and i not in found]
+    seen: set[int] = set()
+    for i in errors + odd + asked:
+        if len(seen) >= cap:
+            break
+        if i not in seen:
+            seen.add(i)
             keep.add(i)
-            matched += 1
 
     out = []
     omitted = 0
@@ -296,6 +348,44 @@ def _shrink(value, terms, limits):
     if keys:
         out.append(f"[siftctx: {n} items total; item keys: {', '.join(keys[:20])}]")
     return out
+
+
+def _leaves(value, path: str = "", depth: int = 0) -> set[tuple[str, object]]:
+    """(path, value) for the short scalar fields of a JSON value."""
+    if isinstance(value, dict) and depth < 5:
+        out: set[tuple[str, object]] = set()
+        for k, v in value.items():
+            out |= _leaves(v, f"{path}.{k}", depth + 1)
+        return out
+    if isinstance(value, list) and depth < 5:
+        out = set()
+        for v in value[:20]:
+            out |= _leaves(v, path + "[]", depth + 1)
+        return out
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        if not isinstance(value, str) or len(value) <= 100:
+            return {(path, value)}
+    return set()
+
+
+def _outliers(items: list) -> list[int]:
+    """Indexes of items that lack a field value nearly every other item has.
+
+    E.g. the one instance whose state is "stopped" among 149 "running" ones.
+    """
+    n = len(items)
+    if n < 20:
+        return []
+    leaves = [_leaves(x) for x in items]
+    counts: dict[tuple[str, object], int] = {}
+    for s in leaves:
+        for leaf in s:
+            counts[leaf] = counts.get(leaf, 0) + 1
+    rare = max(1, n // 50)  # "nearly every": all but 2%
+    common = {leaf for leaf, c in counts.items() if n - rare <= c < n}
+    if not common:
+        return []
+    return [i for i, s in enumerate(leaves) if not common <= s]
 
 
 def _common_keys(items: list) -> list[str]:
