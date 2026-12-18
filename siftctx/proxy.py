@@ -35,7 +35,7 @@ from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingR
 from starlette.routing import Route
 
 from siftctx import config as config_mod
-from siftctx import learn, limits, memory, sessions, usage
+from siftctx import learn, limits, memory, sessions, tokens, usage
 from siftctx.pipeline import Settings, compress, compress_contents, compress_input
 from siftctx.store import default_store
 from siftctx.tokens import count_messages
@@ -278,7 +278,11 @@ def build_app(
 
     @contextlib.asynccontextmanager
     async def lifespan(_app):
+        # Load the tokenizer now (~70 ms) rather than on the first request.
+        warm = asyncio.get_running_loop().run_in_executor(None, tokens._encoder)
         yield
+        with contextlib.suppress(Exception):
+            await warm
         await client.aclose()
 
     routes = dashboard_routes(store, on_change=None if fixed else reload) + [

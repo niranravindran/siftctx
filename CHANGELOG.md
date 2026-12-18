@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Less time added per request, with byte-identical output. On a simulated
+  60-turn session (Anthropic format, M1 Pro, median of `process_request`
+  including store writes), a request whose history was already compressed
+  went from about 4.4 ms to 2.4 ms, and the first request after a restart
+  from about 133 ms to 84 ms.
+  Token counts of history not seen before are computed on several threads,
+  line matching and templating use faster equivalent regexes, and the proxy
+  loads the tokenizer at start-up instead of on the first request (~70 ms).
+- Tests: CI checks that p90 added latency stays under 50 ms on a replayed
+  30-turn session, and that compressed output for the bench samples doesn't
+  change.
+
 ## 0.5.1 (2026-12-17)
 
 - Fix: the dashboard showed an empty limit-warning bar (and sometimes the

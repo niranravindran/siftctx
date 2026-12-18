@@ -545,7 +545,9 @@ Mac), each turn took about 80 ms, down from about 250 ms before images were
 cached. Your numbers depend on your conversations and machine.
 `siftctx perf` and the dashboard's **Time added** tile show the real numbers
 for your sessions. The test suite fails if a 60-turn session takes more than
-a few seconds to compress, so a change that redoes work every turn is caught.
+a few seconds to compress, so a change that redoes work every turn is caught,
+and if the p90 time added per request on a replayed 30-turn simulated session
+reaches 50 ms (about 5 ms on an M1 Pro).
 
 The dashboard's **Where your tokens go** card shows what an average request
 carried (system prompt, tool definitions, conversation, what Siftctx removed)
