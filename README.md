@@ -517,6 +517,19 @@ runs in Docker: `docker compose up` (it's published on `127.0.0.1:8787` only).
    goes to `~/.siftctx/store.db`.
 4. The request goes on to your provider; the response streams straight back.
 
+Two more things happen to every request:
+
+- **Repeated file reads:** if the agent reads a file again and gets exactly the
+  same text as an earlier read that is still in the conversation in full, with
+  no edit or write naming that file in between, the later copy becomes a
+  one-line pointer to the earlier one (with a `siftctx_retrieve` reference).
+  The earlier copy is never changed. Turn off with `dedupe_reads = false`.
+- **Duplicate tool definitions:** a tool definition that appears twice,
+  byte for byte, in the same request is sent once. Turn off with
+  `dedupe_tools = false`. With `share_tool_descriptions = true` (off by
+  default), a long description shared by several tools is kept on the first
+  tool only.
+
 ### Aggressive mode
 
 Off by default. Turn it on in the dashboard's Settings tab, or with
@@ -596,6 +609,9 @@ budget_tokens = 0         # compress harder above this request size (0 = off)
 aggressive = false        # see "Aggressive mode" below
 keep_fresh = 8            # aggressive mode: the latest N tool results aren't "old"
 protected_tools = []      # extra tools whose output is never compressed
+dedupe_reads = true       # an unchanged re-read of a file points to the earlier copy
+dedupe_tools = true       # send byte-identical tool definitions once
+share_tool_descriptions = false  # long shared tool descriptions: keep the first only
 images = true
 prose_model = ""          # "llmlingua" to use LLMLingua-2 for long text
 

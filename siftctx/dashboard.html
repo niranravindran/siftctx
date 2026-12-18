@@ -1002,7 +1002,7 @@ function barChart(container, groups, nameOf = (g) => g.name) {
     rows: groups.map((g) => [nameOf(g), full(g.count), full(g.before), full(g.after), full(g.saved), pct(g)]) };
 }
 
-const KIND_NAMES = { lines: "Logs & command output", json: "JSON", code: "Source code", prose: "Documents & long text", image: "Images" };
+const KIND_NAMES = { lines: "Logs & command output", json: "JSON", code: "Source code", prose: "Documents & long text", image: "Images", repeat_read: "Repeated file reads" };
 const AGENT_NAMES = { claude: "Claude Code", codex: "Codex", copilot: "Copilot CLI", gemini: "Gemini CLI", opencode: "OpenCode", other: "Other clients" };
 // "claude:work" -> "Claude Code (work)": requests from `siftctx wrap claude --account work`.
 const agentName = (n) => { const [a, p] = String(n).split(/:(.*)/s); return (AGENT_NAMES[a] || a) + (p ? ` (${p})` : ""); };

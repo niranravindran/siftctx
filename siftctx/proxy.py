@@ -36,7 +36,7 @@ from starlette.routing import Route
 
 from siftctx import config as config_mod
 from siftctx import learn, limits, memory, sessions, usage
-from siftctx.pipeline import Settings, compress, compress_contents, compress_input
+from siftctx.pipeline import Settings, compress, compress_contents, compress_input, dedupe_tools
 from siftctx.store import default_store
 from siftctx.tokens import count_messages
 
@@ -536,6 +536,15 @@ def process_request(
     changed = bool(result and result.items)
     if changed:
         container[key] = result.messages
+    try:
+        holder = payload if isinstance(payload.get("tools"), list) else container
+        deduped = dedupe_tools(holder.get("tools"), settings)
+        if deduped:
+            holder["tools"] = deduped[0]
+            changed = True
+            log.info("%s: tool definitions %d -> %d tokens", agent, deduped[1], deduped[2])
+    except Exception:
+        log.exception("tool definition dedupe failed; continuing")
     session_context = ""
     try:
         if cfg.get("sessions", "record", False):

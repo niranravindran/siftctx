@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Repeated file reads: a read that returns exactly the same text as an earlier
+  read of the same file, still in the request in full and with no edit or write
+  to that file in between, becomes a short pointer to the earlier copy. The
+  earlier copy is never changed, and the original stays retrievable. On by
+  default (`dedupe_reads`). In aggressive mode the earlier copy is then kept
+  exact instead of being compressed once it is old.
+- Tool definitions that appear twice, byte for byte, in one request are sent
+  once (`dedupe_tools`, on by default). Opt-in `share_tool_descriptions` keeps a
+  long description shared by several tools on the first tool only.
+
 ## 0.5.1 (2026-12-17)
 
 - Fix: the dashboard showed an empty limit-warning bar (and sometimes the
