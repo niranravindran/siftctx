@@ -14,17 +14,26 @@ import json
 import re
 from dataclasses import dataclass
 
-IMPORTANT = re.compile(
-    r"\b(?:error|errors|fatal|exception|traceback|fail|failed|failure|panic|panicked|critical|"
-    r"warn|warning|denied|refused|timeout|timed out|abort|aborted|segfault|assert|"
+# The error keywords are listed once here; both IMPORTANT and the ASCII fast
+# path in `_ascii_matcher` are built from these, so they can't drift apart.
+# Whole words (lower-case letters and spaces, starting and ending with a letter).
+_KEYWORDS = tuple(
+    "error|errors|fatal|exception|traceback|fail|failed|failure|panic|panicked|critical|"
+    "warn|warning|denied|refused|timeout|timed out|abort|aborted|segfault|assert|"
     # Failures that don't say "error": dependency resolvers, Kubernetes, Terraform.
-    r"unsatisfiable|no solution found|crashloopbackoff|imagepullbackoff|errimagepull|"
-    r"oomkilled|evicted|must be replaced|forces replacement)\b"
-    # Exception class names: ValueError, AssertionError, NullPointerException.
-    r"|\B(?:error|exception)\b"
-    # Failure marks of test runners and installers (node --test, jest, vitest, uv),
-    # standing alone so "30×" doesn't count.
-    r"|[✖✕✗✘×](?<!\S[✖✕✗✘×])(?!\S)",
+    "unsatisfiable|no solution found|crashloopbackoff|imagepullbackoff|errimagepull|"
+    "oomkilled|evicted|must be replaced|forces replacement".split("|")
+)
+# Word endings inside a longer word: ValueError, AssertionError, NullPointerException.
+_CLASS_SUFFIXES = ("error", "exception")
+# Failure marks of test runners and installers (node --test, jest, vitest, uv),
+# standing alone so "30×" doesn't count. All non-ASCII (the fast path relies on it).
+_FAIL_MARKS = "✖✕✗✘×"
+
+IMPORTANT = re.compile(
+    r"\b(?:" + "|".join(_KEYWORDS) + r")\b"
+    r"|\B(?:" + "|".join(_CLASS_SUFFIXES) + r")\b"
+    rf"|[{_FAIL_MARKS}](?<!\S[{_FAIL_MARKS}])(?!\S)",
     re.IGNORECASE,
 )
 
@@ -78,7 +87,10 @@ def _matches(text: str, terms: frozenset[str]) -> bool:
     return matcher(terms).search(text) is not None
 
 
-_IMPORTANT_WORDS = IMPORTANT.pattern.split("(", 1)[1].rsplit(")", 1)[0].split("|")
+# What `_ascii_matcher` assumes about the lists above; checked at import so a
+# new entry that breaks it fails every test instead of silently dropping lines.
+assert all(re.fullmatch(r"[a-z](?:[a-z ]*[a-z])?", w) for w in _KEYWORDS + _CLASS_SUFFIXES)
+assert not any(c.isascii() for c in _FAIL_MARKS)
 
 
 @functools.lru_cache(maxsize=256)
@@ -87,10 +99,13 @@ def _ascii_matcher(terms: frozenset[str]) -> re.Pattern:
 
     Every alternative starts with a literal letter, so the regex engine skips
     positions that can't start a match instead of trying each alternative
-    there. `x(?<!\\w.)` is `\\bx` for a word character x. Matches never span a
-    newline, so the lines with a match are exactly those of `matcher(terms)`.
+    there. For a word character x, `x(?<!\\w.)` is `\\bx` and `x(?<=\\w.)` is
+    `\\Bx`. The failure marks are non-ASCII so they can't occur in this text.
+    Matches never span a newline, so the lines with a match are exactly those
+    of `matcher(terms)`.
     """
-    parts = [re.escape(w[0]) + r"(?<!\w.)" + re.escape(w[1:]) + r"\b" for w in _IMPORTANT_WORDS]
+    parts = [w[0] + r"(?<!\w.)" + w[1:] + r"\b" for w in _KEYWORDS]
+    parts += [w[0] + r"(?<=\w.)" + w[1:] + r"\b" for w in _CLASS_SUFFIXES]
     parts += [re.escape(t.lower()) for t in sorted(terms)]
     return re.compile("|".join(parts))
 

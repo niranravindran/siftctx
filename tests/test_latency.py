@@ -20,8 +20,8 @@ from siftctx.store import Store
 from tests.test_features import png_b64
 
 # sha256 of every output below, with the chars/4 estimate and with tiktoken.
-GOLDEN_ESTIMATE = "3712aefd8ecb1157fdd59300391ee046dec5867e4c310eae203a302544354fa5"
-GOLDEN_TIKTOKEN = "84959fc7e770f60b5e5a9e223e63fc01bd6813c855395c9b45e966b11cf4866b"
+GOLDEN_ESTIMATE = "88f0ccfe0a1b2a04dbf803e036e476c4e01f647cc7676e7b1852eb4d47cf8eaf"
+GOLDEN_TIKTOKEN = "0b798a84b2e0ebd679f7959d18bd294af217d0dc5574acf3a2115a849b4fa9a9"
 
 
 def _clear_caches():
@@ -184,6 +184,107 @@ def test_fast_matching_lines_finds_the_same_lines():
         text = sc.make(random.Random(42))
         terms = compressors.query_terms(sc.question)
         assert compressors.matching_lines(text, terms) == _reference_matching_lines(text, terms)
+
+
+# Pieces that sit on the edges of the error alternatives: exception class names
+# (\B before error/exception), keywords glued to other word characters, failure
+# marks alone and attached, and non-ASCII letters that fold under IGNORECASE.
+_FRAGMENTS = [
+    "ValueError",
+    "valueerror",
+    "NullPointerException",
+    "AssertionError:",
+    "Error",
+    "ERRORS",
+    "_error",
+    "error_",
+    "error1",
+    "1error",
+    "xerrorsx",
+    "Exception",
+    "exceptions",
+    "e",
+    "rror",
+    "xception",
+    "30×",
+    "×",
+    "✖",
+    "✖✖",
+    "✕",
+    "✗",
+    "✘",
+    "x✘",
+    "no solution found",
+    "no  solution found",
+    "No Solution Found",
+    "CrashLoopBackOff",
+    "crashloopbackoff1",
+    "ImagePullBackOff",
+    "ErrImagePull",
+    "OOMKilled",
+    "must be replaced",
+    "forces replacement",
+    "timed out",
+    "timed\tout",
+    "assert",
+    "assertion",
+    "TimedOut",
+    "warn",
+    "Warnings",
+    "refund_total",
+    "step",
+    "é",
+    "ß",
+    "\u0130",
+    "\u0131",
+    "\u017f",
+    "\u212a",
+    "\u00e9rror",
+]
+_SEPARATORS = ["", "", " ", " ", ".", "_", ":", "\t", "-", "(", "/"]
+
+
+def _fragment_lines(seed, n, ascii_only):
+    r = random.Random(seed)
+    pool = [f for f in _FRAGMENTS if f.isascii() or not ascii_only]
+    lines = []
+    for _ in range(n):
+        parts = [r.choice(pool) + r.choice(_SEPARATORS) for _ in range(r.randint(0, 6))]
+        lines.append("".join(parts))
+    return lines
+
+
+def test_fast_matching_lines_agrees_on_every_error_alternative():
+    words = ["refund", "refund_total", "step", "Fail", "rror", "ſtep", "ception"]
+    for seed in range(200):
+        r = random.Random(seed)
+        terms = frozenset(r.sample(words, r.randint(0, 2)))
+        for ascii_only in (True, False):
+            text = "\n".join(_fragment_lines(seed, 100, ascii_only))
+            assert compressors.matching_lines(text, terms) == _reference_matching_lines(text, terms)
+
+
+def test_fast_matching_lines_on_known_lines():
+    lines = [
+        "E       ValueError: too many values to unpack",  # 0 kept
+        "java.lang.NullPointerException at Foo.bar",  # 1 kept
+        "ran 30× faster",  # 2 not an error mark
+        "  ✖ adds numbers",  # 3 kept (non-ASCII: reference path)
+        "  × No solution found when resolving dependencies",  # 4 kept
+        "pod-7 0/1 CrashLoopBackOff 12",  # 5 kept
+        "errorless_thing",  # 6 not a word end
+        "all good",  # 7
+        "no solution found",  # 8 kept
+    ]
+    expected = [0, 1, 3, 4, 5, 8]
+    text = "\n".join(lines)
+    assert compressors.matching_lines(text, frozenset()) == expected
+    assert _reference_matching_lines(text, frozenset()) == expected
+    ascii_text = "\n".join(ln for i, ln in enumerate(lines) if i not in (2, 3, 4))
+    compressors._ascii_matcher.cache_clear()
+    assert ascii_text.isascii()
+    assert compressors.matching_lines(ascii_text, frozenset()) == [0, 1, 2, 5]
+    assert compressors._ascii_matcher.cache_info().misses == 1  # the fast path ran
 
 
 def test_templates_match_the_original_normalisers():
