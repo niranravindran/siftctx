@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Fix: `siftctx wrap claude --port N` sent requests to port 8787 anyway when
+  `siftctx connect` was on, because Claude Code prefers `env` in
+  settings.json over the environment. The wrapper now also passes the address
+  with `--settings`.
+- Fix: with Codex 0.172's script-based tool calls, a `siftctx_retrieve` result
+  was compressed again, so the original never came back in full. Results of
+  scripts that call a protected tool are now left alone.
+- Fix: Codex requests showed 0 input and output tokens on the dashboard: the
+  ChatGPT backend's per-tool counts were read instead of the totals.
+- Docs: base URL settings for Cline, Roo Code, Kilo Code and Continue, and
+  what has been tested with each agent.
+
 ## 0.5.1 (2026-12-17)
 
 - Fix: the dashboard showed an empty limit-warning bar (and sometimes the

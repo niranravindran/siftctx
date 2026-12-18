@@ -258,18 +258,56 @@ While connected, those agents need the proxy running; `siftctx doctor` checks.
 |---|---|
 | Claude Code (VS Code, JetBrains) | Full compression with `siftctx connect`, plus tools |
 | Codex (VS Code, Cursor, Windsurf extension) | Full compression with `siftctx connect`, plus tools |
-| Cline, Roo Code, Continue, Kilo Code | Full compression: set the provider's base URL to `http://127.0.0.1:8787` (Anthropic) or `http://127.0.0.1:8787/v1` (OpenAI), with the service running |
+| Cline, Roo Code, Continue, Kilo Code | Full compression: point the provider's base URL at the proxy (settings below), with the service running |
 | GitHub Copilot in VS Code, Cursor's own models, Antigravity | Tools only (memory, search, retrieve): their model requests don't go through a configurable endpoint |
 
 `siftctx mcp install --agent cursor` (or `vscode`, `windsurf`, `antigravity`)
 adds the tools; `siftctx setup` does this for every agent it finds.
 
-**Tested so far:** Claude Code and Codex have been run end to end through
-Siftctx, both with `siftctx wrap` and with `siftctx connect`'s settings (which
-the IDE extensions share). The IDE extensions themselves and Cline/Continue
-haven't been tried yet. The Copilot CLI, Gemini CLI and OpenCode wrappers follow each tool's
-documented settings and are covered by unit tests, but haven't been run against
-the real CLIs yet. Reports are welcome.
+Base URLs for agents you configure yourself (your own API key stays in the
+extension; Siftctx only forwards it):
+
+| Agent | Provider setting | Base URL |
+|---|---|---|
+| Cline, Roo Code, Kilo Code | Anthropic → Use custom base URL | `http://127.0.0.1:8787` |
+| Cline, Roo Code, Kilo Code | OpenAI Compatible → Base URL | `http://127.0.0.1:8787/v1` |
+| Continue (`config.yaml`) | `provider: anthropic`, `apiBase:` | `http://127.0.0.1:8787/v1/` |
+| Continue (`config.yaml`) | `provider: openai`, `apiBase:` | `http://127.0.0.1:8787/v1/` |
+
+The Anthropic SDK adds `/v1/messages` itself, so leave `/v1` off for Cline,
+Roo and Kilo; Continue adds only `messages`, so keep it there. `/v1` routes go
+to `api.anthropic.com` (requests with an `anthropic-version` header) or
+`api.openai.com`. For another OpenAI-compatible provider, add it under
+`[upstreams]` in the config (see [Configuration](#configuration)) and use
+`http://127.0.0.1:8787/u/<name>` in place of its address, e.g.
+`http://127.0.0.1:8787/u/openrouter/v1` for `openrouter = "https://openrouter.ai/api"`. Siftctx
+compresses tool results sent as tool calls (`tool_result` blocks, `role: "tool"`
+messages); tool output an agent pastes into a plain user message passes through
+unchanged.
+
+**Tested so far** (macOS, December 2026):
+
+- Claude Code 2.1.352 and Codex 0.172 run end to end with `siftctx wrap`:
+  tool output compressed, the original fetched back with `siftctx_retrieve`,
+  replies streamed. Both also work with `siftctx connect`'s settings.
+- The Claude Code VS Code extension (2.1.348): its bundled `claude` was run
+  with `siftctx connect`'s settings and its requests reached the proxy. The
+  extension's side panel itself hasn't been clicked through. The Codex IDE
+  extension hasn't been tried.
+- Copilot CLI 1.0.128 (with a Copilot Free seat) runs through `siftctx wrap
+  copilot`: requests reach the proxy and succeed. Copilot saved long command
+  output to a file instead of sending it, so nothing was compressed in that run.
+- Gemini CLI 0.74 with a personal Google login reaches the proxy, but Google
+  then refuses the login ("This client is no longer supported for Gemini Code
+  Assist for individuals"), with or without Siftctx. The model request through
+  Siftctx is covered by unit tests only. API-key and Workspace logins haven't
+  been tried.
+- OpenCode, Cline, Roo Code, Continue and Kilo Code haven't been run. Their
+  requests are covered by unit tests, and the proxy's `/v1/messages`,
+  `/v1/chat/completions` and `/v1/responses` routes were checked against the
+  real APIs.
+
+Reports are welcome.
 
 ### Agent notes
 
@@ -283,8 +321,16 @@ the real CLIs yet. Reports are welcome.
   Codex's shell tool also caps output at around 12,000 tokens on its own, and
   anything Codex drops never reaches Siftctx. Siftctx's tools are pre-approved
   in Codex because they only read stored output or save a local note.
+  Newer Codex versions run tools from a script (one `exec` tool); Siftctx
+  reads the script to tell which tools it called, so `siftctx_retrieve` and
+  `apply_patch` results stay exact.
 - **Copilot CLI** Business, Enterprise or data-residency seats may use a
-  different API host. Set `SIFTCTX_COPILOT_UPSTREAM` to it.
+  different API host. Set `SIFTCTX_COPILOT_UPSTREAM` to it. Copilot can save
+  long command output to a temporary file and give the model only the path
+  (it did so for 42 KB of output in testing); Siftctx doesn't see output saved
+  that way.
+- **Gemini CLI** has no per-launch option for MCP servers: run
+  `siftctx mcp install --agent gemini` once to add `siftctx_retrieve`.
 
 ## Dashboard
 
