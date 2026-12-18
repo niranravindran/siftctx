@@ -680,8 +680,13 @@ def _steer(
         extra.append(session_context)
     if not extra:
         return False
-    text = "\n\n".join(extra)
     anthropic_style = "system" in payload or upstream == "anthropic"
+    # Never add a note twice: a client may send back a system prompt that already has it.
+    present = _system_text(payload, container, key, anthropic_style)
+    extra = [e for e in extra if e not in present]
+    if not extra:
+        return False
+    text = "\n\n".join(extra)
     if key == "messages" and anthropic_style:
         system = payload.get("system")
         if isinstance(system, list):
@@ -690,20 +695,54 @@ def _steer(
             payload["system"] = (system + "\n\n" if system else "") + text
     elif key == "messages":
         msgs = container[key]
-        if (
-            msgs
-            and msgs[0].get("role") in ("system", "developer")
-            and isinstance(msgs[0].get("content"), str)
-        ):
-            msgs[0]["content"] += "\n\n" + text
+        first = msgs[0] if msgs and isinstance(msgs[0], dict) else {}
+        content = first.get("content")
+        if first.get("role") in ("system", "developer") and isinstance(content, str):
+            first["content"] = (content + "\n\n" if content else "") + text
+        elif first.get("role") in ("system", "developer") and isinstance(content, list):
+            content.append({"type": "text", "text": text})
         else:
             msgs.insert(0, {"role": "system", "content": text})
     elif key == "input":
-        payload["instructions"] = (payload.get("instructions") or "") + "\n\n" + text
+        instructions = payload.get("instructions")
+        payload["instructions"] = (instructions + "\n\n" if instructions else "") + text
     elif key == "contents":
-        si = container.setdefault("systemInstruction", {"parts": []})
-        si.setdefault("parts", []).append({"text": text})
+        # The Gemini API also accepts the snake_case name; add to whichever the client used.
+        name = "system_instruction" if "system_instruction" in container else "systemInstruction"
+        si = container.get(name)
+        if not isinstance(si, dict):
+            si = container[name] = {}
+        if not isinstance(si.get("parts"), list):
+            si["parts"] = []
+        si["parts"].append({"text": text})
     return True
+
+
+def _system_text(payload: dict, container: dict, key: str, anthropic_style: bool) -> str:
+    """The system prompt's text as the client sent it, in any wire format."""
+
+    def text_of(value) -> str:
+        if isinstance(value, str):
+            return value
+        if isinstance(value, list):
+            return "\n".join(text_of(v) for v in value)
+        if isinstance(value, dict):
+            return text_of(value.get("text")) + text_of(value.get("parts"))
+        return ""
+
+    if key == "messages" and anthropic_style:
+        return text_of(payload.get("system"))
+    if key == "messages":
+        msgs = container[key]
+        first = msgs[0] if msgs and isinstance(msgs[0], dict) else {}
+        if first.get("role") in ("system", "developer"):
+            return text_of(first.get("content"))
+        return ""
+    if key == "input":
+        return text_of(payload.get("instructions"))
+    return text_of(container.get("systemInstruction")) + text_of(
+        container.get("system_instruction")
+    )
 
 
 def _debug_dump(payload: dict, agent: str) -> None:

@@ -13,6 +13,15 @@
 - Tests: CI checks that p90 added latency stays under 50 ms on a replayed
   30-turn session, and that compressed output for the bench samples doesn't
   change.
+- Shorter replies (`[steering] concise`, off by default): the instruction now
+  says code, commands and tool calls are unaffected, so only prose gets
+  shorter. It's never added twice when a request already has it, is added to an
+  existing OpenAI system/developer message with content parts instead of a
+  second system message, follows Gemini's `system_instruction` spelling when a
+  client uses it, and no longer starts OpenAI Responses `instructions` with
+  blank lines. With it on, the system prompt changes once after updating, so
+  the first request misses the prompt cache. The output-token saving isn't
+  measured yet.
 
 ## 0.5.1 (2026-12-17)
 

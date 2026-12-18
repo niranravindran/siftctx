@@ -356,7 +356,7 @@ def test_concise_and_memory_steering_anthropic():
     )
     system = seen["body"]["system"]
     assert system[0]["text"] == "You are Claude Code." and len(system) == 2
-    assert "Be concise" in system[1]["text"] and "staging branch" in system[1]["text"]
+    assert learn.CONCISE_INSTRUCTION in system[1]["text"] and "staging branch" in system[1]["text"]
 
 
 def test_concise_steering_other_formats():
