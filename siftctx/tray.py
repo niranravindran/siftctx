@@ -2,10 +2,16 @@
 
 pystray and Pillow come with the base install but are imported only here, when
 the tray starts, so the proxy never needs a display. On macOS the menu bar shows
-"6.7M tokens" and a click opens a details popover (tray_mac.py). On Windows and
-Linux the tray icon itself shows today's figure (like a battery percentage), its
-tooltip has the details, and a click opens the same details panel in a small
-window. Usage-limit alerts appear as desktop notifications on every system.
+"6.7M tokens" and a click opens a details popover (tray_mac.py). On Windows the
+tray icon itself shows today's figure (like a battery percentage), its tooltip
+has the details, a click opens the same details panel in a small window, and
+right-click has a menu.
+
+On Linux a pip/uv install has no PyGObject, so pystray uses its plain X11
+backend (`_xorg`): the icon shows today's figure and a click opens the details
+panel, but there is no menu and no pystray notifications. Usage-limit alerts go
+through `notify-send` if it's installed; quit with `siftctx tray --uninstall`.
+Plain GNOME shows the icon only with the AppIndicator extension.
 """
 
 from __future__ import annotations
@@ -334,10 +340,9 @@ def install_login_item(port: int = 8787) -> str:
     if sys.platform == "win32":
         from siftctx import oscompat
 
-        try:
-            import pystray  # noqa: F401
-        except ImportError as exc:
-            raise SystemExit(MISSING) from exc
+        # Checked without importing: this can run inside the proxy (dashboard Settings).
+        if not pystray_installed():
+            raise SystemExit(MISSING)
         args = ["tray", "--port", str(port)]
         oscompat.stop_background("tray")
         oscompat.set_login_item(WINDOWS_NAME, args)
@@ -428,14 +433,15 @@ def pystray_installed() -> bool:
 
 def desktop_session() -> bool:
     """Whether a tray icon can be shown here: macOS and Windows, or Linux with a
-    display. Never in CI or a container, where nobody would see it."""
+    display. Never in CI, over SSH, in a container or in WSL, where nobody would
+    see it (WSLg sets DISPLAY, but its tray icons don't reach the Windows taskbar)."""
     import os
 
-    if os.environ.get("CI"):
+    if any(os.environ.get(v) for v in ("CI", "SSH_CONNECTION", "SSH_TTY")):
         return False
     if sys.platform in ("darwin", "win32"):
         return True
-    if not sys.platform.startswith("linux") or _in_container():
+    if not sys.platform.startswith("linux") or _in_container() or _in_wsl():
         return False
     return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
 
@@ -447,6 +453,22 @@ def _in_container() -> bool:
     if os.environ.get("container"):  # set by systemd-nspawn, Podman, Flatpak
         return True
     return any(Path(p).exists() for p in ("/.dockerenv", "/run/.containerenv"))
+
+
+def _in_wsl() -> bool:
+    import os
+
+    if os.environ.get("WSL_DISTRO_NAME") or os.environ.get("WSL_INTEROP"):
+        return True
+    return "microsoft" in _proc_version().lower()
+
+
+def _proc_version() -> str:
+    try:
+        with open("/proc/version", encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return ""
 
 
 # ---------------------------------------------------------------- Linux autostart
@@ -478,12 +500,10 @@ def _install_autostart(port: int) -> str:
     """Linux: start the tray when the desktop session starts (XDG autostart), and now."""
     from siftctx import oscompat
 
-    try:
-        import pystray  # noqa: F401
-    except ImportError as exc:
-        raise SystemExit(MISSING) from exc
-    except Exception:
-        pass  # pystray found but no display right now; it starts at the next login
+    # Checked without importing: on Linux the import connects to the display, and
+    # this can run inside the proxy (dashboard Settings).
+    if not pystray_installed():
+        raise SystemExit(MISSING)
     args = ["tray", "--port", str(port)]
     path = _autostart_path()
     path.parent.mkdir(parents=True, exist_ok=True)

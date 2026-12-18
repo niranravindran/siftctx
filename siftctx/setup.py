@@ -208,9 +208,13 @@ def remove_block(text: str) -> str:
 def run(yes: bool = False, port: int = 8787) -> int:
     assume = True if yes else None
     print(ui.bold("Siftctx setup") + ui.dim("  (press Enter to accept the suggestion in caps)"))
+    steps = iter(range(1, 100))  # numbered as shown, so a skipped step leaves no gap
+
+    def step(title: str) -> None:
+        ui.step(f"{next(steps)}. {title}")
 
     wrappable, mcp_only = detect()
-    ui.step("1. Agents on this machine")
+    step("Agents on this machine")
     for a, label in WRAPPABLE.items():
         (ui.ok if a in wrappable else ui.warn)(
             f"{label}" + ("" if a in wrappable else ui.dim("  not installed"))
@@ -222,7 +226,7 @@ def run(yes: bool = False, port: int = 8787) -> int:
 
     targets = wrappable + mcp_only
     if targets:
-        ui.step("2. Give agents Siftctx's tools")
+        step("Give agents Siftctx's tools")
         print(ui.dim("   Lets them fetch compressed-away output and share memory between agents."))
         if ui.ask("Register the tools with every agent found?", True, assume):
             for a in targets:
@@ -232,7 +236,7 @@ def run(yes: bool = False, port: int = 8787) -> int:
                 except SystemExit as exc:
                     ui.warn(f"{a}: {exc}")
 
-    ui.step("3. Always on (terminal and IDE)")
+    step("Always on (terminal and IDE)")
     routable = [a for a in ("claude", "codex") if a in wrappable]
     print(ui.dim("   Runs Siftctx in the background and points your agents' own settings at it,"))
     print(
@@ -257,7 +261,7 @@ def run(yes: bool = False, port: int = 8787) -> int:
 
     if tray.desktop_session():
         where = "menu bar" if sys.platform == "darwin" else "system tray"
-        ui.step(f"4. Savings in the {where}")
+        step(f"Savings in the {where}")
         print(ui.dim(f"   An icon in the {where} with today's tokens saved, starting at login."))
         if ui.ask(f"Show it in the {where}?", True, assume):
             try:
@@ -266,7 +270,7 @@ def run(yes: bool = False, port: int = 8787) -> int:
                 ui.warn(f"Couldn't set up the tray icon: {exc}")
                 print(ui.dim("   Try again later with `siftctx tray --install`."))
 
-    ui.step("5. Preferences")
+    step("Preferences")
     updates: dict[str, dict] = {"steering": {}}
     updates["steering"]["concise"] = ui.ask(
         "Ask agents for shorter answers (saves output tokens)?", False, False if yes else None
@@ -279,7 +283,7 @@ def run(yes: bool = False, port: int = 8787) -> int:
 
     rcs = shell_rcs()
     if wrappable and rcs:
-        ui.step("6. Shortcuts")
+        step("Shortcuts")
         names = ", ".join(wrappable)
         where = " and ".join(str(r) for r in rcs)
         print(

@@ -61,9 +61,10 @@ uv tool install ".[all]"                # from a clone of this repo
 siftctx setup
 ```
 
-`[all]` adds the MCP tools (retrieve, search, memory), exact token counting
-and image compression. The menu-bar / system-tray icon is part of every install
-(`siftctx setup` turns it on). Other extras: `embeddings` (semantic search over
+`[all]` adds the MCP tools (retrieve, search, memory) and exact token
+counting. Image compression and the menu-bar / system-tray icon are part of
+every install (`siftctx setup` turns the icon on; set `images = false` under
+`[compression]` to keep images as they are). Other extras: `embeddings` (semantic search over
 originals), `prose` (model-based text compression with LLMLingua-2, a large
 download). `siftctx doctor` shows what's installed.
 
@@ -91,8 +92,8 @@ twice; remove one of them.
    answer is yes), so plain `claude` / `codex` and their IDE extensions use
    Siftctx with no `siftctx wrap`. This also starts the proxy at login.
 4. Shows today's tokens saved in the macOS menu bar or the Windows / Linux
-   system tray, starting at login (the default answer is yes). Skipped on Linux
-   without a desktop session, in CI and in containers.
+   system tray, starting at login (the default answer is yes). Skipped over
+   SSH, in CI, in containers, in WSL and on Linux without a display.
 5. Asks whether agents should give shorter answers, and whether your saved
    memories should be given to them automatically.
 6. Optionally adds shell aliases, so typing `claude` runs `siftctx wrap claude`
@@ -408,15 +409,20 @@ tokens, `[input, cache read]`); the dashboard lists models without a price:
 On macOS the menu bar shows today's tokens saved (`siftctx setup` turns it on;
 `siftctx tray --install` / `--uninstall` on its own);
 clicking it opens a panel with an hourly chart, this session, all-time tokens
-and the tools that saved most; right-click for the menu. On Windows and Linux
-the tray icon itself shows today's figure (`6.7M`), its tooltip has the
-details, and clicking it (on Linux: choosing **Show details** from its menu)
-opens the same panel in a small window (Edge or Chrome in app mode, otherwise
-your browser). Windows 11 hides new tray icons
-under the **^** arrow; to keep it visible, turn Siftctx on in Settings →
-Personalization → Taskbar → Other system tray icons. On Linux it starts at
-login through `~/.config/autostart/siftctx-tray.desktop`; GNOME shows tray
-icons only with the AppIndicator extension (on by default in Ubuntu).
+and the tools that saved most; right-click for the menu. On Windows the tray
+icon itself shows today's figure (`6.7M`), its tooltip has the details,
+clicking it opens the same panel in a small window (Edge or Chrome in app mode,
+otherwise your browser) and right-clicking opens the menu. Windows 11 hides new
+tray icons under the **^** arrow; to keep it visible, turn Siftctx on in
+Settings → Personalization → Taskbar → Other system tray icons.
+
+On Linux the icon also shows today's figure and clicking it opens the panel,
+but with a pip or uv install it uses pystray's plain X11 backend, which has no
+menu: quit it with `siftctx tray --uninstall`. Usage-limit alerts appear only if
+`notify-send` is installed. It starts at login through
+`~/.config/autostart/siftctx-tray.desktop`. Plain GNOME shows tray icons only
+with the AppIndicator extension (Ubuntu has it on by default). `siftctx setup`
+doesn't add the icon over SSH, in WSL, in containers or without a display.
 
 When a Claude plan's 5-hour or weekly limit reaches 80% or 95%, or is hit, the
 tray shows a desktop notification once, and the dashboard, the panel and the

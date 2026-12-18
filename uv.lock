@@ -2608,9 +2608,6 @@ dev = [
 embeddings = [
     { name = "fastembed" },
 ]
-images = [
-    { name = "pillow" },
-]
 mcp = [
     { name = "mcp" },
 ]
@@ -2633,7 +2630,6 @@ requires-dist = [
     { name = "pillow", specifier = ">=13" },
     { name = "pillow", marker = "extra == 'all'", specifier = ">=13" },
     { name = "pillow", marker = "extra == 'dev'", specifier = ">=13" },
-    { name = "pillow", marker = "extra == 'images'", specifier = ">=13" },
     { name = "pyobjc-framework-webkit", marker = "sys_platform == 'darwin'", specifier = ">=10" },
     { name = "pystray", specifier = ">=0.19" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8" },

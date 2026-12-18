@@ -9,6 +9,17 @@ import pytest
 
 from siftctx import connect, mcp_install, oscompat, service, setup, tray
 
+ENV = ("CI", "DISPLAY", "WAYLAND_DISPLAY", "SSH_CONNECTION", "SSH_TTY")
+WSL_ENV = ("WSL_DISTRO_NAME", "WSL_INTEROP")
+
+
+def _local_desktop_env(monkeypatch):
+    """A machine that isn't CI, SSH, a container or WSL, whatever runs the tests."""
+    for var in ENV + WSL_ENV:
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(tray, "_in_container", lambda: False)
+    monkeypatch.setattr(tray, "_proc_version", lambda: "Linux version 6.8.0-generic")
+
 
 @pytest.fixture
 def quiet_setup(monkeypatch):
@@ -16,9 +27,7 @@ def quiet_setup(monkeypatch):
     calls: list[tuple[str, int | None]] = []
     monkeypatch.setattr(setup, "detect", lambda: ([], []))
     monkeypatch.setattr(setup, "shell_rcs", lambda: [])
-    monkeypatch.setattr(tray, "_in_container", lambda: False)
-    for var in ("CI", "DISPLAY", "WAYLAND_DISPLAY"):
-        monkeypatch.delenv(var, raising=False)
+    _local_desktop_env(monkeypatch)
 
     def install(port):
         calls.append(("install", port))
@@ -74,6 +83,48 @@ def test_setup_skips_the_tray_in_ci_and_containers(quiet_setup, monkeypatch):
     assert quiet_setup == []
 
 
+def test_setup_numbers_the_steps_it_shows(quiet_setup, monkeypatch, capsys):
+    """Headless Linux, no agents: the tools and tray steps are hidden, no gaps."""
+    monkeypatch.setattr(sys, "platform", "linux")
+    setup.run(yes=True)
+    out = capsys.readouterr().out
+    for title in ("1. Agents on this machine", "2. Always on", "3. Preferences"):
+        assert title in out
+    assert "4. " not in out
+
+
+@pytest.mark.parametrize(
+    "platform,var", [("darwin", "SSH_CONNECTION"), ("win32", "SSH_TTY"), ("linux", "SSH_TTY")]
+)
+def test_setup_skips_the_tray_over_ssh(quiet_setup, monkeypatch, platform, var):
+    monkeypatch.setattr(sys, "platform", platform)
+    monkeypatch.setenv("DISPLAY", "localhost:10.0")  # X forwarding
+    monkeypatch.setenv(var, "10.0.0.2 51000 10.0.0.1 22")
+    setup.run(yes=True)
+    assert quiet_setup == []
+
+
+@pytest.mark.parametrize("var", WSL_ENV)
+def test_no_desktop_session_in_wsl(monkeypatch, var):
+    _local_desktop_env(monkeypatch)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv("DISPLAY", ":0")  # WSLg sets both
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+    assert tray.desktop_session()
+    monkeypatch.setenv(var, "Ubuntu")
+    assert not tray.desktop_session()
+
+
+def test_no_desktop_session_in_wsl_by_kernel(monkeypatch):
+    _local_desktop_env(monkeypatch)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setenv("DISPLAY", ":0")
+    monkeypatch.setattr(
+        tray, "_proc_version", lambda: "Linux version 5.15.167.4-microsoft-standard-WSL2"
+    )
+    assert not tray.desktop_session()
+
+
 def test_setup_continues_when_the_tray_fails(quiet_setup, monkeypatch, capsys):
     monkeypatch.setattr(sys, "platform", "win32")
 
@@ -99,8 +150,7 @@ def test_setup_undo_removes_the_tray(quiet_setup, monkeypatch):
 def fake_linux(monkeypatch, tmp_path):
     started: list[list[str]] = []
     monkeypatch.setattr(sys, "platform", "linux")
-    monkeypatch.setattr(tray, "_in_container", lambda: False)
-    monkeypatch.delenv("CI", raising=False)
+    _local_desktop_env(monkeypatch)
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setattr(oscompat, "pythonw", lambda: "/home/a b/.venv/bin/python")
@@ -127,6 +177,39 @@ def test_tray_login_item_without_a_display(fake_linux, monkeypatch, tmp_path):
     monkeypatch.delenv("DISPLAY")
     assert "next desktop login" in tray.install_login_item(8787)
     assert tray.login_item_installed() and fake_linux == []
+
+
+@pytest.fixture
+def no_pystray_import(monkeypatch):
+    """Records any `import pystray`: inside the proxy that would connect to the display."""
+    import builtins
+
+    imported: list[str] = []
+    real = builtins.__import__
+
+    def spy(name, *args, **kwargs):
+        if name.split(".")[0] == "pystray":
+            imported.append(name)
+        return real(name, *args, **kwargs)
+
+    monkeypatch.delitem(sys.modules, "pystray", raising=False)
+    monkeypatch.setattr(builtins, "__import__", spy)
+    return imported
+
+
+def test_linux_install_does_not_import_pystray(fake_linux, monkeypatch, no_pystray_import):
+    monkeypatch.delitem(sys.modules, "pystray", raising=False)
+    assert "starts at login" in tray.install_login_item(8787)
+    assert no_pystray_import == [] and "pystray" not in sys.modules
+
+
+def test_windows_install_does_not_import_pystray(monkeypatch, no_pystray_import):
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(oscompat, "set_login_item", lambda name, args: "")
+    monkeypatch.setattr(oscompat, "start_background", lambda args: 1)
+    monkeypatch.setattr(oscompat, "stop_background", lambda name: False)
+    assert "starts at login" in tray.install_login_item(8787)
+    assert no_pystray_import == [] and "pystray" not in sys.modules
 
 
 def test_desktop_exec_escapes():

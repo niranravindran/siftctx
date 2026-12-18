@@ -10,7 +10,7 @@ Every key is optional. Example:
     budget_tokens = 0         # >0: compress harder once a request is this big
     protected_tools = ["MyExactTool"]   # added to the built-in list
     prose_model = ""          # "llmlingua" to use LLMLingua-2 (needs the package)
-    images = true             # downscale big images (needs Pillow)
+    images = true             # downscale big images (Pillow comes with siftctx)
     image_max_edge = 1568
 
     [retrieval]

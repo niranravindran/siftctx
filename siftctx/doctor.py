@@ -22,13 +22,13 @@ class Check:
     detail: str
 
 
+# Pillow and pystray are in the base install; only older installs can lack them.
 OPTIONAL = {
     "mcp": ("retrieval and memory tools for agents", "siftctx[mcp]"),
     "tiktoken": ("exact token counts (otherwise estimated)", "siftctx[tokens]"),
-    "PIL": ("image compression", "siftctx[images]"),
+    "PIL": ("image compression", "reinstall siftctx"),
     "fastembed": ("semantic search over originals", "siftctx[embeddings]"),
     "llmlingua": ("model-based prose compression", "siftctx[prose]"),
-    # In the base install now; only older installs can lack it.
     "pystray": ("tray icon", "reinstall siftctx"),
 }
 

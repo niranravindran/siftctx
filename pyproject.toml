@@ -36,7 +36,7 @@ dependencies = [
 [project.optional-dependencies]
 mcp = ["mcp>=1.2"]
 tokens = ["tiktoken>=0.7"]
-images = ["pillow>=13"]
+images = []  # Pillow is in the base install; kept so `siftctx[images]` resolves
 embeddings = ["fastembed>=0.3"]
 prose = ["llmlingua>=0.2"]
 # The tray dependencies are in the base install now; kept so `siftctx[tray]` resolves.
