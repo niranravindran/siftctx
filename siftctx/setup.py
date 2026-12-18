@@ -3,8 +3,9 @@
 Finds the coding agents on this machine and offers, one question at a time, to:
   1. register Siftctx's tools (retrieve, search, memory) with each agent,
   2. keep the proxy running in the background,
-  3. turn on concise answers and shared memories,
-  4. add shell aliases so `claude`, `codex`, … always run through Siftctx.
+  3. show today's savings in the menu bar or system tray, starting at login,
+  4. turn on concise answers and shared memories,
+  5. add shell aliases so `claude`, `codex`, … always run through Siftctx.
 Every change can be undone (`siftctx setup --undo`).
 """
 
@@ -17,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from siftctx import config, mcp_install, service, ui
+from siftctx import config, mcp_install, service, tray, ui
 
 WRAPPABLE = {
     "claude": "Claude Code",
@@ -254,7 +255,18 @@ def run(yes: bool = False, port: int = 8787) -> int:
         except SystemExit as exc:
             ui.warn(str(exc))
 
-    ui.step("4. Preferences")
+    if tray.desktop_session():
+        where = "menu bar" if sys.platform == "darwin" else "system tray"
+        ui.step(f"4. Savings in the {where}")
+        print(ui.dim(f"   An icon in the {where} with today's tokens saved, starting at login."))
+        if ui.ask(f"Show it in the {where}?", True, assume):
+            try:
+                ui.ok(tray.install_login_item(port))
+            except (SystemExit, OSError, subprocess.SubprocessError) as exc:
+                ui.warn(f"Couldn't set up the tray icon: {exc}")
+                print(ui.dim("   Try again later with `siftctx tray --install`."))
+
+    ui.step("5. Preferences")
     updates: dict[str, dict] = {"steering": {}}
     updates["steering"]["concise"] = ui.ask(
         "Ask agents for shorter answers (saves output tokens)?", False, False if yes else None
@@ -267,7 +279,7 @@ def run(yes: bool = False, port: int = 8787) -> int:
 
     rcs = shell_rcs()
     if wrappable and rcs:
-        ui.step("5. Shortcuts")
+        ui.step("6. Shortcuts")
         names = ", ".join(wrappable)
         where = " and ".join(str(r) for r in rcs)
         print(
@@ -316,6 +328,12 @@ def undo() -> int:
         except SystemExit:
             pass
     ui.ok(f"Background service: {service.uninstall()}")
+    try:
+        msg = tray.uninstall_login_item()
+        if "wasn't" not in msg:
+            ui.ok(msg)
+    except (SystemExit, OSError, subprocess.SubprocessError) as exc:
+        ui.warn(f"Tray icon: {exc}")
     for rc in remove_aliases():
         ui.ok(f"Removed shortcuts from {rc}")
     print(ui.dim("Your saved memories, history and config were kept (in ~/.siftctx)."))

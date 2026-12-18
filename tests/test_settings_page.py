@@ -85,7 +85,7 @@ def fake(monkeypatch):
     monkeypatch.setattr(tray, "install_login_item", lambda port: st.update(tray=True) or "tray")
 
     def no_tray():
-        raise SystemExit("The tray icon needs the 'tray' extra")
+        raise SystemExit("The tray icon needs pystray")
 
     monkeypatch.setattr(tray, "uninstall_login_item", no_tray)
     monkeypatch.setattr(connections, "_statusline_state", lambda: "off")

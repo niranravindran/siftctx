@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- The menu-bar / system-tray icon comes with every install: pystray, Pillow
+  and (on macOS) PyObjC's WebKit are now regular dependencies, and the `tray`
+  extra is an empty alias so `siftctx[tray]` still installs. They're imported
+  only when the tray starts, so the proxy and the Docker image don't need a
+  display. `siftctx setup` has a new step that starts the icon now and at login
+  (default yes) on macOS, Windows, and Linux with `DISPLAY` or
+  `WAYLAND_DISPLAY` set; it's skipped in CI and in containers, and a failure
+  only warns. `siftctx setup --undo` removes it.
+- Linux: `siftctx tray --install` starts the tray at login through
+  `~/.config/autostart/siftctx-tray.desktop` (it used to be macOS and Windows
+  only), and the dashboard's Settings can turn it on and off there too.
 - Less time added per request, with byte-identical output. On a simulated
   60-turn session (Anthropic format, M1 Pro, median of `process_request`
   including store writes), a request whose history was already compressed
