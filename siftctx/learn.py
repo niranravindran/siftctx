@@ -8,7 +8,8 @@ to shared memory so every agent follows them from then on. Nothing is written
 to your files without that command.
 
 Concise mode: with `[steering] concise = true`, a short instruction asking for
-brief answers is added to the system prompt, to cut output tokens.
+shorter prose replies is appended to the system prompt, to cut output tokens.
+It is the same text on every request and is never added twice.
 """
 
 from __future__ import annotations
@@ -19,9 +20,11 @@ from pathlib import Path
 
 from siftctx.store import Store, default_store
 
+# Fixed text, identical on every request, so the provider's prompt cache keeps hitting.
+# It only asks for shorter prose; code, commands and tool calls must stay complete.
 CONCISE_INSTRUCTION = (
-    "Be concise: answer directly, skip preamble and recaps, and don't repeat code or "
-    "output the user can already see unless asked."
+    "Keep prose replies concise: no preamble, no recap of what you just did, no "
+    "restating the question. Code, commands and tool calls are unaffected; write them in full."
 )
 
 _CORRECTION = re.compile(

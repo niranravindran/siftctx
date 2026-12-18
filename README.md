@@ -409,6 +409,24 @@ siftctx learn --apply CLAUDE.md    # add them to an instructions file
 siftctx learn --to-memory          # or save them as shared memories
 ```
 
+### Shorter replies
+
+Output tokens cost several times as much as input tokens (five times on
+Anthropic's price list). Turn on **Ask agents for shorter answers** (dashboard
+Settings, `siftctx setup`, or `concise = true` under `[steering]`) and Siftctx
+appends one fixed instruction to the system prompt of every request (Anthropic `system`, OpenAI Chat
+system/developer message, OpenAI Responses `instructions`, Gemini
+`systemInstruction`):
+
+> Keep prose replies concise: no preamble, no recap of what you just did, no
+> restating the question. Code, commands and tool calls are unaffected; write
+> them in full.
+
+It's the same text on every request, so prompt caching keeps working, and it is
+never added twice. User messages, tool results and `max_tokens` are left alone.
+Off by default. How much it saves is untested: `siftctx bench` measures input
+compression only.
+
 ### Session notes
 
 Off by default. Turn it on with `siftctx sessions on` (or in the dashboard's

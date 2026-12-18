@@ -85,8 +85,9 @@ GROUPS = {
 HELP = {
     "limits": "A desktop notification at 80% and 95% of a 5-hour or weekly limit, and when "
     "one is reached, so you can switch accounts in time. Shown by the menu-bar or tray icon.",
-    "concise": "Adds a short instruction asking for brief answers. Fewer output tokens; "
-    "answers get terser.",
+    "concise": "Adds one fixed instruction to the system prompt asking for shorter prose "
+    "replies. Code, commands and tool calls are unaffected. Aims to cut output tokens; "
+    "the saving isn't measured.",
     "inject_memories": "Adds your saved memories for the project to each conversation, so "
     "agents follow your decisions without being told again. Sent to the model provider.",
     "detect_corrections": "Spots messages like “don't use mocks here” and lists them under "

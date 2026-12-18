@@ -74,3 +74,149 @@ def test_other_paths_pass_through_and_bad_json_untouched():
 def test_health():
     client, _ = make_client()
     assert client.get("/siftctx/health").json()["service"] == "siftctx"
+
+
+# Shorter replies (`[steering] concise`): one fixed instruction appended to the system prompt.
+
+
+def _concise_client(enabled=True):
+    from siftctx import config
+
+    seen = []
+
+    def upstream(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, stream=httpx.ByteStream(b"{}"))
+
+    cfg = config.Config(steering={"concise": True}) if enabled else config.Config()
+    app = build_app(store=default_store(), transport=httpx.MockTransport(upstream), cfg=cfg)
+    return TestClient(app, base_url="http://127.0.0.1"), seen
+
+
+_USER = [{"role": "user", "content": "hi"}]
+_CONCISE_BODIES = {
+    "anthropic-string": ("/v1/messages", {"model": "c", "system": "Base.", "messages": _USER}),
+    "anthropic-blocks": (
+        "/v1/messages",
+        {
+            "model": "c",
+            "system": [{"type": "text", "text": "Base.", "cache_control": {"type": "ephemeral"}}],
+            "messages": _USER,
+        },
+    ),
+    "chat": (
+        "/v1/chat/completions",
+        {"model": "g", "messages": [{"role": "system", "content": "Base."}, *_USER]},
+    ),
+    "chat-developer-parts": (
+        "/v1/chat/completions",
+        {
+            "model": "g",
+            "messages": [{"role": "developer", "content": [{"type": "text", "text": "Base."}]}]
+            + _USER,
+        },
+    ),
+    "responses": (
+        "/v1/responses",
+        {"model": "g", "instructions": "Base.", "input": [{"role": "user", "content": "hi"}]},
+    ),
+    "gemini": (
+        "/gemini/v1beta/models/x:generateContent",
+        {
+            "systemInstruction": {"parts": [{"text": "Base."}]},
+            "contents": [{"role": "user", "parts": [{"text": "hi"}]}],
+        },
+    ),
+    "gemini-snake-case": (
+        "/gemini/v1beta/models/x:generateContent",
+        {
+            "system_instruction": {"parts": [{"text": "Base."}]},
+            "contents": [{"role": "user", "parts": [{"text": "hi"}]}],
+        },
+    ),
+}
+
+
+def _system_text(kind: str, body: dict) -> str:
+    if kind.startswith("anthropic"):
+        return json.dumps(body["system"])
+    if kind.startswith("chat"):
+        return json.dumps([m for m in body["messages"] if m["role"] in ("system", "developer")])
+    if kind == "responses":
+        return body["instructions"]
+    return json.dumps(body.get("systemInstruction")) + json.dumps(body.get("system_instruction"))
+
+
+def _post(client, kind, body):
+    path, _ = _CONCISE_BODIES[kind]
+    headers = {"anthropic-version": "2023-06-01"} if kind.startswith("anthropic") else {}
+    client.post(path, json=body, headers=headers)
+
+
+def test_concise_instruction_keeps_code_whole():
+    from siftctx import learn
+
+    assert "Code, commands and tool calls are unaffected" in learn.CONCISE_INSTRUCTION
+
+
+def test_concise_appended_once_per_format_and_idempotent():
+    import copy
+
+    from siftctx import learn
+
+    expected = json.dumps(learn.CONCISE_INSTRUCTION)[1:-1]  # as it appears in JSON
+    for kind, (_, body) in _CONCISE_BODIES.items():
+        client, seen = _concise_client()
+        _post(client, kind, copy.deepcopy(body))
+        first = seen[-1]
+        text = _system_text(kind, first)
+        assert "Base." in text and text.count(expected) == 1, kind
+        assert text.index("Base.") < text.index(expected), kind  # appended, not prepended
+        # The user's message is untouched.
+        key = next(k for k in ("messages", "input", "contents") if k in body)
+        user = [m for m in first[key] if m.get("role") == "user"]
+        assert user == [m for m in body[key] if m.get("role") == "user"], kind
+        # A request that already carries the instruction is forwarded unchanged.
+        _post(client, kind, copy.deepcopy(first))
+        assert seen[-1] == first, kind
+        if kind.startswith("chat"):  # added to the existing message, not a second one
+            roles = [m["role"] for m in first["messages"]]
+            assert roles.count("system") + roles.count("developer") == 1, kind
+
+
+def test_concise_no_leading_blank_lines_without_instructions():
+    from siftctx import learn
+
+    client, seen = _concise_client()
+    client.post("/v1/responses", json={"model": "g", "input": [{"role": "user", "content": "hi"}]})
+    assert seen[-1]["instructions"] == learn.CONCISE_INSTRUCTION
+    client.post(
+        "/v1/chat/completions",
+        json={"model": "g", "messages": [{"role": "system", "content": ""}, *_USER]},
+    )
+    assert seen[-1]["messages"][0]["content"] == learn.CONCISE_INSTRUCTION
+
+
+def test_concise_off_by_default():
+    import copy
+
+    for kind, (_, body) in _CONCISE_BODIES.items():
+        client, seen = _concise_client(enabled=False)
+        _post(client, kind, copy.deepcopy(body))
+        assert seen[-1] == body, kind
+
+
+def test_concise_deterministic_for_prompt_cache():
+    import copy
+
+    for kind, (_, body) in _CONCISE_BODIES.items():
+        client, seen = _concise_client()
+        for _ in range(3):
+            _post(client, kind, copy.deepcopy(body))
+        assert seen[0] == seen[1] == seen[2], kind
+        # A later turn (more messages, same system prompt) gets the same system prompt.
+        later = copy.deepcopy(body)
+        key = next(k for k in ("messages", "input", "contents") if k in later)
+        later[key] = later[key] + copy.deepcopy(later[key][-1:])
+        _post(client, kind, later)
+        assert _system_text(kind, seen[-1]) == _system_text(kind, seen[0]), kind
