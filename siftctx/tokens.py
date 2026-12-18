@@ -26,11 +26,17 @@ _LONG_MAX = 8192  # long strings remembered per generation (at most twice this i
 # but plain dict lookups, and we can tell what is missing before counting it.
 _long_new: dict[str, int] = {}
 _long_old: dict[str, int] = {}
+# Writers take the lock; readers (`_cached_long`) don't. That relies on the GIL:
+# dict.get and dict.update with str keys run no Python code, so each is atomic,
+# and full generations are swapped for new dicts rather than cleared in place.
+# A reader may miss a count just being added (and count again), never get a
+# wrong one. A free-threaded (no-GIL) build would need the lock on reads too.
 _long_lock = threading.Lock()
 # Counting a long conversation from scratch (first request after a restart) is
 # spread over threads above this many characters; tiktoken releases the GIL.
 _PARALLEL_CHARS = 100_000
 _pool: ThreadPoolExecutor | None = None
+_pool_lock = threading.Lock()
 
 
 def count_text(text: str) -> int:
@@ -94,8 +100,9 @@ def _count_all(pending: list[str]) -> dict[str, int]:
     if total < _PARALLEL_CHARS or len(unique) < 2 or workers < 2 or _encoder() is None:
         return dict(zip(unique, _count_many(unique), strict=True))
     global _pool
-    if _pool is None:
-        _pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="siftctx-count")
+    with _pool_lock:  # two cold requests at once must not each start a pool
+        if _pool is None:
+            _pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="siftctx-count")
     # Largest first into the least loaded bucket, so the threads finish together.
     buckets: list[list[str]] = [[] for _ in range(workers)]
     loads = [0] * workers

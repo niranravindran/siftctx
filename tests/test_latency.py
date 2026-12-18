@@ -322,6 +322,46 @@ def test_parallel_counting_gives_the_same_numbers(monkeypatch):
     assert tokens.count_messages(msgs) == serial  # and from the cache
 
 
+def test_concurrent_cold_counts_create_one_thread_pool(monkeypatch):
+    """Two requests counting at once after a restart must not each start a pool."""
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    made = []
+
+    class SlowPool(ThreadPoolExecutor):
+        def __init__(self, *a, **kw):
+            made.append(self)
+            time.sleep(0.05)  # widen the window between "no pool yet" and creating it
+            super().__init__(*a, **kw)
+
+    class Enc:
+        def encode(self, text, disallowed_special=()):
+            return text.split()
+
+    monkeypatch.setattr(tokens, "_encoder", lambda: Enc())
+    monkeypatch.setattr(tokens, "ThreadPoolExecutor", SlowPool)
+    monkeypatch.setattr(tokens, "_pool", None)
+    monkeypatch.setattr(tokens.os, "cpu_count", lambda: 4)
+    monkeypatch.setattr(tokens, "_PARALLEL_CHARS", 0)
+    start = threading.Barrier(4)
+
+    def count(n):
+        start.wait()
+        tokens._count_all([f"{n} {i} " + "x " * 50 for i in range(8)])
+
+    threads = [threading.Thread(target=count, args=(n,)) for n in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    try:
+        assert len(made) == 1
+    finally:
+        for pool in made:
+            pool.shutdown()
+
+
 def test_token_cache_stays_bounded(monkeypatch):
     monkeypatch.setattr(tokens, "_LONG_MAX", 10)
     tokens.clear_cache()

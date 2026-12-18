@@ -51,7 +51,8 @@
   with `--settings`.
 - Fix: with Codex 0.172's script-based tool calls, a `siftctx_retrieve` result
   was compressed again, so the original never came back in full. Results of
-  scripts that call a protected tool are now left alone.
+  scripts that call a protected tool are now left alone, and a script that
+  calls an edit tool counts as changing files for repeated-read detection.
 - Fix: Codex requests showed 0 input and output tokens on the dashboard: the
   ChatGPT backend's per-tool counts were read instead of the totals.
 - Docs: base URL settings for Cline, Roo Code, Kilo Code and Continue, and

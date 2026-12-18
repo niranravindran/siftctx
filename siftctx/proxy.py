@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 from importlib import resources
 
@@ -278,11 +279,11 @@ def build_app(
 
     @contextlib.asynccontextmanager
     async def lifespan(_app):
-        # Load the tokenizer now (~70 ms) rather than on the first request.
-        warm = asyncio.get_running_loop().run_in_executor(None, tokens._encoder)
+        # Load the tokenizer now (~70 ms) rather than on the first request. A
+        # daemon thread nobody waits for: offline, fetching the encoding can hang,
+        # and that must not hold up shutdown (the default executor is joined).
+        threading.Thread(target=tokens._encoder, name="siftctx-warm-tokenizer", daemon=True).start()
         yield
-        with contextlib.suppress(Exception):
-            await warm
         await client.aclose()
 
     routes = dashboard_routes(store, on_change=None if fixed else reload) + [

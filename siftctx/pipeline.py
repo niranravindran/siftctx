@@ -80,6 +80,7 @@ EDIT_WORDS = ("edit", "write", "patch", "replace", "create")
 # Shared tool descriptions shorter than this are left alone.
 SHARED_DESCRIPTION_MIN_CHARS = 400
 RETRIEVE_TOOL = "siftctx_retrieve"
+CODE_MODE_TOOL = "exec"  # Codex code mode: one freeform tool whose script calls the rest
 _CODE_MODE_CALL = re.compile(r"\btools\.([A-Za-z0-9_]+)\s*\(")
 MEMORY_TOOLS = ("siftctx_memory", "siftctx_search", "siftctx_sessions")
 
@@ -406,10 +407,13 @@ class _Walker:
             elif kind.endswith("_call") and item.get("call_id"):
                 name = item.get("name") or kind.removesuffix("_call")
                 args = next((item[k] for k in ("arguments", "input", "action") if k in item), None)
-                script = item.get("input")
+                # Only Codex's code-mode tool runs a script; other freeform tools
+                # (apply_patch) send text that merely may contain `tools.x(`.
+                script = item.get("input") if name == CODE_MODE_TOOL else None
                 if isinstance(script, str):
-                    name = self._code_mode_tool(name, script)
-                self._note_call(item["call_id"], name, args)
+                    self._note_script(item["call_id"], self._code_mode_tool(name, script), script)
+                else:
+                    self._note_call(item["call_id"], name, args)
             elif kind.endswith("_call_output") and "output" in item:
                 call_id = item.get("call_id", "")
                 name = self.tool_names.get(call_id)
@@ -459,15 +463,29 @@ class _Walker:
             self.read_calls[call_id] = (_path_of(parsed), len(self.edit_log))
             return
         text = parsed if isinstance(parsed, str) else json.dumps(parsed, ensure_ascii=False)
-        short = (name or "").rsplit("__", 1)[-1]
-        edits = short in DEFAULT_PROTECTED_TOOLS or any(w in short.lower() for w in EDIT_WORDS)
         # An edit whose arguments don't name a file could have changed any file.
         unknown = (
-            edits
+            self._edits(name)
             and not (isinstance(parsed, dict) and _path_of(parsed))
             and (not isinstance(parsed, str) or not parsed.strip())
         )
         self.edit_log.append(None if unknown else text)
+
+    def _note_script(self, call_id: str, name: str, script: str) -> None:
+        """A code-mode script. Its reads have no path we can trust, so it never
+        counts as a read; if it calls any edit tool, the target may be built at
+        run time (`tools.apply_patch(p)`), so it counts as touching every file."""
+        self.tool_names[call_id] = name
+        if not self.counting or not self.s.dedupe_reads:
+            return
+        edits = any(self._edits(c) for c in _CODE_MODE_CALL.findall(script))
+        self.edit_log.append(None if edits else script)
+
+    def _edits(self, name: str | None) -> bool:
+        if not name or self._old_read(name):
+            return False
+        short = name.rsplit("__", 1)[-1]
+        return short in DEFAULT_PROTECTED_TOOLS or any(w in short.lower() for w in EDIT_WORDS)
 
     def _note_gemini_call(self, fc: dict[str, Any]) -> None:
         # Gemini pairs calls and responses by id when given, otherwise by name and order.
@@ -501,7 +519,9 @@ class _Walker:
         text = _read_text(content)
         if text is None or text.startswith("[siftctx"):
             return
-        key = (path, ref_for(json.dumps(content, ensure_ascii=False)))
+        # Keyed on the file text: block fields such as cache_control don't make
+        # a read different.
+        key = (path, ref_for(text))
         head = self.read_heads.get(key)
         if head is not None:
             first, edits_then = head
@@ -549,6 +569,17 @@ class _Walker:
         )
         if isinstance(content, dict):  # Gemini functionResponse.response must stay an object
             return {next(iter(content)) if len(content) == 1 else "output": marker}
+        if isinstance(content, list):
+            # One block, keeping the blocks' other fields (cache_control): dropping
+            # a cache breakpoint would change what the provider caches.
+            fields = [p for p in content if isinstance(p, dict)]
+            if not fields:
+                return [marker]
+            block = {"type": fields[0].get("type", "text")}
+            for p in fields:
+                block.update((k, v) for k, v in p.items() if k not in ("type", "text"))
+            block["text"] = marker
+            return [block]
         return marker
 
     def _protected(self, tool: str | None) -> bool:
@@ -565,10 +596,18 @@ class _Walker:
     def _code_mode_tool(self, name: str, script: str) -> str:
         """Codex's code mode sends one freeform `exec` tool whose script calls the
         real tools (`tools.apply_patch(...)`, `tools.mcp__siftctx__siftctx_retrieve(...)`).
-        If the script calls a protected tool, protect the whole result."""
-        for called in _CODE_MODE_CALL.findall(script):
-            if self._protected(called):
-                return called
+        If the script calls a protected tool, protect the whole result, by the
+        most protective tool it calls: retrieve/memory, then edits, then reads
+        (aggressive mode compresses stale reads, never the others)."""
+        protected = [c for c in _CODE_MODE_CALL.findall(script) if self._protected(c)]
+        for wanted in (
+            lambda c: RETRIEVE_TOOL in c or any(m in c for m in MEMORY_TOOLS),
+            lambda c: not self._old_read(c),
+            lambda c: True,
+        ):
+            found = next((c for c in protected if wanted(c)), None)
+            if found:
+                return found
         return name
 
     def _tool_result(self, content: Any, tool: str | None, call_id: str | None = None) -> Any:
@@ -825,9 +864,12 @@ def dedupe_tools(tools: Any, settings: Settings | None = None) -> tuple[list[Any
                         unique.append(decl)
                 if len(unique) != len(decls):
                     changed = True
-                    if not unique and len(tool) == 1:
-                        continue
-                    tool[field_name] = unique
+                    if not unique:  # Gemini rejects an empty declarations list
+                        if len(tool) == 1:
+                            continue
+                        del tool[field_name]
+                    else:
+                        tool[field_name] = unique
             kept.append(tool)
         out = kept
     if settings.share_tool_descriptions:

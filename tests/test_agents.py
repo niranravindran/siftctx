@@ -7,9 +7,11 @@ from starlette.testclient import TestClient
 
 import siftctx.wrap as wrap
 from siftctx import compress_input
+from siftctx.pipeline import Settings
 from siftctx.proxy import build_app, route_for
 from siftctx.store import default_store
 from tests.test_compress import big_log
+from tests.test_features import py_source
 
 
 def responses_input(output, tool="shell"):
@@ -80,6 +82,109 @@ def test_codex_code_mode_apply_patch_protected():
     script = "const r = await tools.apply_patch(`*** Begin Patch`); text(r);"
     out = compress_input(code_mode_input(script, big_log())).messages[-1]["output"]
     assert out[1]["text"] == big_log()
+
+
+CODE_MODE_SETTINGS = (Settings(), Settings(aggressive=True, keep_fresh=2))
+
+
+def codex_session(calls, pad=0):
+    """Codex items: (kind, name, args or script, output) per call, then `pad` shell
+    results (with pad=4, in aggressive mode every call above is stale)."""
+    items = [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "x"}]}]
+    calls = list(calls) + [("function_call", "shell", "{}", "ok")] * pad
+    for i, (kind, name, args, output) in enumerate(calls):
+        field = "input" if kind == "custom_tool_call" else "arguments"
+        items.append({"type": kind, "name": name, "call_id": f"c{i}", field: args})
+        items.append({"type": f"{kind}_output", "call_id": f"c{i}", "output": output})
+    return items
+
+
+def out_of(items, i):
+    return items[2 + 2 * i]["output"]
+
+
+def codex_read(path):
+    return ("function_call", "read_file", json.dumps({"path": path}), py_source(80))
+
+
+def is_pointer(value):
+    return isinstance(value, str) and value.startswith("[siftctx ref=") and "earlier read" in value
+
+
+def check_edit_between_reads(script_call, settings):
+    """`script_call` between two identical reads of src/a.py: its own output
+    stays exact even when stale, and the later read is not turned into a pointer."""
+    calls = [codex_read("src/a.py"), script_call, codex_read("src/a.py")]
+    stale = compress_input(codex_session(calls, pad=4), settings).messages
+    assert out_of(stale, 1) == script_call[3]
+    fresh = compress_input(codex_session(calls), settings).messages
+    assert out_of(fresh, 2) == py_source(80)
+    # Control: with a harmless call in between, the later read does point back.
+    calls[1] = ("custom_tool_call", "exec", 'text(await tools.exec_command({cmd:"ls"}));', "ok")
+    assert is_pointer(out_of(compress_input(codex_session(calls), settings).messages, 2))
+
+
+@pytest.mark.parametrize("settings", CODE_MODE_SETTINGS)
+def test_codex_freeform_apply_patch_mentioning_tools_read_stays_exact(settings):
+    """Only the code-mode `exec` script is scanned for `tools.x(` calls; a patch
+    that happens to contain `tools.read(` is still an apply_patch."""
+    patch = (
+        "*** Begin Patch\n*** Update File: src/a.py\n"
+        "+data = await tools.read({path: 'x'})\n*** End Patch"
+    )
+    check_edit_between_reads(("custom_tool_call", "apply_patch", patch, big_log()), settings)
+
+
+@pytest.mark.parametrize("settings", CODE_MODE_SETTINGS)
+def test_codex_code_mode_read_then_patch_is_an_edit(settings):
+    script = (
+        'const b = await tools.read_file({path: "src/b.py"});\n'
+        'await tools.apply_patch("*** Begin Patch\\n*** Update File: src/a.py\\n...");\n'
+        "text(b);"
+    )
+    check_edit_between_reads(("custom_tool_call", "exec", script, big_log()), settings)
+
+
+@pytest.mark.parametrize("settings", CODE_MODE_SETTINGS)
+def test_codex_code_mode_patch_from_a_variable_blocks_later_dedupe(settings):
+    script = "const p = makePatch();\nconst r = await tools.apply_patch(p);\ntext(r);"
+    check_edit_between_reads(("custom_tool_call", "exec", script, big_log()), settings)
+
+
+@pytest.mark.parametrize("settings", CODE_MODE_SETTINGS)
+def test_codex_code_mode_read_and_retrieve_keeps_retrieved_text_exact(settings):
+    script = (
+        'const a = await tools.read_file({path: "src/a.py"});\n'
+        'const r = await tools.mcp__siftctx__siftctx_retrieve({ref: "abc"});\ntext(r);'
+    )
+    items = codex_session([("custom_tool_call", "exec", script, big_log())], pad=4)
+    assert out_of(compress_input(items, settings).messages, 0) == big_log()
+
+
+def test_shutdown_does_not_wait_for_a_stuck_tokenizer_warm_up(monkeypatch):
+    """Offline, loading tiktoken's encoding can hang; stopping the proxy must not."""
+    import threading
+    import time
+
+    from siftctx import tokens
+
+    release = threading.Event()
+    monkeypatch.setattr(tokens, "_encoder", lambda: release.wait(30))
+    app = build_app(store=default_store(), transport=httpx.MockTransport(lambda r: None))
+    done = threading.Event()
+
+    def run():
+        with TestClient(app):
+            pass
+        done.set()
+
+    started = time.monotonic()
+    threading.Thread(target=run, daemon=True).start()
+    try:
+        assert done.wait(5), "shutdown waited for the tokenizer"
+        assert time.monotonic() - started < 5
+    finally:
+        release.set()
 
 
 def test_codex_code_mode_shell_output_compressed():

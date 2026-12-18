@@ -137,6 +137,31 @@ def test_gemini_repeated_read_without_call_ids():
     assert set(later) == {"output"} and later["output"].startswith("[siftctx ref=")
 
 
+def blocks(cache_control=None):
+    block = {"type": "text", "text": source()}
+    if cache_control:
+        block["cache_control"] = cache_control
+    return [block]
+
+
+def test_repeated_read_keeps_cache_control_on_the_marker_block():
+    ephemeral = {"type": "ephemeral"}
+    msgs = anthropic([read(text=blocks(ephemeral)), read(text=blocks(ephemeral))])
+    out = compress(msgs).messages
+    assert result(out, 0) == blocks(ephemeral)
+    later = result(out, 1)
+    assert isinstance(later, list) and len(later) == 1
+    assert later[0]["cache_control"] == ephemeral and later[0]["type"] == "text"
+    assert is_pointer(later[0]["text"])
+
+
+def test_repeated_read_matches_on_text_not_block_fields():
+    """The same file text with a cache breakpoint on only one copy is still a repeat."""
+    msgs = anthropic([read(text=blocks()), read(text=blocks({"type": "ephemeral"}))])
+    later = result(compress(msgs).messages, 1)
+    assert is_pointer(later[0]["text"]) and later[0]["cache_control"] == {"type": "ephemeral"}
+
+
 # ---------------------------------------------------------------- when reads are kept
 
 
@@ -293,6 +318,18 @@ def test_exact_duplicate_tools_dropped_openai_chat_and_gemini():
     other = {"name": "r", "description": "R.", "parameters": {}}
     tools = [{"functionDeclarations": [decl, other]}, {"functionDeclarations": [dict(decl)]}]
     assert dedupe_tools(tools)[0] == [{"functionDeclarations": [decl, other]}]
+
+
+def test_gemini_tool_left_without_declarations_drops_the_empty_list():
+    """Gemini rejects an empty functionDeclarations; the tool's other keys stay."""
+    decl = {"name": "q", "description": LONG, "parameters": {}}
+    tools = [
+        {"functionDeclarations": [decl]},
+        {"functionDeclarations": [dict(decl)], "googleSearch": {}},
+    ]
+    new = dedupe_tools(tools)[0]
+    assert new == [{"functionDeclarations": [decl]}, {"googleSearch": {}}]
+    assert tools[1]["functionDeclarations"] == [decl]  # input untouched
 
 
 def test_tools_without_duplicates_untouched_and_switch_off():
