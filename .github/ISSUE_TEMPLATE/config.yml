@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Questions
+    url: https://github.com/niranravindran/siftctx/discussions
+    about: Ask how to set up or use Siftctx.
+  - name: "I use it with X"
+    url: https://github.com/niranravindran/siftctx/discussions
+    about: Tell us which agent or setup you run it with and how it went.

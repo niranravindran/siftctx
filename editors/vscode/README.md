@@ -1,7 +1,21 @@
 # Siftctx for VS Code
 
-Shows how much [Siftctx](https://github.com/niranravindran/siftctx) saved today
-in the editor's status bar:
+[Siftctx](https://github.com/niranravindran/siftctx) is a local proxy that
+compresses coding agents' tool output (logs, test runs, JSON, long files)
+before it reaches the model. This extension only shows its savings; it needs
+Siftctx itself installed and running.
+
+## Install Siftctx first
+
+Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
+
+```sh
+uv tool install "siftctx[all]"
+siftctx setup        # connects your agents; if you accept, keeps the proxy running
+```
+
+Then install this extension. It shows how much Siftctx saved today in the
+editor's status bar:
 
 ```
 siftctx · 4.8M tokens saved today

@@ -19,6 +19,11 @@ def _encoder():
         return None
 
 
+def exact() -> bool:
+    """True when counts come from tiktoken, False when they are chars/4 estimates."""
+    return _encoder() is not None
+
+
 _SHORT = 64  # strings up to this length: role names, ids, short replies
 _LONG_MAX = 8192  # long strings remembered per generation (at most twice this in all)
 # Counts of long strings, in two generations: a hit in the old one moves to the

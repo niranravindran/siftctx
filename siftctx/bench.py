@@ -23,7 +23,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from importlib import resources
 
+from siftctx import tokens
 from siftctx.pipeline import Settings, compress
+
+ESTIMATE_NOTE = (
+    "Token counts are estimates (chars/4). Install siftctx[all] for exact counts, as in the README."
+)
+
+
+def _print_estimate_note() -> None:
+    if not tokens.exact():
+        print(ESTIMATE_NOTE)
 
 
 @dataclass
@@ -638,6 +648,7 @@ def print_session(results: list[dict]) -> None:
         "share of what agents send, so overall savings are lower: `siftctx stats` shows yours.\n"
         "Tool output = only the results Siftctx compressed."
     )
+    _print_estimate_note()
 
 
 def print_table(results: list[dict]) -> None:
@@ -659,3 +670,4 @@ def print_table(results: list[dict]) -> None:
         "\nsynthetic = generated in the tool's format; real = captured from the tool,\n"
         "with paths and names scrubbed. Real savings depend on your tools' output."
     )
+    _print_estimate_note()

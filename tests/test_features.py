@@ -572,6 +572,44 @@ def test_bench_keeps_every_needle():
     ]
 
 
+def test_bench_says_when_token_counts_are_estimates(monkeypatch, capsys):
+    # Without tiktoken the numbers are chars/4 and don't match the README table.
+    from siftctx import tokens
+
+    results = [
+        {
+            "scenario": "Build log",
+            "source": "synthetic",
+            "tokens_before": 100,
+            "tokens_after": 10,
+            "saved_percent": 90.0,
+            "needle_kept": True,
+            "ms": 1.0,
+        }
+    ]
+    session = [
+        {
+            "mode": m,
+            "requests": 2,
+            "tokens_before": 100,
+            "tokens_after": 50,
+            "percent_saved": 50.0,
+            "tool_percent_saved": 60.0,
+        }
+        for m in ("standard", "aggressive")
+    ]
+    monkeypatch.setattr(tokens, "_encoder", lambda: None)
+    bench.print_table(results)
+    bench.print_session(session)
+    out = capsys.readouterr().out
+    assert out.count(bench.ESTIMATE_NOTE) == 2
+
+    monkeypatch.setattr(tokens, "_encoder", lambda: object())
+    bench.print_table(results)
+    bench.print_session(session)
+    assert "estimates" not in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("sc", bench.SCENARIOS, ids=lambda sc: sc.name)
 def test_bench_sample_keeps_failures(sc):
     # Failing test names, error lines and the odd one out survive compression,
