@@ -22,7 +22,7 @@ def _only_code(name):
 
 def test_vsix_has_the_manifest_and_files(tmp_path):
     path = editors.build_vsix(tmp_path)
-    pkg = json.loads((editors.source_dir() / "package.json").read_text())
+    pkg = json.loads((editors.source_dir() / "package.json").read_text(encoding="utf-8"))
     assert path.name == f"siftctx-{pkg['version']}.vsix"
     with zipfile.ZipFile(path) as z:
         names = set(z.namelist())
@@ -172,7 +172,7 @@ def test_files_cover_everything_the_manifest_and_code_load():
     import re
 
     src = _vscode_dir()
-    pkg = json.loads((src / "package.json").read_text())
+    pkg = json.loads((src / "package.json").read_text(encoding="utf-8"))
     needed = {pkg["main"].removeprefix("./"), pkg["icon"]}
     for box in pkg["contributes"]["viewsContainers"]["activitybar"]:
         needed.add(box["icon"])
@@ -180,7 +180,7 @@ def test_files_cover_everything_the_manifest_and_code_load():
         for step in walk["steps"]:
             needed.add(step["media"]["markdown"])
     for js in [n for n in editors.FILES if n.endswith(".js")]:
-        for dep in re.findall(r'require\("\./([^"]+)"\)', (src / js).read_text()):
+        for dep in re.findall(r'require\("\./([^"]+)"\)', (src / js).read_text(encoding="utf-8")):
             needed.add(dep if dep.endswith(".js") else dep + ".js")
     assert needed <= set(editors.FILES)
     assert all((src / n).exists() for n in editors.FILES)
@@ -189,7 +189,9 @@ def test_files_cover_everything_the_manifest_and_code_load():
 def test_wheel_ships_the_same_files_as_the_vsix():
     import tomllib
 
-    meta = tomllib.loads((_vscode_dir().parent.parent / "pyproject.toml").read_text())
+    meta = tomllib.loads(
+        (_vscode_dir().parent.parent / "pyproject.toml").read_text(encoding="utf-8")
+    )
     shipped = meta["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
     assert shipped == {f"editors/vscode/{n}": f"siftctx/vscode/{n}" for n in editors.FILES}
 
