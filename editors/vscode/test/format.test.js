@@ -34,7 +34,8 @@ const DATA = {
 // What a reader sees: no Markdown or HTML, to check line lengths.
 function visible(line) {
   return line
-    .replace(/<[^>]+>/g, "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/[<>]/g, "") // any leftover angle brackets: this only measures length
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\$\([a-z-]+\)/g, "*")
     .replace(/\\(.)/g, "$1")
