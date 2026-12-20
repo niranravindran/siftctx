@@ -1,8 +1,8 @@
 {
   "name": "siftctx",
   "displayName": "Siftctx",
-  "description": "Siftctx is a local proxy that compresses coding agents' tool output before it reaches the model. This extension shows its savings in the status bar and needs the siftctx proxy installed (see the README to install).",
-  "version": "0.3.1",
+  "description": "Siftctx is a local proxy that compresses coding agents' tool output before it reaches the model. This extension shows its savings, a setup checklist and help, and needs the siftctx proxy installed (see the README to install).",
+  "version": "0.4.0",
   "publisher": "siftctx",
   "license": "Apache-2.0",
   "icon": "icon.png",
@@ -27,29 +27,294 @@
     "llm",
     "savings"
   ],
+  "extensionKind": [
+    "workspace"
+  ],
   "main": "./extension.js",
   "activationEvents": [
     "onStartupFinished"
   ],
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "siftctx",
+          "title": "Siftctx",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "siftctx": [
+        {
+          "id": "siftctx.savings",
+          "name": "Savings"
+        },
+        {
+          "id": "siftctx.setup",
+          "name": "Setup"
+        },
+        {
+          "id": "siftctx.help",
+          "name": "Help"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "siftctx.savings",
+        "contents": "Siftctx isn't running on this computer, so there are no savings to show.\n[Open the setup checklist](command:siftctx.showSetup)",
+        "when": "!siftctx.running"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "siftctx.start",
+        "title": "Get started with Siftctx",
+        "description": "Install Siftctx, run its setup, connect your agents and see what it saves.",
+        "steps": [
+          {
+            "id": "install",
+            "title": "Install Siftctx",
+            "description": "Siftctx is a Python tool. Install it with uv.\n[Type the install command in a terminal](command:siftctx.installSiftctx)",
+            "media": {
+              "markdown": "media/install.md"
+            },
+            "completionEvents": [
+              "onContext:siftctx.installed"
+            ]
+          },
+          {
+            "id": "setup",
+            "title": "Run setup",
+            "description": "Setup asks a few questions: which agents to connect, whether to keep the proxy running, and more.\n[Type siftctx setup in a terminal](command:siftctx.runSetup)",
+            "media": {
+              "markdown": "media/setup.md"
+            },
+            "completionEvents": [
+              "onContext:siftctx.running"
+            ]
+          },
+          {
+            "id": "connect",
+            "title": "Connect your agents",
+            "description": "Send Claude Code or Codex sessions through Siftctx, including their editor extensions.\n[Connect an agent](command:siftctx.connectAgent)",
+            "media": {
+              "markdown": "media/connect.md"
+            },
+            "completionEvents": [
+              "onCommand:siftctx.connectAgent"
+            ]
+          },
+          {
+            "id": "dashboard",
+            "title": "Open the dashboard",
+            "description": "See tokens saved, sessions, memories and settings.\n[Open the dashboard](command:siftctx.openDashboard)",
+            "media": {
+              "markdown": "media/dashboard.md"
+            },
+            "completionEvents": [
+              "onCommand:siftctx.openDashboard"
+            ]
+          }
+        ]
+      }
+    ],
     "commands": [
       {
         "command": "siftctx.openDashboard",
-        "title": "Siftctx: Open dashboard"
+        "title": "Open dashboard",
+        "category": "Siftctx",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "siftctx.openDashboardInBrowser",
+        "title": "Open dashboard in browser",
+        "category": "Siftctx",
+        "icon": "$(link-external)"
       },
       {
         "command": "siftctx.refresh",
-        "title": "Siftctx: Refresh status"
+        "title": "Refresh",
+        "category": "Siftctx",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "siftctx.checkSetup",
+        "title": "Check agents and tools",
+        "category": "Siftctx",
+        "icon": "$(refresh)"
       },
       {
         "command": "siftctx.openSettings",
-        "title": "Siftctx: Open settings"
+        "title": "Open settings in the dashboard",
+        "category": "Siftctx"
       },
       {
         "command": "siftctx.openAccounts",
-        "title": "Siftctx: Switch account"
+        "title": "Switch account",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.showView",
+        "title": "Show side panel",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.showSetup",
+        "title": "Show setup checklist",
+        "category": "Siftctx",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "siftctx.connectAgent",
+        "title": "Connect an agent",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.disconnectAgent",
+        "title": "Disconnect an agent",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.toggleSettings",
+        "title": "Turn features on or off",
+        "category": "Siftctx",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "siftctx.searchMemory",
+        "title": "Search memories",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.recentSessions",
+        "title": "Recent sessions",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.searchOriginals",
+        "title": "Search stored tool output",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.retrieve",
+        "title": "Show a stored original by ref",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.doctor",
+        "title": "Run health check (doctor)",
+        "category": "Siftctx",
+        "icon": "$(pulse)"
+      },
+      {
+        "command": "siftctx.checkUpdate",
+        "title": "Check for update",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.help",
+        "title": "Get started (walkthrough)",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.installSiftctx",
+        "title": "Install Siftctx (type the command in a terminal)",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.runSetup",
+        "title": "Run setup (type the command in a terminal)",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.startProxy",
+        "title": "Start the proxy (type the command in a terminal)",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.paletteCommands",
+        "title": "Show all commands",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.item.run",
+        "title": "Run",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.item.copy",
+        "title": "Copy command",
+        "category": "Siftctx",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "siftctx.item.terminal",
+        "title": "Type in terminal",
+        "category": "Siftctx",
+        "icon": "$(terminal)"
       }
     ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "siftctx.item.run",
+          "when": "false"
+        },
+        {
+          "command": "siftctx.item.copy",
+          "when": "false"
+        },
+        {
+          "command": "siftctx.item.terminal",
+          "when": "false"
+        },
+        {
+          "command": "siftctx.paletteCommands",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "siftctx.refresh",
+          "when": "view == siftctx.savings",
+          "group": "navigation@9"
+        },
+        {
+          "command": "siftctx.openDashboard",
+          "when": "view == siftctx.savings",
+          "group": "navigation@1"
+        },
+        {
+          "command": "siftctx.toggleSettings",
+          "when": "view == siftctx.savings && siftctx.running",
+          "group": "navigation@2"
+        },
+        {
+          "command": "siftctx.doctor",
+          "when": "view == siftctx.setup && siftctx.running",
+          "group": "navigation@1"
+        },
+        {
+          "command": "siftctx.checkSetup",
+          "when": "view == siftctx.setup",
+          "group": "navigation@9"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "siftctx.item.copy",
+          "when": "viewItem =~ /cmd/",
+          "group": "inline@1"
+        },
+        {
+          "command": "siftctx.item.terminal",
+          "when": "viewItem =~ /cmd/",
+          "group": "inline@2"
+        }
+      ]
+    },
     "configuration": {
       "title": "Siftctx",
       "properties": {
@@ -67,13 +332,13 @@
           "minimum": 5,
           "maximum": 3600,
           "scope": "machine",
-          "description": "How often to update the status bar, in seconds."
+          "description": "How often to update the status bar and Savings view, in seconds."
         }
       }
     }
   },
   "scripts": {
-    "test": "node --test test/format.test.js"
+    "test": "node --test test/*.test.js"
   },
   "bugs": {
     "url": "https://github.com/niranravindran/siftctx/issues"

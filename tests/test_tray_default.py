@@ -27,6 +27,8 @@ def quiet_setup(monkeypatch):
     calls: list[tuple[str, int | None]] = []
     monkeypatch.setattr(setup, "detect", lambda: ([], []))
     monkeypatch.setattr(setup, "shell_rcs", lambda: [])
+    monkeypatch.setattr(setup, "editors_to_offer", lambda: [])  # never the real editors
+    monkeypatch.setattr(setup, "_remove_editor_extension", lambda: None)
     _local_desktop_env(monkeypatch)
 
     def install(port):

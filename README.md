@@ -317,6 +317,10 @@ unchanged.
   Assist for individuals"), with or without Siftctx. The model request through
   Siftctx is covered by unit tests only. API-key and Workspace logins haven't
   been tried.
+- The Siftctx VS Code extension 0.4.0 installs into VS Code 1.151 with
+  `code --install-extension`. Its status bar, views and API calls were checked
+  against a running proxy with a stand-in for the VS Code API; it hasn't been
+  clicked through in an editor window yet.
 - OpenCode, Cline, Roo Code, Continue and Kilo Code haven't been run. Their
   requests are covered by unit tests, and the proxy's `/v1/messages`,
   `/v1/chat/completions` and `/v1/responses` routes were checked against the
@@ -455,12 +459,31 @@ a status line of your own. Anything else can show the same line with
 `siftctx statusline`, e.g. in tmux:
 `set -g status-right '#(siftctx statusline --today)'`.
 
+### VS Code, Cursor and Windsurf
+
 Claude Code's chat panel in VS Code (and Cursor, Antigravity) can't show a
-custom status line. The [Siftctx extension](editors/vscode) puts
-`siftctx · 4.8M tokens saved today` in the editor's status bar instead.
-Hover it for a panel with today's tokens, an hourly chart and the tools that
-saved most; click it for the dashboard. Install it from the dashboard: Settings → **Status bar in your editor** → Install
-(or from a clone: `cd editors/vscode && npx @vscode/vsce package && code --install-extension siftctx-*.vsix`).
+custom status line. The [Siftctx extension](editors/vscode) puts today's
+tokens saved (`4.8M`) in the editor's status bar instead; hover it for today's
+figure, an hourly chart, all-time totals and the tools that saved most. It also
+adds a Siftctx side panel:
+
+- **Savings:** the dashboard's numbers for today, this session and all time.
+- **Setup:** a checklist of what is in place and what isn't (proxy, connected
+  agents, tools in each agent, tray icon, the extension in each editor, exact
+  token counts, updates), each with a Connect, Start or Install action or a
+  command to copy. Without Siftctx installed, it shows the install steps.
+- **Help:** getting started, common problems and links.
+
+Commands ("Siftctx: …" in the Command Palette) open the dashboard in an editor
+tab, connect or disconnect agents, turn features on or off, search memories and
+stored output, show recent sessions, run the health check and check for
+updates. The extension talks only to Siftctx on `127.0.0.1`, asks before any
+change, and types install commands into a terminal rather than running them.
+
+`siftctx setup` offers to install it in every VS Code-style editor it finds
+(`siftctx setup --undo` removes it; `siftctx doctor` lists it per editor). Or
+use the dashboard: Settings → **Editor extension** → Install, or from a clone:
+`cd editors/vscode && npx @vscode/vsce package && code --install-extension siftctx-*.vsix`.
 
 ## Memory and learning
 

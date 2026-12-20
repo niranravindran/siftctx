@@ -15,6 +15,49 @@
   install steps, and it is listed under AI with more keywords.
 - Issue templates for bugs and for output that compresses badly; questions
   and "I use it with X" reports go to Discussions.
+- Security: the proxy no longer forwards unknown `/siftctx` or `/siftctx/...`
+  paths to a model provider; they get a local 404. Before, a request for a
+  route the running version didn't have (for example from a newer editor
+  extension) went to the provider, query string and headers included. Siftctx's
+  own `x-siftctx-*` headers, including the dashboard token, are now never
+  forwarded. The check ignores case (`/SIFTCTX/...` too).
+- When a provider can't be reached (DNS, refused connection, TLS, timeout) the
+  proxy answers `502 {"error": "upstream unreachable: <host>"}` and logs one
+  line, instead of a 500 with a traceback. If a reply breaks off after it has
+  started, the body ends there without an error in the log.
+- VS Code extension 0.4.0: a Siftctx side panel with **Savings** (the
+  dashboard's numbers), a **Setup** checklist (proxy, connected agents, tools
+  in each agent, tray, status line, the extension in each editor, exact token
+  counts, updates; each open item has an action or a command to copy) and
+  **Help**; install steps when Siftctx isn't installed; a Get started
+  walkthrough; commands to open the dashboard in an editor tab, connect and
+  disconnect agents, turn features on or off, search memories and stored
+  output, show recent sessions and stored originals, run the health check and
+  check for updates. The status bar is shorter (an icon and today's tokens),
+  its hover is laid out as one figure, a chart, a small table and a row of
+  links, and clicking it opens the side panel. Commands are typed into a
+  terminal, never run for you; changes ask first. The agents-and-tools check
+  runs only when you click it. The extension checks the proxy's version first
+  (again before every call that sends the dashboard token, and whenever the
+  port changes) and calls only routes that version has: searching and showing stored output
+  and the agents-and-tools check need Siftctx 0.6.0 or newer. Showing an
+  original reads it page by page, up to 2 MB, and says when it's cut off.
+- `siftctx setup` has a new step, "Editor extension", that installs the
+  extension in the VS Code, Cursor, Windsurf and other VS Code-style editors it
+  finds (default yes; skipped in CI, containers and plain SSH sessions, but
+  not in a VS Code Remote-SSH terminal; a failure only warns). `siftctx setup
+  --undo` removes it only from the editors setup installed it in (noted in
+  `~/.siftctx/setup-editors.txt`; editors it couldn't remove stay listed for
+  the next undo) and says how to remove other copies.
+  `siftctx doctor` lists it per editor; not installed is shown as information,
+  not a warning.
+  The wheel now ships every file the extension needs.
+- Dashboard API: `GET /siftctx/api/originals?q=` and
+  `/siftctx/api/originals/{ref}` (search stored originals, or read one in
+  pages with `offset`/`end`/`total`; need the dashboard token), and `/siftctx/api/doctor?network=0` skips contacting the
+  providers. Settings has a switch for repeated-read pointers
+  (`[compression] dedupe_reads`, on by default). The dashboard card for the
+  extension is now called "Editor extension".
 
 - The menu-bar / system-tray icon comes with every install: pystray, Pillow
   and (on macOS) PyObjC's WebKit are now regular dependencies, and the `tray`

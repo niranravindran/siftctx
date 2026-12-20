@@ -1,10 +1,19 @@
 "use strict";
 // Pure helpers, kept apart from extension.js so they can be tested without VS Code.
+// Status bar layout follows https://code.visualstudio.com/api/ux-guidelines/status-bar
 
 function compact(n) {
   const a = Math.abs(n);
   if (a >= 1e6) return (n / 1e6).toFixed(1) + "M";
   if (a >= 1e3) return (n / 1e3).toFixed(1) + "K";
+  return String(n);
+}
+
+/** compact() read aloud, for screen readers: 1.2M -> "1.2 million". */
+function spoken(n) {
+  const a = Math.abs(n);
+  if (a >= 1e6) return (n / 1e6).toFixed(1) + " million";
+  if (a >= 1e3) return (n / 1e3).toFixed(1) + " thousand";
   return String(n);
 }
 
@@ -35,11 +44,16 @@ function localUrl(port, path) {
   return `http://127.0.0.1:${validPort(port)}${path}`;
 }
 
-// Tool names come from agent traffic: escape them before they go into Markdown.
+// Tool names and account names come from elsewhere: escape them before they go into Markdown.
 function md(text) {
   return String(text)
     .replace(/[\r\n]+/g, " ")
-    .replace(/[\\`*_{}\[\]()#+\-.!|<>&~$]/g, (c) => "\\" + c);
+    .replace(/[\\`*_{}\[\]()#+\-.!|<>&~$"]/g, (c) => "\\" + c);
+}
+
+function clip(text, max) {
+  const s = String(text);
+  return s.length > max ? s.slice(0, max - 1) + "…" : s;
 }
 
 const BLOCKS = "▁▂▃▄▅▆▇█";
@@ -62,100 +76,145 @@ function sparkline(series, since, nowSec) {
     .join("");
 }
 
-const LINKS =
-  "[$(link-external) Open dashboard](command:siftctx.openDashboard)" +
-  " · [$(refresh) Refresh](command:siftctx.refresh)" +
-  " · [$(settings-gear) Settings](command:siftctx.openSettings)";
-
-// A plan usage-limit alert from the service, as one line.
+// A plan usage-limit alert from the service, as one short line.
 function alertLine(a) {
   if (!a) return "";
-  const win = String(a.window || "").toLowerCase();
+  const win = String(a.window || "").trim();
+  const name = win ? win.charAt(0).toUpperCase() + win.slice(1).toLowerCase() : "Usage";
   return a.level === "limit"
-    ? `${a.account}: ${win} limit reached`
-    : `${a.account}: ${Math.round((a.used || 0) * 100)}% of the ${win} limit used`;
-}
-function alertShort(a) {
-  return a.level === "limit" ? "limit reached" : `${Math.round((a.used || 0) * 100)}% of limit`;
+    ? `${name} limit reached`
+    : `${name} limit ${Math.round((a.used || 0) * 100)}% used`;
 }
 
-/** Status bar text and a Copilot-style hover panel from /siftctx/api/dashboard?range=today. */
-function describe(data, nowSec = Date.now() / 1000) {
+// Muted text: VS Code keeps a <span> with a theme colour variable in hovers.
+function muted(text) {
+  return `<span style="color:var(--vscode-descriptionForeground);">${text}</span>`;
+}
+
+function header(state) {
+  return [`| **Siftctx** | ${muted(state)} |`, "| :-- | --: |", ""];
+}
+
+function footer(needsSetup) {
+  const links = [
+    "[$(graph) Dashboard](command:siftctx.openDashboard)",
+    "[$(refresh) Refresh](command:siftctx.refresh)",
+    "[$(settings-gear) Settings](command:siftctx.openSettings)",
+  ];
+  if (needsSetup) links.push("[$(checklist) Setup](command:siftctx.showSetup)");
+  return links.join(" · ");
+}
+
+const SETUP_LINK = "[$(checklist) Setup](command:siftctx.showSetup)";
+
+/**
+ * Status bar text and hover for a state:
+ *   data            /siftctx/api/dashboard?range=today, or null when Siftctx didn't answer
+ *   opts.installed  false when no siftctx command was found on this computer
+ *   opts.needsSetup the setup checklist has something to do
+ *   opts.now        seconds, for the hourly chart
+ */
+function describe(data, opts = {}) {
+  const nowSec = opts.now === undefined ? Date.now() / 1000 : opts.now;
   if (!data) {
+    if (opts.installed === false) {
+      return {
+        on: false,
+        warn: false,
+        text: "$(cloud-download) Siftctx",
+        label: "Siftctx: not installed",
+        command: "siftctx.showSetup",
+        tooltip: [
+          ...header("Not installed"),
+          "Siftctx isn't installed on this computer.",
+          "",
+          `[$(terminal) Install](command:siftctx.installSiftctx) · ${SETUP_LINK}`,
+        ].join("\n"),
+      };
+    }
     return {
       on: false,
-      text: "$(circle-slash) siftctx off",
+      warn: false,
+      text: "$(circle-slash) Siftctx",
+      label: "Siftctx: not running",
+      command: "siftctx.showSetup",
       tooltip: [
-        "**Siftctx** · $(circle-slash) Not running",
+        ...header("Not running"),
+        "Siftctx isn't answering on this computer.",
         "",
-        "Siftctx isn't answering on this computer. Start it with `siftctx service install` or `siftctx proxy`.",
-        "",
-        "[$(refresh) Try again](command:siftctx.refresh)",
+        `[$(play) Start](command:siftctx.startProxy) · ${SETUP_LINK}`,
       ].join("\n"),
     };
   }
+
   const s = data.summary || {};
   const m = data.money || {};
-  const today = m.tokens_saved_today || 0;
-  const alert = alertLine((data.alerts || [])[0]);
   const ses = data.session || {};
-  const lines = [
-    "**Siftctx** · $(pass-filled) Running",
+  const today = m.tokens_saved_today || 0;
+  const alert = (data.alerts || [])[0];
+  const lines = [...header("Running")];
+
+  if (alert) {
+    const who = clip(String(alert.account || "").replace(/["()\\\r\n]/g, ""), 60);
+    lines.push(
+      `$(warning) **${md(alertLine(alert))}** · [Switch account](command:siftctx.openAccounts "${who}")`,
+      "",
+    );
+  }
+
+  lines.push(`## ${compact(today)} tokens saved today`, "");
+  const sub = [`≈ ${money(m.usd_today || 0)} today`];
+  // Share of the tool results Siftctx compressed, not of everything sent.
+  if (s.tool_tokens_before) sub.push(`${Math.round(Number(s.tool_percent_saved) || 0)}% smaller compressed tool output`);
+  lines.push(today > 0 ? muted(sub.join(" · ")) : muted("Nothing compressed yet today"), "");
+
+  if (today > 0) {
+    lines.push("`" + sparkline(data.series, data.since, nowSec) + "`  ", muted("Today, by hour"), "");
+  }
+
+  lines.push(
+    "| | |",
+    "| :-- | --: |",
+    `| This session | **${ses.since ? compact(ses.tokens_saved || 0) : "–"}** |`,
+    `| All time | **${compact(m.tokens_saved || 0)}** |`,
+    `| Results compressed today | **${(s.results_compressed || 0).toLocaleString("en-US")}** |`,
+    `| Est. saved so far | **${money(m.usd || 0)}** |`,
     "",
-    ...(alert ? [`$(warning) **${md(alert)}** · [Switch account](command:siftctx.openAccounts)`, ""] : []),
-    "---",
-    "",
-    "Tokens saved today",
-    "",
-    `## ${compact(today)} tokens`,
-    "",
-    s.tool_tokens_before
-      ? `${Number(s.tool_percent_saved) || 0}% less tool output · ${(s.requests || 0).toLocaleString("en-US")} requests`
-      : "Nothing compressed yet today",
-    "",
-    "`" + sparkline(data.series, data.since, nowSec) + "`  ",
-    "`00:00` … `12:00` … `24:00`",
-    "",
-    "---",
-    "",
-    "| This session (all agents) | All time | Results today |",
-    "| :-- | :-- | :-- |",
-    `| **${ses.since ? compact(ses.tokens_saved || 0) : "–"}** | **${compact(m.tokens_saved || 0)}** | **${(s.results_compressed || 0).toLocaleString("en-US")}** |`,
-    "",
-  ];
-  const top = (data.by_tool || []).filter((t) => t.saved > 0).slice(0, 3);
+  );
+
+  const top = (data.by_tool || []).filter((t) => t.saved > 0 && t.before > 0).slice(0, 3);
   if (top.length) {
-    lines.push("**Most saved today**", "", "| | |", "| :-- | --: |");
+    lines.push(muted("Most saved today"), "", "| | |", "| :-- | --: |");
     for (const t of top) {
-      const pct = t.before ? Math.round((t.saved / t.before) * 100) : 0;
-      lines.push(`| ${md(t.name)} | ${compact(t.saved)} · ${pct}% smaller |`);
+      lines.push(`| ${md(clip(t.name, 32))} | −${Math.round((t.saved / t.before) * 100)}% |`);
     }
     lines.push("");
   }
-  lines.push(
-    "---",
-    "",
-    `≈ ${money(m.usd_today || 0)} today · ${money(m.usd || 0)} so far (est. at API prices)`,
-    "",
-    LINKS,
-  );
+  lines.push("---", "", footer(opts.needsSetup));
+
+  const limit = alert && alert.level === "limit";
   return {
     on: true,
-    warn: Boolean(alert),
-    text: alert
-      ? `$(warning) siftctx · ${compact(today)} saved · ${alertShort((data.alerts || [])[0])}`
-      : `$(pulse) siftctx · ${compact(today)} tokens saved today`,
+    warn: Boolean(limit),
+    text: `${alert ? "$(warning)" : "$(pulse)"} ${compact(today)}`,
+    label:
+      `Siftctx: ${spoken(today)} tokens saved today` + (alert ? `. ${alertLine(alert)}` : ""),
+    command: "siftctx.showView",
     tooltip: lines.join("\n"),
   };
 }
 
 module.exports = {
   alertLine,
+  clip,
   compact,
+  spoken,
   money,
   md,
+  muted,
   sparkline,
   describe,
   readSettings,
   localUrl,
+  validPort,
 };

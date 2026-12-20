@@ -4,8 +4,9 @@ Finds the coding agents on this machine and offers, one question at a time, to:
   1. register Siftctx's tools (retrieve, search, memory) with each agent,
   2. keep the proxy running in the background,
   3. show today's savings in the menu bar or system tray, starting at login,
-  4. turn on concise answers and shared memories,
-  5. add shell aliases so `claude`, `codex`, … always run through Siftctx.
+  4. install the Siftctx extension in VS Code, Cursor, Windsurf and similar editors,
+  5. turn on concise answers and shared memories,
+  6. add shell aliases so `claude`, `codex`, … always run through Siftctx.
 Every change can be undone (`siftctx setup --undo`).
 """
 
@@ -205,6 +206,26 @@ def remove_block(text: str) -> str:
     return head.rstrip("\n") + ("\n" if head.strip() else "") + tail.lstrip("\n")
 
 
+def editors_to_offer() -> list[dict]:
+    """Editors on this computer whose launcher can install the extension. None in CI,
+    containers or plain SSH sessions, where nobody would open the editor."""
+    if os.environ.get("CI") or tray._in_container():
+        return []
+    over_ssh = os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY")
+    in_vscode = os.environ.get("TERM_PROGRAM") == "vscode" or os.environ.get("VSCODE_IPC_HOOK_CLI")
+    if over_ssh and not in_vscode:
+        # A plain SSH session: nobody opens an editor here. In a VS Code Remote-SSH
+        # terminal, `code` installs into that remote window, which is what's wanted.
+        return []
+    from siftctx import editors
+
+    try:
+        found = editors.status()["editors"]
+    except (editors.EditorError, OSError):
+        return []
+    return [e for e in found if e["can"]]
+
+
 def run(yes: bool = False, port: int = 8787) -> int:
     assume = True if yes else None
     print(ui.bold("Siftctx setup") + ui.dim("  (press Enter to accept the suggestion in caps)"))
@@ -270,6 +291,29 @@ def run(yes: bool = False, port: int = 8787) -> int:
                 ui.warn(f"Couldn't set up the tray icon: {exc}")
                 print(ui.dim("   Try again later with `siftctx tray --install`."))
 
+    found = editors_to_offer()
+    if found:
+        step("Editor extension")
+        names = ", ".join(e["label"] for e in found)
+        print(ui.dim("   A Siftctx panel in your editor: savings, a setup checklist and help."))
+        todo = [e for e in found if e["state"] != "on"]
+        if not todo:
+            ui.ok(f"Already installed in {names}")
+        elif ui.ask(f"Install it in {', '.join(e['label'] for e in todo)}?", True, assume):
+            from siftctx import editors
+
+            for e in todo:
+                try:
+                    ui.ok(editors.install(e["key"]))
+                except editors.EditorError as exc:
+                    ui.warn(f"{e['label']}: {exc}")
+                    print(ui.dim("   Try again later: dashboard, Settings > Editor extension."))
+                    continue
+                try:
+                    _remember_editor(e["key"])
+                except OSError as exc:  # read-only data folder, full disk
+                    ui.warn(f"Couldn't note the install for `siftctx setup --undo`: {exc}")
+
     step("Preferences")
     updates: dict[str, dict] = {"steering": {}}
     updates["steering"]["concise"] = ui.ask(
@@ -317,6 +361,67 @@ def run(yes: bool = False, port: int = 8787) -> int:
     return 0
 
 
+def _editors_state() -> Path:
+    from siftctx.store import home_dir
+
+    return home_dir() / "setup-editors.txt"
+
+
+def _remember_editor(key: str) -> None:
+    """Note which editors setup installed the extension in, so undo removes only those."""
+    known = _remembered_editors()
+    if key not in known:
+        _editors_state().write_text("\n".join([*known, key]) + "\n", encoding="utf-8")
+
+
+def _remembered_editors() -> list[str]:
+    try:
+        lines = _editors_state().read_text(encoding="utf-8", errors="replace").splitlines()
+    except (OSError, ValueError):
+        return []
+    return [x.strip() for x in lines if x.strip()]
+
+
+def _remove_editor_extension() -> None:
+    from siftctx import editors
+
+    try:
+        found = editors.status()["editors"]
+    except (editors.EditorError, OSError):
+        return
+    mine = set(_remembered_editors())
+    keep: list[str] = []  # setup's installs that are still there: undo can try again
+    for e in found:
+        if not e["installed"]:
+            continue
+        if e["key"] not in mine:
+            cli = editors._editor(e["key"]).cli
+            print(
+                ui.dim(
+                    f"   Left the extension in {e['label']} (setup didn't install it). Remove "
+                    f"it in the editor or with `{cli} --uninstall-extension "
+                    f"{editors.EXTENSION_ID}`."
+                )
+            )
+            continue
+        if not e["can"]:
+            ui.warn(f"Editor extension in {e['label']}: no command-line launcher to remove it with")
+            keep.append(e["key"])
+            continue
+        try:
+            ui.ok(editors.uninstall(e["key"]))
+        except editors.EditorError as exc:
+            ui.warn(f"Editor extension in {e['label']}: {exc}")
+            keep.append(e["key"])
+    try:
+        if keep:
+            _editors_state().write_text("\n".join(keep) + "\n", encoding="utf-8")
+        else:
+            _editors_state().unlink(missing_ok=True)
+    except OSError as exc:
+        ui.warn(f"Couldn't update {_editors_state()}: {exc}")
+
+
 def undo() -> int:
     from siftctx import connect
 
@@ -338,6 +443,7 @@ def undo() -> int:
             ui.ok(msg)
     except (SystemExit, OSError, subprocess.SubprocessError) as exc:
         ui.warn(f"Tray icon: {exc}")
+    _remove_editor_extension()
     for rc in remove_aliases():
         ui.ok(f"Removed shortcuts from {rc}")
     print(ui.dim("Your saved memories, history and config were kept (in ~/.siftctx)."))
