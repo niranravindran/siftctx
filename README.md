@@ -9,8 +9,8 @@
 [![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-niranravindran-siftctx-2c10bf52/badge.svg)](https://www.tensorblock.co/mcp/servers/github-niranravindran-siftctx-2c10bf52)
 
 **Spend fewer tokens on tool output.** Siftctx is a local proxy for coding
-agents: Claude Code, Codex, GitHub Copilot CLI, Gemini CLI (with a Gemini API
-key; [see note](#agent-notes)) and OpenCode. It compresses bulky tool output
+agents: Claude Code, Codex, GitHub Copilot CLI, Gemini CLI (API key or
+Workspace login; [see note](#agent-notes)) and OpenCode. It compresses bulky tool output
 (logs, command output, JSON, source files, long documents, screenshots) before
 it reaches the model. It keeps the parts that matter (errors, warnings and
 anything matching what you asked) and stores the full original locally, so the
@@ -24,10 +24,10 @@ captured for the benchmark shrinks by 55–95% (`siftctx bench`).
 In real use, `siftctx stats` on the maintainer's machine (5,753 requests over
 about 6 days of Claude Code, measured December 2026) shows tool output 56.9%
 smaller (77.6M → 33.4M tokens) and 5.1% fewer tokens sent overall
-(874.2M → 830.0M). The overall figure is small because tool output was only
-about 9% of all tokens sent. Most of each request is conversation history and
-system prompts, which the provider's prompt cache already discounts. What
-Siftctx changes is how fast tool output fills the context.
+(874.2M → 830.0M; Siftctx's own tiktoken counts, not billed tokens). The
+overall figure is small because tool output was only about 9% of all tokens
+sent; the rest is the conversation, system prompt and tool definitions, which
+Siftctx doesn't shrink.
 [Aggressive mode](#aggressive-mode) goes further (see [Performance](#performance)).
 Your numbers depend on your tools and sessions.
 
@@ -167,7 +167,7 @@ CI. Newer and less tried, so please report problems:
 | Codex | `siftctx wrap codex` | `-c model_provider=…` override | ChatGPT login or API key |
 | Copilot CLI | `siftctx wrap copilot` | `COPILOT_API_URL` | GitHub Copilot seat |
 | Copilot CLI, own key | `siftctx wrap copilot --byok anthropic --model …` | `COPILOT_PROVIDER_*` | `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` |
-| Gemini CLI | `siftctx wrap gemini` | `GOOGLE_GEMINI_BASE_URL`, `CODE_ASSIST_ENDPOINT` | Gemini API key (see [Agent notes](#agent-notes)) |
+| Gemini CLI | `siftctx wrap gemini` | `GOOGLE_GEMINI_BASE_URL`, `CODE_ASSIST_ENDPOINT` | Gemini API key or Workspace Code Assist login, not personal Google accounts (see [Agent notes](#agent-notes)) |
 | OpenCode | `siftctx wrap opencode` | `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` | its configured providers |
 
 Anything after the agent name is passed to the agent, e.g.
@@ -347,9 +347,11 @@ Reports are welcome.
 - **Gemini CLI** still works with a Gemini API key or Vertex AI, but Google
   currently rejects it for personal "Login with Google" accounts (Gemini Code
   Assist for individuals) with "This client is no longer supported", with or
-  without Siftctx (checked December 2026). Use a Gemini API key
-  (`GEMINI_API_KEY`) to go through Siftctx; `siftctx wrap gemini` doesn't route
-  Vertex AI requests, so those reach Google uncompressed. Gemini CLI has no per-launch option
+  without Siftctx (checked December 2026). A Gemini API key
+  (`GEMINI_API_KEY`) goes through Siftctx. Workspace and paid Code Assist
+  logins are also routed (`CODE_ASSIST_ENDPOINT`) but haven't been tested.
+  `siftctx wrap gemini` doesn't route Vertex AI requests, so those reach Google
+  uncompressed. Gemini CLI has no per-launch option
   for MCP servers: run `siftctx mcp install --agent gemini` once to add
   `siftctx_retrieve`.
 

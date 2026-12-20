@@ -8,7 +8,7 @@
 - README: the quick start begins with the install command; real-use figures
   updated from `siftctx stats` on the maintainer's machine (tool output 56.9%
   smaller, 5.1% of all tokens sent); Gemini CLI note: it works through
-  Siftctx with a Gemini API key, and Google currently rejects the Gemini CLI
+  Siftctx with a Gemini API key (Workspace logins are routed but untested), and Google currently rejects the Gemini CLI
   for personal "Login with Google" accounts, with or without Siftctx.
 - VS Code extension 0.3.1: the listing says what Siftctx is and that the
   extension needs the siftctx proxy installed, its README starts with the

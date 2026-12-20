@@ -1,7 +1,7 @@
 {
   "name": "siftctx",
   "displayName": "Siftctx",
-  "description": "Siftctx is a local proxy that compresses coding agents' tool output before it reaches the model. This extension shows its savings in the status bar and needs the siftctx proxy installed (uv tool install siftctx[all]).",
+  "description": "Siftctx is a local proxy that compresses coding agents' tool output before it reaches the model. This extension shows its savings in the status bar and needs the siftctx proxy installed (see the README to install).",
   "version": "0.3.1",
   "publisher": "siftctx",
   "license": "Apache-2.0",

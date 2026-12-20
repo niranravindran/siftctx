@@ -19,6 +19,7 @@ Exact commands, e.g. `siftctx wrap codex exec "..."`.
 - OS:
 
 **`siftctx doctor` output**
+It shows paths with your username: replace your home folder with `~`.
 
 ```
 paste here

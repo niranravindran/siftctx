@@ -11,7 +11,7 @@ Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv tool install "siftctx[all]"
-siftctx setup        # connects your agents and starts the proxy at login
+siftctx setup        # connects your agents; if you accept, keeps the proxy running
 ```
 
 Then install this extension. It shows how much Siftctx saved today in the
