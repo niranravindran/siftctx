@@ -15,6 +15,29 @@
   install steps, and it is listed under AI with more keywords.
 - Issue templates for bugs and for output that compresses badly; questions
   and "I use it with X" reports go to Discussions.
+- VS Code extension 0.4.0: a Siftctx side panel with **Savings** (the
+  dashboard's numbers), a **Setup** checklist (proxy, connected agents, tools
+  in each agent, tray, status line, the extension in each editor, exact token
+  counts, updates; each open item has an action or a command to copy) and
+  **Help**; install steps when Siftctx isn't installed; a Get started
+  walkthrough; commands to open the dashboard in an editor tab, connect and
+  disconnect agents, turn features on or off, search memories and stored
+  output, show recent sessions and stored originals, run the health check and
+  check for updates. The status bar is shorter (an icon and today's tokens),
+  its hover is laid out as one figure, a chart, a small table and a row of
+  links, and clicking it opens the side panel. Commands are typed into a
+  terminal, never run for you; changes ask first.
+- `siftctx setup` has a new step, "Editor extension", that installs the
+  extension in the VS Code, Cursor, Windsurf and other VS Code-style editors it
+  finds (default yes; skipped in CI and containers; a failure only warns).
+  `siftctx setup --undo` removes it and `siftctx doctor` lists it per editor.
+  The wheel now ships every file the extension needs.
+- Dashboard API: `GET /siftctx/api/originals?q=` and
+  `/siftctx/api/originals/{ref}` (search and read stored originals; need the
+  dashboard token), and `/siftctx/api/doctor?network=0` skips contacting the
+  providers. Settings has a switch for repeated-read pointers
+  (`[compression] dedupe_reads`, on by default). The dashboard card for the
+  extension is now called "Editor extension".
 
 - The menu-bar / system-tray icon comes with every install: pystray, Pillow
   and (on macOS) PyObjC's WebKit are now regular dependencies, and the `tray`

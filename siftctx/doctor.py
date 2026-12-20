@@ -148,6 +148,8 @@ def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> lis
         else:
             checks.append(Check(OK, label, first))
 
+    checks.extend(editor_checks())
+
     if network and not os.environ.get("SIFTCTX_OFFLINE"):
         for name, url in UPSTREAMS.items():
             try:
@@ -164,6 +166,27 @@ def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> lis
                 continue
             checks.append(Check(OK if state == "registered" else WARN, f"MCP in {agent}", state))
     return checks
+
+
+def editor_checks() -> list[Check]:
+    """The Siftctx extension in each VS Code-style editor on this computer."""
+    from siftctx import editors
+
+    try:
+        found = editors.status()["editors"]
+    except (editors.EditorError, OSError):
+        return []
+    out = []
+    hint = "install with `siftctx setup` or the dashboard (Settings > Editor extension)"
+    for e in found:
+        name = f"Extension in {e['label']}"
+        if e["state"] == "on":
+            out.append(Check(OK, name, f"installed ({e['installed']})"))
+        elif e["state"] == "update":
+            out.append(Check(WARN, name, f"{e['installed']} installed, newer bundled: {hint}"))
+        else:
+            out.append(Check(WARN, name, f"not installed: {hint}"))
+    return out
 
 
 def print_report(checks: list[Check]) -> int:

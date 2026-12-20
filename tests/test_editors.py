@@ -146,3 +146,222 @@ def test_two_installs_build_separate_files(home, monkeypatch):
     editors.install("vscode")
     editors.install("vscode")
     assert len(set(used)) == 2
+
+
+# ---------------------------------------------------------------- packaging
+
+
+def _vscode_dir():
+    from pathlib import Path
+
+    return Path(__file__).resolve().parent.parent / "editors" / "vscode"
+
+
+def test_vsix_has_every_runtime_file(tmp_path):
+    with zipfile.ZipFile(editors.build_vsix(tmp_path)) as z:
+        names = set(z.namelist())
+        manifest = z.read("extension.vsixmanifest").decode()
+    renamed = {"README.md": "readme.md", "LICENSE": "LICENSE.txt"}
+    for name in editors.FILES:
+        assert f"extension/{renamed.get(name, name)}" in names
+    assert not any("/test/" in n for n in names)
+    assert 'Value="workspace"' in manifest
+
+
+def test_files_cover_everything_the_manifest_and_code_load():
+    import re
+
+    src = _vscode_dir()
+    pkg = json.loads((src / "package.json").read_text())
+    needed = {pkg["main"].removeprefix("./"), pkg["icon"]}
+    for box in pkg["contributes"]["viewsContainers"]["activitybar"]:
+        needed.add(box["icon"])
+    for walk in pkg["contributes"]["walkthroughs"]:
+        for step in walk["steps"]:
+            needed.add(step["media"]["markdown"])
+    for js in [n for n in editors.FILES if n.endswith(".js")]:
+        for dep in re.findall(r'require\("\./([^"]+)"\)', (src / js).read_text()):
+            needed.add(dep if dep.endswith(".js") else dep + ".js")
+    assert needed <= set(editors.FILES)
+    assert all((src / n).exists() for n in editors.FILES)
+
+
+def test_wheel_ships_the_same_files_as_the_vsix():
+    import tomllib
+
+    meta = tomllib.loads((_vscode_dir().parent.parent / "pyproject.toml").read_text())
+    shipped = meta["tool"]["hatch"]["build"]["targets"]["wheel"]["force-include"]
+    assert shipped == {f"editors/vscode/{n}": f"siftctx/vscode/{n}" for n in editors.FILES}
+
+
+# ---------------------------------------------------------------- siftctx setup
+
+
+@pytest.fixture
+def quiet_setup(monkeypatch):
+    """setup.run() with no agents, no tray, no shell rc; editors faked."""
+    from siftctx import setup, tray
+
+    calls: list[tuple[str, str]] = []
+    found: list[dict] = []
+    monkeypatch.setattr(setup, "detect", lambda: ([], []))
+    monkeypatch.setattr(setup, "shell_rcs", lambda: [])
+    monkeypatch.setattr(tray, "desktop_session", lambda: False)
+    monkeypatch.setattr(tray, "_in_container", lambda: False)
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setattr(editors, "status", lambda: {"version": "9.9.9", "editors": found})
+
+    def install(key):
+        calls.append(("install", key))
+        return f"Installed in {key}."
+
+    def uninstall(key):
+        calls.append(("uninstall", key))
+        return f"Removed from {key}."
+
+    monkeypatch.setattr(editors, "install", install)
+    monkeypatch.setattr(editors, "uninstall", uninstall)
+    return calls, found
+
+
+def _ed(key, state="off", can=True, installed=None):
+    return {"key": key, "label": key.title(), "state": state, "installed": installed, "can": can}
+
+
+def test_setup_installs_the_extension_by_default(quiet_setup, capsys):
+    from siftctx import setup
+
+    calls, found = quiet_setup
+    found += [_ed("vscode"), _ed("cursor", "update", installed="0.1.0"), _ed("windsurf", can=False)]
+    assert setup.run() == 0  # stdin isn't a terminal: the default (yes) is taken
+    assert calls == [("install", "vscode"), ("install", "cursor")]
+    assert "Editor extension" in capsys.readouterr().out
+
+
+def test_setup_installs_the_extension_with_yes(quiet_setup):
+    from siftctx import setup
+
+    calls, found = quiet_setup
+    found.append(_ed("vscode"))
+    setup.run(yes=True)
+    assert calls == [("install", "vscode")]
+
+
+def test_setup_leaves_an_up_to_date_extension_alone(quiet_setup, capsys):
+    from siftctx import setup
+
+    calls, found = quiet_setup
+    found.append(_ed("vscode", "on", installed="9.9.9"))
+    setup.run(yes=True)
+    assert calls == [] and "Already installed in Vscode" in capsys.readouterr().out
+
+
+def test_setup_skips_the_extension_without_editors(quiet_setup, capsys):
+    from siftctx import setup
+
+    calls, _ = quiet_setup
+    setup.run(yes=True)
+    assert calls == [] and "Editor extension" not in capsys.readouterr().out
+
+
+def test_setup_skips_the_extension_in_ci_and_containers(quiet_setup, monkeypatch):
+    from siftctx import setup, tray
+
+    calls, found = quiet_setup
+    found.append(_ed("vscode"))
+    monkeypatch.setenv("CI", "true")
+    setup.run(yes=True)
+    monkeypatch.delenv("CI")
+    monkeypatch.setattr(tray, "_in_container", lambda: True)
+    setup.run(yes=True)
+    assert calls == []
+
+
+def test_setup_continues_when_the_extension_fails(quiet_setup, monkeypatch, capsys):
+    from siftctx import setup
+
+    _, found = quiet_setup
+    found.append(_ed("vscode"))
+
+    def broken(key):
+        raise editors.EditorError("code failed: no space")
+
+    monkeypatch.setattr(editors, "install", broken)
+    assert setup.run(yes=True) == 0
+    out = capsys.readouterr().out
+    assert "no space" in out and "Saved preferences" in out
+
+
+def test_setup_undo_removes_the_extension(quiet_setup, monkeypatch):
+    from siftctx import connect, mcp_install, service, setup, tray
+
+    calls, found = quiet_setup
+    found += [
+        _ed("vscode", "on", installed="1.0.0"),
+        _ed("cursor"),
+        _ed("windsurf", "on", can=False, installed="1"),
+    ]
+    monkeypatch.setattr(connect, "disconnect", lambda remove_service=False: [])
+    monkeypatch.setattr(mcp_install, "uninstall", lambda a: "Not registered")
+    monkeypatch.setattr(service, "uninstall", lambda: "not installed")
+    monkeypatch.setattr(tray, "uninstall_login_item", lambda: "wasn't set")
+    monkeypatch.setattr(setup, "remove_aliases", lambda: [])
+    assert setup.undo() == 0
+    assert calls == [("uninstall", "vscode")]  # not installed in cursor; no launcher for windsurf
+
+
+def test_doctor_lists_the_extension_per_editor(monkeypatch):
+    from siftctx import doctor
+
+    found = [_ed("vscode", "on", installed="0.4.0"), _ed("cursor", "update", installed="0.1.0"),
+             _ed("windsurf")]  # fmt: skip
+    monkeypatch.setattr(editors, "status", lambda: {"version": "0.4.0", "editors": found})
+    checks = {c.name: c for c in doctor.run_checks(port=1, network=False)}
+    assert checks["Extension in Vscode"].status == "ok"
+    assert checks["Extension in Cursor"].status == "warn"
+    assert "0.1.0" in checks["Extension in Cursor"].detail
+    assert "not installed" in checks["Extension in Windsurf"].detail
+
+
+# ---------------------------------------------------------------- API used by the extension
+
+
+def test_doctor_api_can_skip_the_network(monkeypatch):
+    from siftctx import doctor
+    from tests.test_ux import _auth, _client
+
+    seen = []
+    monkeypatch.setattr(doctor, "run_checks", lambda port, network, mcp: seen.append(network) or [])
+    _client().get("/siftctx/api/doctor?network=0", headers=_auth())
+    _client().get("/siftctx/api/doctor", headers=_auth())
+    assert seen == [False, True]
+
+
+def test_originals_api_needs_the_token():
+    from siftctx.store import default_store
+    from tests.test_ux import _auth, _client
+
+    ref = default_store().put("line one\nsecret build log line\nline three")
+    c = _client()
+    assert c.get(f"/siftctx/api/originals/{ref}").status_code == 403
+    assert c.get("/siftctx/api/originals?q=build").status_code == 403
+    got = c.get(f"/siftctx/api/originals/{ref}", headers=_auth()).json()
+    assert got["found"] and "secret build log line" in got["text"]
+    hits = c.get("/siftctx/api/originals?q=build", headers=_auth()).json()["hits"]
+    assert [h["ref"] for h in hits] == [ref]
+    missing = c.get("/siftctx/api/originals/0000", headers=_auth()).json()
+    assert missing["found"] is False
+    assert c.get("/siftctx/api/originals/a.b", headers=_auth()).status_code == 400
+    bad = c.get(f"/siftctx/api/originals/{ref}?offset=x", headers=_auth())
+    assert bad.status_code == 400
+
+
+def test_dedupe_reads_is_a_dashboard_setting():
+    from siftctx import config
+    from tests.test_ux import _auth, _client
+
+    c = _client()
+    rows = {s["key"]: s for s in c.get("/siftctx/api/settings").json()["settings"]}
+    assert rows["dedupe_reads"]["value"] is True and not rows["dedupe_reads"]["advanced"]
+    c.post("/siftctx/api/settings", headers=_auth(), json={"dedupe_reads": False})
+    assert config.load().get("compression", "dedupe_reads", True) is False

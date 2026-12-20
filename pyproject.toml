@@ -61,12 +61,21 @@ build-backend = "hatchling.build"
 packages = ["siftctx"]
 
 [tool.hatch.build.targets.wheel.force-include]
+# Keep in step with siftctx/editors.py FILES (tests/test_editors.py checks).
 "editors/vscode/package.json" = "siftctx/vscode/package.json"
 "editors/vscode/extension.js" = "siftctx/vscode/extension.js"
 "editors/vscode/format.js" = "siftctx/vscode/format.js"
+"editors/vscode/api.js" = "siftctx/vscode/api.js"
+"editors/vscode/views.js" = "siftctx/vscode/views.js"
+"editors/vscode/help.js" = "siftctx/vscode/help.js"
 "editors/vscode/README.md" = "siftctx/vscode/README.md"
 "editors/vscode/LICENSE" = "siftctx/vscode/LICENSE"
 "editors/vscode/icon.png" = "siftctx/vscode/icon.png"
+"editors/vscode/media/activity.svg" = "siftctx/vscode/media/activity.svg"
+"editors/vscode/media/install.md" = "siftctx/vscode/media/install.md"
+"editors/vscode/media/setup.md" = "siftctx/vscode/media/setup.md"
+"editors/vscode/media/connect.md" = "siftctx/vscode/media/connect.md"
+"editors/vscode/media/dashboard.md" = "siftctx/vscode/media/dashboard.md"
 
 [tool.hatch.build.targets.sdist]
 include = ["/siftctx", "/editors/vscode", "/tests", "/README.md", "/LICENSE", "/NOTICE", "/CHANGELOG.md", "/pyproject.toml"]

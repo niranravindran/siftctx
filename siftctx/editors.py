@@ -1,4 +1,4 @@
-"""Install the Siftctx status-bar extension into VS Code and editors built on it.
+"""Install the Siftctx extension into VS Code and editors built on it.
 
 The extension's files ship inside the Python package (siftctx/vscode, from
 editors/vscode in the repo). This builds the .vsix from them (a zip with a
@@ -27,7 +27,24 @@ def escape(value: str) -> str:
     return _escape(value, {'"': "&quot;"})
 
 
-FILES = ("package.json", "extension.js", "format.js", "README.md", "LICENSE", "icon.png")
+# Everything the extension needs at run time. pyproject.toml ships the same list in
+# the wheel (tests/test_editors.py checks they match); tests stay out.
+FILES = (
+    "package.json",
+    "extension.js",
+    "format.js",
+    "api.js",
+    "views.js",
+    "help.js",
+    "README.md",
+    "LICENSE",
+    "icon.png",
+    "media/activity.svg",
+    "media/install.md",
+    "media/setup.md",
+    "media/connect.md",
+    "media/dashboard.md",
+)
 
 
 class EditorError(Exception):
@@ -183,6 +200,7 @@ CONTENT_TYPES = (
     '<Default Extension=".js" ContentType="application/javascript"/>'
     '<Default Extension=".md" ContentType="text/markdown"/>'
     '<Default Extension=".png" ContentType="image/png"/>'
+    '<Default Extension=".svg" ContentType="image/svg+xml"/>'
     '<Default Extension=".txt" ContentType="text/plain"/>'
     '<Default Extension=".vsixmanifest" ContentType="text/xml"/>'
     "</Types>\n"

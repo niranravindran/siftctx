@@ -28,9 +28,9 @@ def _use_embeddings() -> bool:
         return bool(config.current().get("retrieval", "embeddings", False))
 
 
-def retrieve(ref: str, query: str = "", offset: int = 0) -> str:
+def retrieve(ref: str, query: str = "", offset: int = 0, store=None) -> str:
     """Return the original for `ref` (paged by char offset), or only the parts matching `query`."""
-    original = default_store().get(ref)
+    original = (store or default_store()).get(ref)
     if original is None:
         return f"[siftctx_retrieve] No stored original for ref={ref!r}."
     if not query.strip():

@@ -2,8 +2,9 @@
 
 [Siftctx](https://github.com/niranravindran/siftctx) is a local proxy that
 compresses coding agents' tool output (logs, test runs, JSON, long files)
-before it reaches the model. This extension only shows its savings; it needs
-Siftctx itself installed and running.
+before it reaches the model. This extension shows what it saves, what is left
+to set up, and help. Siftctx itself is a separate program; the extension tells
+you how to install it if it isn't there.
 
 ## Install Siftctx first
 
@@ -14,39 +15,66 @@ uv tool install "siftctx[all]"
 siftctx setup        # connects your agents; if you accept, keeps the proxy running
 ```
 
-Then install this extension. It shows how much Siftctx saved today in the
-editor's status bar:
+`siftctx setup` offers to install this extension in VS Code, Cursor, Windsurf
+and other editors built on VS Code that it finds.
 
-```
-siftctx · 4.8M tokens saved today
-```
+## What it adds
 
-Claude Code's chat panel can't show a custom status line (that is a terminal
-feature), so this puts the figure in the status bar under it instead. It works
-in VS Code and editors built on it, such as Cursor and Antigravity.
+**Status bar.** Today's tokens saved, e.g. a pulse icon and `4.8M`. Hover for today's
+figure, an hourly chart, this session, all time, results compressed, the
+estimated dollars saved and the tools that saved most. Click to open the
+Siftctx side panel. A warning icon appears when a Claude plan's usage limit is
+close (and a warning background once it's reached), with a **Switch account**
+link. When Siftctx isn't running or isn't installed, the status bar says so.
 
-- Hover for a panel: tokens saved today, an hourly chart, all-time tokens,
-  results compressed, the tools that saved most, and links to the dashboard.
-- Click to open the Siftctx dashboard.
-- Shows "siftctx off" when the local service isn't running.
+**Side panel** (Siftctx icon in the activity bar):
 
-Dollar figures are estimates at API prices, the same ones the dashboard shows.
+- **Savings:** today, this session, all time and the per-month estimate, with
+  dollars at API prices, and the tools that saved most today. The same numbers
+  as the dashboard.
+- **Setup:** a checklist with what is done and what isn't: proxy running,
+  Claude Code and Codex connected, proxy starting at login, tray icon, Claude
+  Code status line, tools (MCP) registered in each agent, the extension in each
+  editor, exact token counts (tiktoken) and updates. Each open item has an
+  action: Connect, Start, Install, or a command to copy or type into a
+  terminal. If Siftctx isn't installed it shows the install steps instead.
+- **Help:** getting started, commands, common problems, and links to the
+  README, GitHub Discussions and issues.
 
-The extension reads only the local Siftctx service on `127.0.0.1`; it sends
-nothing anywhere else. It needs Siftctx installed and running
-(`siftctx service install`).
+**Commands** (Command Palette, "Siftctx: …"): open the dashboard in an editor
+tab or the browser, connect or disconnect an agent, turn features on or off
+(aggressive mode, repeated-read pointers, concise replies, images and the
+other on/off settings), search memories, recent sessions, search stored tool
+output, show a stored original by ref, run the health check (doctor), check
+for an update, and a Get started walkthrough.
+
+## What it does on your computer
+
+- It talks only to the Siftctx service on `127.0.0.1` (port `siftctx.port`).
+  Nothing is sent anywhere else. Checking for an update asks the service, which
+  asks PyPI for the latest version number; that only happens when you click
+  Check.
+- Changes (connecting an agent, installing the extension elsewhere, updating)
+  ask first. Install and setup commands are typed into a terminal for you to
+  run; nothing is installed without you pressing Enter.
+- Changes use the dashboard's access token, read from the dashboard page the
+  same way your browser gets it. It's kept in memory only.
+- In a remote window (SSH, WSL, containers) the extension runs where the
+  workspace is, so Siftctx needs to be installed there too.
+
+Dollar figures are estimates at API prices, not money billed.
 
 ## Settings
 
 | Setting | Default | |
 | --- | --- | --- |
 | `siftctx.port` | `8787` | Port of the local Siftctx service |
-| `siftctx.refreshSeconds` | `15` | How often the status bar updates |
+| `siftctx.refreshSeconds` | `15` | How often the status bar and Savings view update |
 
 ## Install from a clone
 
 ```sh
 cd editors/vscode
 npx @vscode/vsce package
-code --install-extension siftctx-*.vsix     # or cursor / antigravity-ide
+code --install-extension siftctx-*.vsix     # or cursor / windsurf / antigravity-ide
 ```

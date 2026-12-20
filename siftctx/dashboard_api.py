@@ -46,6 +46,12 @@ EDITABLE = [
         bool,
         "Aggressive mode: compress more, including older tool results and file reads",
     ),
+    (
+        "compression",
+        "dedupe_reads",
+        bool,
+        "Point repeated identical file reads at the earlier copy",
+    ),
     ("compression", "min_tokens", int, "Leave tool results smaller than this alone (tokens)"),
     ("compression", "code_min_tokens", int, "Fold source code only above this size (tokens)"),
     ("compression", "protect_recent", int, "Leave this many latest tool results untouched"),
@@ -69,6 +75,7 @@ ADVANCED = {
     "protected_tools",
     "embeddings",
 }
+REF = re.compile(r"[A-Za-z0-9_-]{1,64}")
 LIMITS = {"min_saving": (0.0, 0.9), "image_max_edge": (256, 8000)}
 
 
@@ -99,6 +106,9 @@ HELP = {
     "images": "Shrinks screenshots and images that are larger than the model can use.",
     "aggressive": "Also compresses older tool results and older file reads; the latest 8 stay "
     "untouched. Saves more, but agents may fetch details back with siftctx_retrieve more often.",
+    "dedupe_reads": "When an agent reads a file again and gets exactly the same text as an "
+    "earlier read still in the conversation, with no edit to that file in between, the "
+    "repeat becomes a short pointer to the earlier read.",
     "min_tokens": "Tool results under this size are sent as they are. Lower it to compress more.",
     "code_min_tokens": "Source files above this size are folded: signatures kept, long bodies "
     "shortened. Recent file reads are never folded.",
@@ -453,10 +463,43 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
         from siftctx import doctor
 
         port = (request.scope.get("server") or ("", 8787))[1] or 8787
-        checks = await run_in_threadpool(doctor.run_checks, port, True, True)
+        network = request.query_params.get("network") != "0"  # 0: skip contacting providers
+        checks = await run_in_threadpool(doctor.run_checks, port, network, True)
         return JSONResponse(
             {"checks": [{"status": c.status, "name": c.name, "detail": c.detail} for c in checks]}
         )
+
+    async def search_originals(request: Request) -> Response:
+        """Stored originals matching a query (what siftctx_search returns to agents).
+
+        Originals are tool output and can hold anything an agent read, so this needs
+        the page token, like a write."""
+        if not _write_ok(request):
+            return _forbidden()
+        from siftctx.store import default_store
+
+        q = request.query_params.get("q", "")
+        hits = await run_in_threadpool((store or default_store()).search_originals, q, 20)
+        return JSONResponse({"hits": hits})
+
+    async def get_original(request: Request) -> Response:
+        """One stored original by ref, or the parts matching ?q= (siftctx_retrieve)."""
+        if not _write_ok(request):
+            return _forbidden()
+        from siftctx import mcp_server
+
+        ref = request.path_params["ref"]
+        if not REF.fullmatch(ref):
+            return JSONResponse({"error": "not a ref"}, status_code=400)
+        try:
+            offset = max(0, int(request.query_params.get("offset", "0")))
+        except ValueError:
+            return JSONResponse({"error": "offset must be a number"}, status_code=400)
+        text = await run_in_threadpool(
+            mcp_server.retrieve, ref, request.query_params.get("q", ""), offset, store
+        )
+        found = not text.startswith("[siftctx_retrieve] No stored original")
+        return JSONResponse({"ref": ref, "found": found, "text": text})
 
     async def get_editors(request: Request) -> Response:
         if not _host_ok(request):
@@ -490,6 +533,8 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
     return [
         Route("/siftctx/api/doctor", get_doctor, methods=["GET"]),
         Route("/siftctx/api/editors", get_editors, methods=["GET"]),
+        Route("/siftctx/api/originals", search_originals, methods=["GET"]),
+        Route("/siftctx/api/originals/{ref}", get_original, methods=["GET"]),
         Route("/siftctx/api/editors", change_editor, methods=["POST"]),
         Route("/siftctx/api/version", get_version, methods=["GET"]),
         Route("/siftctx/api/update", update_now, methods=["POST"]),
