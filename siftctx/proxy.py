@@ -196,7 +196,8 @@ def build_app(
     async def proxy(request: Request) -> Response:
         cfg, settings = current()
         path = request.url.path
-        if path == "/siftctx" or path.startswith("/siftctx/"):
+        lower = path.lower()  # routes match exactly; /SIFTCTX/... must not slip through
+        if lower == "/siftctx" or lower.startswith("/siftctx/"):
             # Siftctx's own pages and API: a path this version doesn't know (say, from a
             # newer editor extension) is answered here, never sent to a provider.
             return JSONResponse({"error": "not found"}, status_code=404)
@@ -231,7 +232,14 @@ def build_app(
         upstream_req = client.build_request(
             request.method, url, headers=_forward_headers(request.headers, drop), content=body
         )
-        upstream = await client.send(upstream_req, stream=True)
+        try:
+            upstream = await client.send(upstream_req, stream=True)
+        except httpx.HTTPError as exc:
+            # DNS, refused connection, TLS, timeout: one log line, and nothing from
+            # the request (headers carry credentials) in the reply or the log.
+            host = upstream_req.url.host
+            log.warning("upstream %s unreachable: %s", host, type(exc).__name__)
+            return JSONResponse({"error": f"upstream unreachable: {host}"}, status_code=502)
         label = agent_for(upstream_name, request.headers)
         profile = _profile_name(request.headers.get(PROFILE_HEADER, ""))
         limits.record(f"{label}:{profile}" if profile else label, upstream.headers)
@@ -246,14 +254,22 @@ def build_app(
         async def body():
             # Close the upstream on every exit, including a dropped connection
             # mid-stream (Starlette skips background tasks when the body raises).
+            broken = False
             try:
                 async for chunk in upstream.aiter_raw():
                     if tap is not None:
                         tap.feed(chunk)
                     yield chunk
+            except httpx.HTTPError as exc:
+                broken = True
+                # The status line is already sent, so it can't become a 502: end the
+                # body here (the client sees a cut-off reply) without a traceback.
+                log.warning(
+                    "upstream %s broke off mid-reply: %s", upstream_req.url.host, type(exc).__name__
+                )
             finally:
                 await upstream.aclose()
-                if tap is not None and tap.ok:
+                if not broken and tap is not None and tap.ok:
                     # A SQLite write and a regex scan: keep them off the event loop.
                     asyncio.get_running_loop().run_in_executor(
                         None, _save_usage, store, meta["row"], tap, upstream_name

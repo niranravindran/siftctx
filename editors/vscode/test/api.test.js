@@ -5,7 +5,8 @@ const { Api, NEW_API, atLeast, extractToken, validRef } = require("../api");
 
 const TOKEN = "0123456789abcdef0123456789abcdef";
 
-function fakeFetch(routes) {
+function fakeFetch(routes, version = "0.6.0") {
+  routes = { "GET /siftctx/health": [200, { ok: true, service: "siftctx", version }], ...routes };
   const calls = [];
   const fn = async (url, opts = {}) => {
     calls.push({ url, opts });
@@ -107,7 +108,7 @@ test("an older proxy is never sent routes it doesn't have, nor the token for the
   for (const call of [() => api.searchOriginals("secret"), () => api.original("abc", "q"), () => api.fullOriginal("abc"), () => api.doctor(false)]) {
     await assert.rejects(call(), (err) => err.needs === "0.6.0" && /Needs Siftctx 0\.6\.0 or newer \(this is 0\.5\.1\)/.test(err.message));
   }
-  assert.deepStrictEqual(fetch.calls.map((c) => new URL(c.url).pathname), ["/siftctx/health"]);
+  assert.deepStrictEqual([...new Set(fetch.calls.map((c) => new URL(c.url).pathname))], ["/siftctx/health"]);
   assert.ok(api.supports("doctor") && api.supports("editors") && !api.supports("originals"));
 });
 
@@ -118,7 +119,7 @@ test("with no known version, only the dashboard and health are called", async ()
   for (const call of [() => api.settings(), () => api.integrations(), () => api.saveSettings({ a: true })]) {
     await assert.rejects(call(), (err) => Boolean(err.needs));
   }
-  assert.strictEqual(fetch.calls.length, 1);
+  assert.ok(fetch.calls.every((c) => new URL(c.url).pathname === "/siftctx/health"));
   await assert.rejects(new Api(() => 8787, async () => { throw new Error("down"); }).health());
 });
 
@@ -138,4 +139,52 @@ test("a whole original is read page by page, up to a cap", async () => {
   assert.ok(capped.text.startsWith("abcdefghijklmno\n\n(truncated at "));
   assert.match(capped.text, /15 of 26 characters shown/);
   assert.strictEqual((await api.fullOriginal("nope")).found, false);
+});
+
+test("a new port means a new version check before any gated call", async () => {
+  // 8787 runs 0.6.0; then the setting changes to 8788, where 0.5.1 runs.
+  const servers = {
+    8787: fakeFetch({ "GET /siftctx": [200, `const TOKEN = "${TOKEN}";`] }, "0.6.0"),
+    8788: fakeFetch({ "GET /siftctx": [200, `const TOKEN = "${TOKEN}";`] }, "0.5.1"),
+  };
+  const sent = [];
+  let port = 8787;
+  const fetch = (url, opts) => {
+    sent.push(url);
+    return servers[new URL(url).port](url, opts);
+  };
+  const api = new Api(() => port, fetch);
+  await api.health();
+  assert.ok(api.supports("originals"));
+  port = 8788;
+  assert.ok(!api.supports("originals"), "the cached version was for another port");
+  await assert.rejects(api.searchOriginals("secret"), (err) => err.needs === "0.6.0");
+  assert.ok(!sent.some((u) => u.includes("8788/siftctx/api/originals")));
+  assert.ok(!sent.some((u) => u.includes("8788/siftctx?") || u.endsWith("8788/siftctx")), "no token fetched there");
+});
+
+test("a proxy replaced since the last poll is checked again before a token-bearing call", async () => {
+  let version = "0.6.0";
+  const routes = {
+    "GET /siftctx": [200, `const TOKEN = "${TOKEN}";`],
+    "GET /siftctx/api/originals?q=x": [200, { hits: [] }],
+  };
+  const base = fakeFetch(routes);
+  const fetch = (url, opts) =>
+    new URL(url).pathname === "/siftctx/health"
+      ? Promise.resolve({ ok: true, status: 200, json: async () => ({ version }) })
+      : base(url, opts);
+  const api = new Api(() => 8787, fetch);
+  await api.health();
+  await api.searchOriginals("x");
+  version = "0.5.1"; // downgraded and restarted between polls
+  await assert.rejects(api.searchOriginals("x"), (err) => err.needs === "0.6.0");
+  assert.strictEqual(base.calls.filter((c) => c.url.includes("/api/originals")).length, 1);
+});
+
+test("a dead proxy on a gated call says it isn't answering", async () => {
+  const api = new Api(() => 8787, async () => {
+    throw new Error("ECONNREFUSED");
+  });
+  await assert.rejects(api.settings(), /isn't answering/);
 });

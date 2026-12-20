@@ -448,3 +448,60 @@ def test_originals_api_pages_long_originals(monkeypatch):
         if offset >= p["total"]:
             break
     assert pages == ["0123456789", "abcdefghij", "XYZ"]
+
+
+def test_setup_and_undo_survive_a_garbled_record(quiet_setup, monkeypatch):
+    from siftctx import setup
+
+    calls, found = quiet_setup
+    setup._editors_state().write_bytes(b"\xff\xfe\x00vscode\n\xc3")
+    found.append(_ed("vscode"))
+    assert setup.run(yes=True) == 0
+    _quiet_undo(monkeypatch)
+    assert setup.undo() == 0
+
+
+def test_setup_continues_when_the_record_cant_be_written(quiet_setup, monkeypatch, capsys):
+    from siftctx import setup
+
+    calls, found = quiet_setup
+    found.append(_ed("vscode"))
+
+    def read_only(*a, **kw):
+        raise PermissionError("read-only file system")
+
+    monkeypatch.setattr(setup, "_remember_editor", read_only)
+    assert setup.run(yes=True) == 0
+    out = capsys.readouterr().out
+    assert calls == [("install", "vscode")]
+    assert "read-only file system" in out and "Saved preferences" in out
+
+
+def test_undo_keeps_the_record_of_what_it_couldnt_remove(quiet_setup, monkeypatch):
+    from siftctx import setup
+
+    calls, found = quiet_setup
+    for key in ("vscode", "cursor", "windsurf"):
+        setup._remember_editor(key)
+    found += [
+        _ed("vscode", "on", installed="1"),
+        _ed("cursor", "on", installed="1"),
+        _ed("windsurf", "on", can=False, installed="1"),
+    ]
+
+    def uninstall(key):
+        if key == "cursor":
+            raise editors.EditorError("cursor failed: busy")
+        calls.append(("uninstall", key))
+        return "Removed."
+
+    monkeypatch.setattr(editors, "uninstall", uninstall)
+    _quiet_undo(monkeypatch)
+    setup.undo()
+    assert calls == [("uninstall", "vscode")]
+    assert setup._remembered_editors() == ["cursor", "windsurf"]
+    # Next time they can be removed: the record goes once nothing is left.
+    monkeypatch.setattr(editors, "uninstall", lambda key: calls.append(("uninstall", key)) or "ok")
+    found[:] = [_ed("cursor", "on", installed="1")]
+    setup.undo()
+    assert not setup._editors_state().exists()

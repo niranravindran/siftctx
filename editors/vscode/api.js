@@ -60,14 +60,16 @@ class Api {
     this.token = null;
     this.tokenPort = null;
     this.version = null; // the running proxy's, from /siftctx/health
+    this.versionPort = null; // ...on this port: another port may run another version
   }
 
   setVersion(version) {
     this.version = version || null;
+    this.versionPort = this.getPort();
   }
 
   supports(feature) {
-    return atLeast(this.version, SINCE[feature]);
+    return this.versionPort === this.getPort() && atLeast(this.version, SINCE[feature]);
   }
 
   /** Throws (without contacting anything) when the proxy is too old for `feature`. */
@@ -83,7 +85,12 @@ class Api {
   }
 
   async request(path, { method = "GET", body, auth = false, timeout = 5000, feature } = {}) {
-    if (feature) this.need(feature);
+    if (feature) {
+      // A token-bearing call checks the version afresh (the proxy may have been
+      // replaced since the last poll); any call does when the port changed.
+      if (auth || this.versionPort !== this.getPort()) await this.health();
+      this.need(feature);
+    }
     const headers = {};
     if (body !== undefined) headers["content-type"] = "application/json";
     if (auth) headers["x-siftctx-token"] = await this.getToken();

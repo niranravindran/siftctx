@@ -252,3 +252,53 @@ def test_siftctx_headers_never_reach_the_provider():
     )
     assert seen["headers"]["x-api-key"] == "secret"
     assert not any(k.lower().startswith("x-siftctx-") for k in seen["headers"])
+
+
+def test_unrouted_siftctx_paths_match_in_any_case():
+    client, seen = make_client()
+    for path in ("/SIFTCTX/api/nope?q=x", "/SiftCtx", "/Siftctx/anything"):
+        assert client.get(path, headers={"x-siftctx-token": "t"}).status_code == 404, path
+    assert seen == {}
+
+
+def _client_for(handler):
+    app = build_app(store=default_store(), transport=httpx.MockTransport(handler))
+    return TestClient(app, base_url="http://127.0.0.1")
+
+
+def test_unreachable_upstream_is_a_clean_502(caplog):
+    def down(request):
+        raise httpx.ConnectError("connection refused", request=request)
+
+    client = _client_for(down)
+    r = client.post(
+        "/v1/nope?k=v",
+        json={"secret-body": 1},
+        headers={"x-api-key": "sk-secret", "anthropic-version": "2023-06-01"},
+    )
+    assert r.status_code == 502
+    assert r.json() == {"error": "upstream unreachable: api.anthropic.com"}
+    logged = caplog.text
+    assert "sk-secret" not in logged and "secret-body" not in logged
+    assert "Traceback" not in logged
+
+
+class _BreaksMidway(httpx.AsyncByteStream):
+    async def __aiter__(self):
+        yield b'{"partial": '
+        raise httpx.ReadError("connection reset")
+
+
+def test_upstream_breaking_mid_stream_ends_the_body_without_crashing():
+    def flaky(request):
+        return httpx.Response(
+            200, headers={"content-type": "application/json"}, stream=_BreaksMidway()
+        )
+
+    client = _client_for(flaky)
+    r = client.post(
+        "/v1/messages",
+        json={"model": "claude-x", "max_tokens": 1, "messages": []},
+        headers={"x-api-key": "k", "anthropic-version": "2023-06-01"},
+    )
+    assert r.status_code == 200 and r.content == b'{"partial": '

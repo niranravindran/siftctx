@@ -305,10 +305,14 @@ def run(yes: bool = False, port: int = 8787) -> int:
             for e in todo:
                 try:
                     ui.ok(editors.install(e["key"]))
-                    _remember_editor(e["key"])
                 except editors.EditorError as exc:
                     ui.warn(f"{e['label']}: {exc}")
                     print(ui.dim("   Try again later: dashboard, Settings > Editor extension."))
+                    continue
+                try:
+                    _remember_editor(e["key"])
+                except OSError as exc:  # read-only data folder, full disk
+                    ui.warn(f"Couldn't note the install for `siftctx setup --undo`: {exc}")
 
     step("Preferences")
     updates: dict[str, dict] = {"steering": {}}
@@ -372,8 +376,8 @@ def _remember_editor(key: str) -> None:
 
 def _remembered_editors() -> list[str]:
     try:
-        lines = _editors_state().read_text(encoding="utf-8").splitlines()
-    except OSError:
+        lines = _editors_state().read_text(encoding="utf-8", errors="replace").splitlines()
+    except (OSError, ValueError):
         return []
     return [x.strip() for x in lines if x.strip()]
 
@@ -386,6 +390,7 @@ def _remove_editor_extension() -> None:
     except (editors.EditorError, OSError):
         return
     mine = set(_remembered_editors())
+    keep: list[str] = []  # setup's installs that are still there: undo can try again
     for e in found:
         if not e["installed"]:
             continue
@@ -401,12 +406,20 @@ def _remove_editor_extension() -> None:
             continue
         if not e["can"]:
             ui.warn(f"Editor extension in {e['label']}: no command-line launcher to remove it with")
+            keep.append(e["key"])
             continue
         try:
             ui.ok(editors.uninstall(e["key"]))
         except editors.EditorError as exc:
             ui.warn(f"Editor extension in {e['label']}: {exc}")
-    _editors_state().unlink(missing_ok=True)
+            keep.append(e["key"])
+    try:
+        if keep:
+            _editors_state().write_text("\n".join(keep) + "\n", encoding="utf-8")
+        else:
+            _editors_state().unlink(missing_ok=True)
+    except OSError as exc:
+        ui.warn(f"Couldn't update {_editors_state()}: {exc}")
 
 
 def undo() -> int:
