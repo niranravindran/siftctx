@@ -31,11 +31,21 @@ const DATA = {
   ],
 };
 
+// Text outside <...> tags. Only used to measure line length, never rendered.
+function withoutTags(line) {
+  let out = "";
+  let inTag = false;
+  for (const ch of line) {
+    if (ch === "<") inTag = true;
+    else if (ch === ">") inTag = false;
+    else if (!inTag) out += ch;
+  }
+  return out;
+}
+
 // What a reader sees: no Markdown or HTML, to check line lengths.
 function visible(line) {
-  return line
-    .replace(/<[^>]*>/g, "")
-    .replace(/[<>]/g, "") // any leftover angle brackets: this only measures length
+  return withoutTags(line)
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\$\([a-z-]+\)/g, "*")
     .replace(/\\(.)/g, "$1")
