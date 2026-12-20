@@ -59,7 +59,7 @@ function savingsNodes(data) {
   }
   nodes.push({
     id: "tool",
-    label: "Tool output today",
+    label: "Compressed tool output today",
     description: s.tool_tokens_before
       ? `${Number(s.tool_percent_saved) || 0}% smaller · ${(s.results_compressed || 0).toLocaleString("en-US")} results`
       : "nothing compressed yet",
@@ -127,7 +127,9 @@ function installNodes() {
  * The checklist. state:
  *   installed, running   booleans
  *   health               /siftctx/health
- *   doctor               /siftctx/api/doctor?network=0, null while loading, {error} on failure
+ *   doctor               /siftctx/api/doctor?network=0; undefined until the user asks,
+ *                        null while it runs, {error} on failure
+ *   quickDoctor          false when the proxy is too old for doctor?network=0
  *   integrations         /siftctx/api/integrations items
  *   editors              /siftctx/api/editors
  *   update               /siftctx/api/version?check=1, null until asked
@@ -203,7 +205,24 @@ function setupNodes(state) {
   }
 
   // MCP tools: from the doctor's "MCP in <agent>" lines.
-  if (doctor === null || doctor === undefined) {
+  if (doctor === undefined && state.quickDoctor === false) {
+    // Older proxies can't check without contacting the providers.
+    nodes.push(
+      cmdNode("check-update", "Agents and tools: needs Siftctx 0.6.0+", "siftctx update", "optional", {
+        tooltip: "Update Siftctx to see which agents have its tools and whether token counts are exact.",
+      }),
+    );
+  } else if (doctor === undefined) {
+    // Runs the agents' own commands, so only when asked.
+    nodes.push({
+      id: "check",
+      label: "Check agents and tools",
+      description: "Run",
+      tooltip: "Asks each agent which tools it has (e.g. claude mcp list). Nothing leaves this computer.",
+      status: "optional",
+      action: { kind: "command", command: "siftctx.checkSetup" },
+    });
+  } else if (doctor === null) {
     nodes.push({ id: "checking", label: "Checking agents and tools…", status: "info" });
   } else if (doctor.error) {
     nodes.push({
@@ -211,7 +230,7 @@ function setupNodes(state) {
       label: "Couldn't run the health check",
       description: doctor.error,
       status: "error",
-      action: { kind: "command", command: "siftctx.refresh" },
+      action: { kind: "command", command: "siftctx.checkSetup" },
     });
   } else {
     const mcp = doctor.checks.filter((c) => c.name.startsWith("MCP in "));

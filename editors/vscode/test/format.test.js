@@ -61,7 +61,7 @@ test("running: minimal text, clean hover", () => {
   assert.ok(tip.startsWith("| **Siftctx** | "));
   assert.ok(tip.includes(">Running</span>"));
   assert.ok(tip.includes("## 6.2M tokens saved today"));
-  assert.ok(tip.includes("≈ $2.65 today · 56.1% less tool output"));
+  assert.ok(tip.includes("≈ $2.65 today · 56% smaller compressed tool output"));
   assert.ok(tip.includes(">Today, by hour</span>"));
   assert.ok(!tip.includes("00:00"));
   assert.ok(tip.includes("| This session | **5.0K** |"));

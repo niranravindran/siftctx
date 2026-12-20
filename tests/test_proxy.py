@@ -220,3 +220,35 @@ def test_concise_deterministic_for_prompt_cache():
         later[key] = later[key] + copy.deepcopy(later[key][-1:])
         _post(client, kind, later)
         assert _system_text(kind, seen[-1]) == _system_text(kind, seen[0]), kind
+
+
+def test_unknown_siftctx_paths_are_never_forwarded():
+    """An editor extension newer than the proxy may call API routes this version
+    lacks: they must get a local 404, not go to a provider with the token."""
+    client, seen = make_client()
+    token = {"x-siftctx-token": "t0ps3cret"}
+    for method, path in [
+        ("GET", "/siftctx/api/nope?q=secret"),
+        ("GET", "/siftctx/anything"),
+        ("POST", "/siftctx/api/originals"),
+        ("GET", "/siftctx/"),
+    ]:
+        r = client.request(method, path, headers=token)
+        assert r.status_code == 404, path
+    assert seen == {}
+
+
+def test_siftctx_headers_never_reach_the_provider():
+    client, seen = make_client()
+    client.post(
+        "/v1/messages",
+        json={"model": "claude-x", "max_tokens": 1, "messages": []},
+        headers={
+            "x-api-key": "secret",
+            "anthropic-version": "2023-06-01",
+            "x-siftctx-token": "t0ps3cret",
+            "X-Siftctx-Other": "1",
+        },
+    )
+    assert seen["headers"]["x-api-key"] == "secret"
+    assert not any(k.lower().startswith("x-siftctx-") for k in seen["headers"])

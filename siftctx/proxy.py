@@ -137,7 +137,13 @@ def _profile_name(value: str) -> str:
 
 
 def _forward_headers(headers, drop: set[str] = frozenset()) -> dict[str, str]:
-    return {k: v for k, v in headers.items() if k.lower() not in HOP_BY_HOP | drop}
+    """Headers to send upstream. Siftctx's own (x-siftctx-*, such as the dashboard
+    token) never leave this machine."""
+    return {
+        k: v
+        for k, v in headers.items()
+        if k.lower() not in HOP_BY_HOP | drop and not k.lower().startswith("x-siftctx-")
+    }
 
 
 def _decode_body(body: bytes, encoding: str) -> bytes | None:
@@ -190,6 +196,10 @@ def build_app(
     async def proxy(request: Request) -> Response:
         cfg, settings = current()
         path = request.url.path
+        if path == "/siftctx" or path.startswith("/siftctx/"):
+            # Siftctx's own pages and API: a path this version doesn't know (say, from a
+            # newer editor extension) is answered here, never sent to a provider.
+            return JSONResponse({"error": "not found"}, status_code=404)
         upstream_name, url = route_for(path, request.headers, cfg.upstreams)
         if request.url.query:
             url += "?" + request.url.query

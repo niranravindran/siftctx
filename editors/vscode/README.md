@@ -57,6 +57,11 @@ for an update, and a Get started walkthrough.
 - Changes (connecting an agent, installing the extension elsewhere, updating)
   ask first. Install and setup commands are typed into a terminal for you to
   run; nothing is installed without you pressing Enter.
+- It asks Siftctx for its version first and calls only what that version
+  has. Searching and showing stored output, and the agents-and-tools check,
+  need Siftctx 0.6.0 or newer.
+- The agents-and-tools check asks each agent which tools it has (e.g.
+  `claude mcp list`), so it runs only when you click it.
 - Changes use the dashboard's access token, read from the dashboard page the
   same way your browser gets it. It's kept in memory only.
 - In a remote window (SSH, WSL, containers) the extension runs where the

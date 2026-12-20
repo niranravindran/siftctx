@@ -13,6 +13,7 @@ import httpx
 from siftctx import oscompat
 
 OK, WARN, FAIL = "ok", "warn", "fail"
+INFO = "info"  # an optional part that isn't there; not a problem
 
 
 @dataclass
@@ -178,14 +179,17 @@ def editor_checks() -> list[Check]:
         return []
     out = []
     hint = "install with `siftctx setup` or the dashboard (Settings > Editor extension)"
+    manual = "no command-line launcher; install from the editor's extensions view"
     for e in found:
         name = f"Extension in {e['label']}"
         if e["state"] == "on":
             out.append(Check(OK, name, f"installed ({e['installed']})"))
         elif e["state"] == "update":
-            out.append(Check(WARN, name, f"{e['installed']} installed, newer bundled: {hint}"))
+            how = hint if e["can"] else manual
+            out.append(Check(WARN, name, f"{e['installed']} installed, newer bundled: {how}"))
         else:
-            out.append(Check(WARN, name, f"not installed: {hint}"))
+            how = hint if e["can"] else manual
+            out.append(Check(INFO, name, f"not installed (optional): {how}"))
     return out
 
 
@@ -193,9 +197,10 @@ def print_report(checks: list[Check]) -> int:
     from siftctx import ui
 
     marks = {OK: ui.green(ui.OK), WARN: ui.yellow(ui.WARN), FAIL: ui.red(ui.FAIL)}
+    marks[INFO] = ui.dim("·")
     width = max(len(c.name) for c in checks)
     for c in checks:
-        detail = c.detail if c.status != WARN else ui.dim(c.detail)
+        detail = c.detail if c.status not in (WARN, INFO) else ui.dim(c.detail)
         print(f" {marks[c.status]}  {c.name.ljust(width)}  {detail}")
     fails = sum(c.status == FAIL for c in checks)
     warns = sum(c.status == WARN for c in checks)

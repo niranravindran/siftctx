@@ -207,9 +207,15 @@ def remove_block(text: str) -> str:
 
 
 def editors_to_offer() -> list[dict]:
-    """Editors on this computer whose launcher can install the extension. None in CI
-    or containers, where nobody would open the editor."""
+    """Editors on this computer whose launcher can install the extension. None in CI,
+    containers or plain SSH sessions, where nobody would open the editor."""
     if os.environ.get("CI") or tray._in_container():
+        return []
+    over_ssh = os.environ.get("SSH_CONNECTION") or os.environ.get("SSH_TTY")
+    in_vscode = os.environ.get("TERM_PROGRAM") == "vscode" or os.environ.get("VSCODE_IPC_HOOK_CLI")
+    if over_ssh and not in_vscode:
+        # A plain SSH session: nobody opens an editor here. In a VS Code Remote-SSH
+        # terminal, `code` installs into that remote window, which is what's wanted.
         return []
     from siftctx import editors
 
@@ -299,6 +305,7 @@ def run(yes: bool = False, port: int = 8787) -> int:
             for e in todo:
                 try:
                     ui.ok(editors.install(e["key"]))
+                    _remember_editor(e["key"])
                 except editors.EditorError as exc:
                     ui.warn(f"{e['label']}: {exc}")
                     print(ui.dim("   Try again later: dashboard, Settings > Editor extension."))
@@ -350,6 +357,27 @@ def run(yes: bool = False, port: int = 8787) -> int:
     return 0
 
 
+def _editors_state() -> Path:
+    from siftctx.store import home_dir
+
+    return home_dir() / "setup-editors.txt"
+
+
+def _remember_editor(key: str) -> None:
+    """Note which editors setup installed the extension in, so undo removes only those."""
+    known = _remembered_editors()
+    if key not in known:
+        _editors_state().write_text("\n".join([*known, key]) + "\n", encoding="utf-8")
+
+
+def _remembered_editors() -> list[str]:
+    try:
+        lines = _editors_state().read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    return [x.strip() for x in lines if x.strip()]
+
+
 def _remove_editor_extension() -> None:
     from siftctx import editors
 
@@ -357,12 +385,28 @@ def _remove_editor_extension() -> None:
         found = editors.status()["editors"]
     except (editors.EditorError, OSError):
         return
+    mine = set(_remembered_editors())
     for e in found:
-        if e["installed"] and e["can"]:
-            try:
-                ui.ok(editors.uninstall(e["key"]))
-            except editors.EditorError as exc:
-                ui.warn(f"Editor extension in {e['label']}: {exc}")
+        if not e["installed"]:
+            continue
+        if e["key"] not in mine:
+            cli = editors._editor(e["key"]).cli
+            print(
+                ui.dim(
+                    f"   Left the extension in {e['label']} (setup didn't install it). Remove "
+                    f"it in the editor or with `{cli} --uninstall-extension "
+                    f"{editors.EXTENSION_ID}`."
+                )
+            )
+            continue
+        if not e["can"]:
+            ui.warn(f"Editor extension in {e['label']}: no command-line launcher to remove it with")
+            continue
+        try:
+            ui.ok(editors.uninstall(e["key"]))
+        except editors.EditorError as exc:
+            ui.warn(f"Editor extension in {e['label']}: {exc}")
+    _editors_state().unlink(missing_ok=True)
 
 
 def undo() -> int:

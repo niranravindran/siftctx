@@ -177,3 +177,19 @@ test("before the doctor has run, an unconnected agent isn't a to-do yet", () => 
   assert.strictEqual(byId(nodes, "connect_codex").status, "optional");
   assert.strictEqual(byId(nodes, "connect_codex").action.kind, "integration");
 });
+
+test("the doctor runs only when asked; older proxies get an update hint instead", () => {
+  const base = { installed: true, running: true, integrations: INTEGRATIONS };
+  const notYet = byId(v.setupNodes({ ...base, doctor: undefined, quickDoctor: true }), "check");
+  assert.deepStrictEqual(notYet.action, { kind: "command", command: "siftctx.checkSetup" });
+  assert.strictEqual(notYet.label, "Check agents and tools");
+  const old = v.setupNodes({ ...base, doctor: undefined, quickDoctor: false });
+  assert.strictEqual(byId(old, "check"), undefined);
+  assert.strictEqual(byId(old, "check-update").action.cmd, "siftctx update");
+  assert.ok(byId(v.setupNodes({ ...base, doctor: null, quickDoctor: true }), "checking"));
+});
+
+test("the savings view says the percentage is of compressed tool output", () => {
+  const nodes = v.savingsNodes({ money: {}, summary: { tool_tokens_before: 1, tool_percent_saved: 50 } });
+  assert.strictEqual(byId(nodes, "tool").label, "Compressed tool output today");
+});

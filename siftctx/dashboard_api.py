@@ -76,6 +76,7 @@ ADVANCED = {
     "embeddings",
 }
 REF = re.compile(r"[A-Za-z0-9_-]{1,64}")
+PAGE_CHARS = 500_000  # one page of a stored original for the editor extension
 LIMITS = {"min_saving": (0.0, 0.9), "image_max_edge": (256, 8000)}
 
 
@@ -483,10 +484,12 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
         return JSONResponse({"hits": hits})
 
     async def get_original(request: Request) -> Response:
-        """One stored original by ref, or the parts matching ?q= (siftctx_retrieve)."""
+        """One stored original by ref, in pages (offset, end, total), or the parts
+        matching ?q= (what siftctx_retrieve returns)."""
         if not _write_ok(request):
             return _forbidden()
         from siftctx import mcp_server
+        from siftctx.store import default_store
 
         ref = request.path_params["ref"]
         if not REF.fullmatch(ref):
@@ -495,11 +498,24 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
             offset = max(0, int(request.query_params.get("offset", "0")))
         except ValueError:
             return JSONResponse({"error": "offset must be a number"}, status_code=400)
-        text = await run_in_threadpool(
-            mcp_server.retrieve, ref, request.query_params.get("q", ""), offset, store
+        q = request.query_params.get("q", "")
+        original = await run_in_threadpool((store or default_store()).get, ref)
+        if original is None:
+            return JSONResponse({"ref": ref, "found": False, "text": ""})
+        if q.strip():
+            text = await run_in_threadpool(mcp_server.retrieve, ref, q, 0, store)
+            return JSONResponse({"ref": ref, "found": True, "text": text, "query": q})
+        chunk = original[offset : offset + PAGE_CHARS]
+        return JSONResponse(
+            {
+                "ref": ref,
+                "found": True,
+                "text": chunk,
+                "offset": offset,
+                "end": offset + len(chunk),
+                "total": len(original),
+            }
         )
-        found = not text.startswith("[siftctx_retrieve] No stored original")
-        return JSONResponse({"ref": ref, "found": found, "text": text})
 
     async def get_editors(request: Request) -> Response:
         if not _host_ok(request):

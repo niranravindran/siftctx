@@ -35,7 +35,7 @@ const state = {
   installed: true,
   path: null,
   health: null,
-  doctor: null,
+  doctor: undefined, // the agents-and-tools check runs only when asked
   integrations: null,
   editors: null,
   update: null,
@@ -126,6 +126,7 @@ function rebuildSetup() {
     running: state.running,
     health: state.health,
     doctor: state.doctor,
+    quickDoctor: api.supports("quickDoctor"),
     integrations: state.integrations,
     editors: state.editors,
     update: state.update,
@@ -134,26 +135,24 @@ function rebuildSetup() {
   setupTree.changed();
 }
 
-/** The integrations and editors lists (cheap); the doctor only with `deep`. */
-async function loadSetup(deep) {
+/** The integrations and editors lists: file reads on the proxy's side, no agent
+ * processes. Only routes the running version has (api.js checks). */
+async function loadSetup() {
   if (!state.running) return rebuildSetup();
   const safe = (p) => p.catch(() => null);
-  const [health, integrations, editors] = await Promise.all([
-    safe(api.health()),
-    safe(api.integrations()),
-    safe(api.editors()),
-  ]);
-  state.health = health;
+  const [integrations, editors] = await Promise.all([safe(api.integrations()), safe(api.editors())]);
   state.integrations = integrations && integrations.items;
   state.editors = editors;
-  if (deep) await loadDoctor();
   if (!disposed) rebuildSetup();
 }
 
 let doctorRun = null;
 
-/** The doctor without network checks; one run at a time. */
-function loadDoctor() {
+/** "Check agents and tools": the doctor without network checks. It runs the agents'
+ * own commands (`claude mcp list` …), so only when the user asks; one at a time. */
+function checkSetup() {
+  if (!state.running) return refreshAll();
+  api.need("quickDoctor");
   if (!doctorRun) {
     state.doctor = null;
     rebuildSetup();
@@ -161,22 +160,32 @@ function loadDoctor() {
       .doctor(false)
       .then((d) => (state.doctor = d))
       .catch((err) => (state.doctor = { error: err.message }))
-      .finally(() => (doctorRun = null));
+      .finally(() => {
+        doctorRun = null;
+        rebuildSetup();
+        paint();
+      });
   }
   return doctorRun;
 }
 
 async function refreshStatus() {
   const data = await api.dashboard();
-  if (disposed) return;
+  if (disposed) return false;
   const wasRunning = state.running;
   state.data = data;
   state.running = Boolean(data);
-  if (!state.running) {
+  if (state.running) {
+    // Before anything else is called: the version decides which routes exist.
+    state.health = await api.health().catch(() => null);
+    state.installed = true;
+  } else {
+    api.setVersion(null);
+    state.health = null;
+    state.doctor = undefined;
+    state.update = null;
     state.path = findSiftctx();
     state.installed = Boolean(state.path);
-  } else {
-    state.installed = true;
   }
   vscode.commands.executeCommand("setContext", "siftctx.running", state.running);
   vscode.commands.executeCommand("setContext", "siftctx.installed", state.installed);
@@ -202,7 +211,7 @@ function paint() {
 
 async function refreshAll() {
   await refreshStatus();
-  await loadSetup(Boolean(setupView && setupView.visible));
+  await loadSetup();
   paint();
 }
 
@@ -210,7 +219,7 @@ function schedule() {
   clearInterval(timer);
   timer = setInterval(async () => {
     // Started or stopped since last time: the checklist changes too.
-    if (await refreshStatus()) await loadSetup(Boolean(setupView && setupView.visible));
+    if (await refreshStatus()) await loadSetup();
     paint();
   }, settings().every * 1000);
 }
@@ -256,7 +265,7 @@ async function runNode(n) {
       if (!(await confirm(`${a.verb} the Siftctx extension in ${a.label}?`, "Uses the editor's own command line.", a.verb))) return;
       const r = await withProgress(`${a.verb}ing in ${a.label}…`, () => api.setEditor(a.key, true));
       vscode.window.showInformationMessage(r.message);
-      await loadSetup(false);
+      await loadSetup();
     } else if (a.kind === "update") {
       await updateNow(a.latest);
     }
@@ -347,7 +356,12 @@ function guarded(fn) {
     try {
       await fn(...args);
     } catch (err) {
-      showError(err);
+      if (err && err.needs) {
+        const p = await vscode.window.showWarningMessage(`Siftctx: ${err.message}`, "Check for update");
+        if (p) await vscode.commands.executeCommand("siftctx.checkUpdate");
+      } else {
+        showError(err);
+      }
     }
   };
 }
@@ -358,6 +372,7 @@ const commands = {
   "siftctx.openSettings": () => openDashboard("#settings"),
   "siftctx.openAccounts": () => openDashboard("#accounts"),
   "siftctx.refresh": refreshAll,
+  "siftctx.checkSetup": checkSetup,
   "siftctx.showView": () => vscode.commands.executeCommand("workbench.view.extension.siftctx"),
   "siftctx.showSetup": () => vscode.commands.executeCommand("siftctx.setup.focus"),
   "siftctx.connectAgent": async () => needsRunning() && pickAgent(true),
@@ -420,7 +435,7 @@ const commands = {
     if (!ref) return;
     const q = await vscode.window.showInputBox({ prompt: "Only the parts matching (optional)" });
     if (q === undefined) return;
-    const r = await api.original(ref, q);
+    const r = q ? await api.original(ref, q) : await withProgress("Loading the original…", () => api.fullOriginal(ref));
     if (!r.found) return vscode.window.showWarningMessage(`No stored original for ${ref}.`);
     await openDoc(r.text, "plaintext");
   },
@@ -485,9 +500,6 @@ function activate(context) {
     setupView,
     vscode.window.createTreeView("siftctx.savings", { treeDataProvider: savingsTree }),
     vscode.window.createTreeView("siftctx.help", { treeDataProvider: helpTree }),
-    setupView.onDidChangeVisibility((e) => {
-      if (e.visible && state.running && !state.doctor) loadSetup(true);
-    }),
     ...Object.entries(commands).map(([id, fn]) => vscode.commands.registerCommand(id, guarded(fn))),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (e.affectsConfiguration("siftctx")) {

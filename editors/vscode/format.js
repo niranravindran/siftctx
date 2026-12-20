@@ -164,7 +164,8 @@ function describe(data, opts = {}) {
 
   lines.push(`## ${compact(today)} tokens saved today`, "");
   const sub = [`≈ ${money(m.usd_today || 0)} today`];
-  if (s.tool_tokens_before) sub.push(`${Number(s.tool_percent_saved) || 0}% less tool output`);
+  // Share of the tool results Siftctx compressed, not of everything sent.
+  if (s.tool_tokens_before) sub.push(`${Math.round(Number(s.tool_percent_saved) || 0)}% smaller compressed tool output`);
   lines.push(today > 0 ? muted(sub.join(" · ")) : muted("Nothing compressed yet today"), "");
 
   if (today > 0) {

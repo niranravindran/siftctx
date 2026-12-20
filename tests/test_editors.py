@@ -208,7 +208,8 @@ def quiet_setup(monkeypatch):
     monkeypatch.setattr(setup, "shell_rcs", lambda: [])
     monkeypatch.setattr(tray, "desktop_session", lambda: False)
     monkeypatch.setattr(tray, "_in_container", lambda: False)
-    monkeypatch.delenv("CI", raising=False)
+    for var in ("CI", "SSH_CONNECTION", "SSH_TTY", "TERM_PROGRAM", "VSCODE_IPC_HOOK_CLI"):
+        monkeypatch.delenv(var, raising=False)
     monkeypatch.setattr(editors, "status", lambda: {"version": "9.9.9", "editors": found})
 
     def install(key):
@@ -292,35 +293,97 @@ def test_setup_continues_when_the_extension_fails(quiet_setup, monkeypatch, caps
     assert "no space" in out and "Saved preferences" in out
 
 
-def test_setup_undo_removes_the_extension(quiet_setup, monkeypatch):
+def _quiet_undo(monkeypatch):
     from siftctx import connect, mcp_install, service, setup, tray
 
-    calls, found = quiet_setup
-    found += [
-        _ed("vscode", "on", installed="1.0.0"),
-        _ed("cursor"),
-        _ed("windsurf", "on", can=False, installed="1"),
-    ]
     monkeypatch.setattr(connect, "disconnect", lambda remove_service=False: [])
     monkeypatch.setattr(mcp_install, "uninstall", lambda a: "Not registered")
     monkeypatch.setattr(service, "uninstall", lambda: "not installed")
     monkeypatch.setattr(tray, "uninstall_login_item", lambda: "wasn't set")
     monkeypatch.setattr(setup, "remove_aliases", lambda: [])
+
+
+def test_setup_undo_removes_only_what_setup_installed(quiet_setup, monkeypatch, capsys):
+    from siftctx import setup
+
+    calls, found = quiet_setup
+    found += [_ed("vscode"), _ed("cursor", "on", installed="0.3.0")]
+    setup.run(yes=True)
+    assert calls == [("install", "vscode")]
+    found[0] = _ed("vscode", "on", installed="9.9.9")  # now installed
+    found.append(_ed("windsurf", "on", can=False, installed="1"))
+    calls.clear()
+    _quiet_undo(monkeypatch)
     assert setup.undo() == 0
-    assert calls == [("uninstall", "vscode")]  # not installed in cursor; no launcher for windsurf
+    assert calls == [("uninstall", "vscode")]
+    out = capsys.readouterr().out
+    assert "Left the extension in Cursor" in out and "cursor --uninstall-extension" in out
+    assert "Left the extension in Windsurf" in out
+    calls.clear()
+    setup.undo()  # the record is gone: a second undo removes nothing
+    assert calls == []
+
+
+def test_setup_undo_leaves_user_installed_extensions(quiet_setup, monkeypatch, capsys):
+    from siftctx import setup
+
+    calls, found = quiet_setup
+    found.append(_ed("vscode", "on", installed="0.3.0"))
+    _quiet_undo(monkeypatch)
+    setup.undo()
+    assert calls == []
+    assert "code --uninstall-extension siftctx.siftctx" in capsys.readouterr().out
+
+
+def test_setup_skips_the_extension_over_plain_ssh(quiet_setup, monkeypatch):
+    from siftctx import setup
+
+    calls, found = quiet_setup
+    found.append(_ed("vscode"))
+    monkeypatch.setenv("SSH_CONNECTION", "10.0.0.2 51000 10.0.0.1 22")
+    setup.run(yes=True)
+    monkeypatch.delenv("SSH_CONNECTION")
+    monkeypatch.setenv("SSH_TTY", "/dev/pts/1")
+    setup.run(yes=True)
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    "var,value", [("TERM_PROGRAM", "vscode"), ("VSCODE_IPC_HOOK_CLI", "/tmp/vscode-ipc.sock")]
+)
+def test_setup_installs_the_extension_in_a_remote_ssh_terminal(
+    quiet_setup, monkeypatch, var, value
+):
+    from siftctx import setup
+
+    calls, found = quiet_setup
+    found.append(_ed("vscode"))
+    monkeypatch.setenv("SSH_CONNECTION", "10.0.0.2 51000 10.0.0.1 22")
+    monkeypatch.setenv(var, value)
+    setup.run(yes=True)
+    assert calls == [("install", "vscode")]
 
 
 def test_doctor_lists_the_extension_per_editor(monkeypatch):
     from siftctx import doctor
 
     found = [_ed("vscode", "on", installed="0.4.0"), _ed("cursor", "update", installed="0.1.0"),
-             _ed("windsurf")]  # fmt: skip
+             _ed("windsurf"), _ed("vscodium", can=False),
+             _ed("antigravity", "update", can=False, installed="0.1.0")]  # fmt: skip
     monkeypatch.setattr(editors, "status", lambda: {"version": "0.4.0", "editors": found})
     checks = {c.name: c for c in doctor.run_checks(port=1, network=False)}
     assert checks["Extension in Vscode"].status == "ok"
     assert checks["Extension in Cursor"].status == "warn"
     assert "0.1.0" in checks["Extension in Cursor"].detail
+    # Optional: not installed is information, not a warning.
+    assert checks["Extension in Windsurf"].status == doctor.INFO
     assert "not installed" in checks["Extension in Windsurf"].detail
+    assert "siftctx setup" in checks["Extension in Windsurf"].detail
+    for name in ("Extension in Vscodium", "Extension in Antigravity"):
+        assert "no command-line launcher; install from the editor's extensions view" in (
+            checks[name].detail
+        )
+    assert doctor.print_report(list(checks.values())) == 0
 
 
 # ---------------------------------------------------------------- API used by the extension
@@ -349,6 +412,8 @@ def test_originals_api_needs_the_token():
     assert got["found"] and "secret build log line" in got["text"]
     hits = c.get("/siftctx/api/originals?q=build", headers=_auth()).json()["hits"]
     assert [h["ref"] for h in hits] == [ref]
+    whole = c.get(f"/siftctx/api/originals/{ref}", headers=_auth()).json()
+    assert whole["text"].startswith("line one") and whole["end"] == whole["total"] == 41
     missing = c.get("/siftctx/api/originals/0000", headers=_auth()).json()
     assert missing["found"] is False
     assert c.get("/siftctx/api/originals/a.b", headers=_auth()).status_code == 400
@@ -365,3 +430,21 @@ def test_dedupe_reads_is_a_dashboard_setting():
     assert rows["dedupe_reads"]["value"] is True and not rows["dedupe_reads"]["advanced"]
     c.post("/siftctx/api/settings", headers=_auth(), json={"dedupe_reads": False})
     assert config.load().get("compression", "dedupe_reads", True) is False
+
+
+def test_originals_api_pages_long_originals(monkeypatch):
+    from siftctx import dashboard_api
+    from siftctx.store import default_store
+    from tests.test_ux import _auth, _client
+
+    monkeypatch.setattr(dashboard_api, "PAGE_CHARS", 10)
+    ref = default_store().put("0123456789abcdefghijXYZ")
+    c = _client()
+    pages, offset = [], 0
+    while True:
+        p = c.get(f"/siftctx/api/originals/{ref}?offset={offset}", headers=_auth()).json()
+        pages.append(p["text"])
+        offset = p["end"]
+        if offset >= p["total"]:
+            break
+    assert pages == ["0123456789", "abcdefghij", "XYZ"]

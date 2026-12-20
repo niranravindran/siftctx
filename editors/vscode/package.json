@@ -140,6 +140,12 @@
         "icon": "$(refresh)"
       },
       {
+        "command": "siftctx.checkSetup",
+        "title": "Check agents and tools",
+        "category": "Siftctx",
+        "icon": "$(refresh)"
+      },
+      {
         "command": "siftctx.openSettings",
         "title": "Open settings in the dashboard",
         "category": "Siftctx"
@@ -272,7 +278,7 @@
       "view/title": [
         {
           "command": "siftctx.refresh",
-          "when": "view == siftctx.savings || view == siftctx.setup",
+          "when": "view == siftctx.savings",
           "group": "navigation@9"
         },
         {
@@ -289,6 +295,11 @@
           "command": "siftctx.doctor",
           "when": "view == siftctx.setup && siftctx.running",
           "group": "navigation@1"
+        },
+        {
+          "command": "siftctx.checkSetup",
+          "when": "view == siftctx.setup",
+          "group": "navigation@9"
         }
       ],
       "view/item/context": [
