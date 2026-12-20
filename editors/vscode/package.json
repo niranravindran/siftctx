@@ -1,8 +1,8 @@
 {
   "name": "siftctx",
   "displayName": "Siftctx",
-  "description": "Shows how much Siftctx saved today in the status bar. Works with the Claude Code chat panel.",
-  "version": "0.3.0",
+  "description": "Siftctx is a local proxy that compresses coding agents' tool output before it reaches the model. This extension shows its savings in the status bar and needs the siftctx proxy installed (uv tool install siftctx[all]).",
+  "version": "0.3.1",
   "publisher": "siftctx",
   "license": "Apache-2.0",
   "icon": "icon.png",
@@ -15,12 +15,16 @@
     "vscode": "^1.82.0"
   },
   "categories": [
+    "AI",
     "Other"
   ],
   "keywords": [
-    "claude code",
+    "claude-code",
+    "codex",
     "tokens",
     "context",
+    "mcp",
+    "llm",
     "savings"
   ],
   "main": "./extension.js",

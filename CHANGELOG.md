@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- `siftctx bench` and `siftctx bench --session` say when token counts are
+  estimates (characters / 4, without tiktoken), so they aren't mistaken for
+  the exact counts in the README. Install `siftctx[all]` for exact counts.
+- README: the quick start begins with the install command; real-use figures
+  updated from `siftctx stats` on the maintainer's machine (tool output 56.9%
+  smaller, 5.1% of all tokens sent); Gemini CLI note: it works through
+  Siftctx with a Gemini API key, and Google currently rejects the Gemini CLI
+  for personal "Login with Google" accounts, with or without Siftctx.
+- VS Code extension 0.3.1: the listing says what Siftctx is and that the
+  extension needs the siftctx proxy installed, its README starts with the
+  install steps, and it is listed under AI with more keywords.
+- Issue templates for bugs and for output that compresses badly; questions
+  and "I use it with X" reports go to Discussions.
+
 - The menu-bar / system-tray icon comes with every install: pystray, Pillow
   and (on macOS) PyObjC's WebKit are now regular dependencies, and the `tray`
   extra is an empty alias so `siftctx[tray]` still installs. They're imported
