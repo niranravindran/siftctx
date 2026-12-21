@@ -454,7 +454,7 @@ const commands = {
   },
   "siftctx.checkUpdate": async () => {
     if (!needsRunning()) return;
-    const u = await withProgress("Checking for a Siftctx update…", () => api.version(true));
+    const u = await withProgress("Checking for a Siftctx update…", () => api.updateInfo(true));
     state.update = u;
     rebuildSetup();
     paint();
