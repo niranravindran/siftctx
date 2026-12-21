@@ -6,49 +6,51 @@
 <title>Siftctx dashboard</title>
 <link rel="manifest" href="/siftctx/manifest.webmanifest">
 <link rel="icon" href="/siftctx/app-icon.png">
-<meta name="theme-color" content="#257de0">
+<meta name="theme-color" content="#4f46e5">
 <style>
   :root {
     color-scheme: light;
-    --page: #f5f6f8;
+    /* Brand tokens: .claude/skills/siftctx-design/SKILL.md (colours from siftctx/brand.py) */
+    --page: #f6f7fb;
     --surface: #ffffff;
-    --surface-2: #f9fafb;
-    --ink: #14161b;
-    --ink-2: #5d6472;
-    --ink-3: #8a91a0;
-    --grid: #e9ebef;
-    --axis: #c9cdd5;
-    --border: rgba(20, 22, 27, 0.08);
+    --surface-2: #f8f9fc;
+    --ink: #12131a;
+    --ink-2: #5b6070;
+    --ink-3: #8b90a0;
+    --grid: #ebecf2;
+    --axis: #cbcdd8;
+    --border: rgba(18, 19, 26, 0.08);
     --accent: #4f46e5;
     --accent-hover: #4338ca;
-    --accent-wash: rgba(79, 70, 229, 0.08);
+    --accent-wash: rgba(99, 102, 241, 0.09);
     --series: #6366f1;
-    --series-hover: #4338ca;
-    --good: #047857;
-    --good-wash: rgba(4, 120, 87, 0.09);
+    --series-hover: #3730a3;
+    --good: #0f766e;
+    --good-wash: rgba(13, 148, 136, 0.10);
     --warn: #b45309;
-    --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.06);
-    --shadow-lg: 0 12px 32px rgba(16, 24, 40, 0.14);
+    --bad: #dc2626;
+    --shadow: 0 1px 2px rgba(18, 19, 40, 0.04), 0 2px 8px -2px rgba(18, 19, 40, 0.06);
+    --shadow-lg: 0 16px 40px -8px rgba(18, 19, 40, 0.18);
     --radius: 16px;
     --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root:where(:not([data-theme="light"])) {
       color-scheme: dark;
-      --page: #0b0d11; --surface: #14171d; --surface-2: #191d24; --ink: #eceef2; --ink-2: #9aa1ae;
-      --ink-3: #6e7584; --grid: #262a33; --axis: #3a3f4a; --border: rgba(255, 255, 255, 0.08);
+      --page: #0b0c12; --surface: #13141c; --surface-2: #181a24; --ink: #eceef4; --ink-2: #a0a5b4;
+      --ink-3: #6b7080; --grid: #232533; --axis: #383b4a; --border: rgba(255, 255, 255, 0.07);
       --accent: #818cf8; --accent-hover: #a5b4fc; --accent-wash: rgba(129, 140, 248, 0.14);
-      --series: #818cf8; --series-hover: #a5b4fc; --good: #34d399; --good-wash: rgba(52, 211, 153, 0.12);
-      --warn: #fbbf24; --shadow: 0 1px 2px rgba(0, 0, 0, 0.3); --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.5);
+      --series: #818cf8; --series-hover: #a5b4fc; --good: #5eead4; --good-wash: rgba(94, 234, 212, 0.10);
+      --warn: #fbbf24; --bad: #f87171; --shadow: none; --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.5);
     }
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
-    --page: #0b0d11; --surface: #14171d; --surface-2: #191d24; --ink: #eceef2; --ink-2: #9aa1ae;
-    --ink-3: #6e7584; --grid: #262a33; --axis: #3a3f4a; --border: rgba(255, 255, 255, 0.08);
+    --page: #0b0c12; --surface: #13141c; --surface-2: #181a24; --ink: #eceef4; --ink-2: #a0a5b4;
+    --ink-3: #6b7080; --grid: #232533; --axis: #383b4a; --border: rgba(255, 255, 255, 0.07);
     --accent: #818cf8; --accent-hover: #a5b4fc; --accent-wash: rgba(129, 140, 248, 0.14);
-    --series: #818cf8; --series-hover: #a5b4fc; --good: #34d399; --good-wash: rgba(52, 211, 153, 0.12);
-    --warn: #fbbf24; --shadow: 0 1px 2px rgba(0, 0, 0, 0.3); --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.5);
+    --series: #818cf8; --series-hover: #a5b4fc; --good: #5eead4; --good-wash: rgba(94, 234, 212, 0.10);
+    --warn: #fbbf24; --bad: #f87171; --shadow: none; --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.5);
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
@@ -217,7 +219,7 @@
   .btn.primary:hover { background: var(--accent-hover); }
   .btn.small { padding: 4px 10px; font-size: 13px; border-radius: 8px; }
   .btn.ghost { border-color: transparent; background: transparent; color: var(--ink-2); }
-  .btn.danger:hover { color: #dc2626; border-color: rgba(220, 38, 38, .35); background: rgba(220, 38, 38, .06); }
+  .btn.danger:hover { color: var(--bad); border-color: rgba(220, 38, 38, .35); background: rgba(220, 38, 38, .06); }
   .btn:disabled { opacity: .5; cursor: default; }
   input[type=text], input[type=search], input[type=number], textarea, select {
     font: inherit; color: var(--ink); background: var(--surface-2); border: 1px solid var(--border);
@@ -238,10 +240,10 @@
   .item .text { white-space: pre-wrap; word-break: break-word; }
   .item .meta { color: var(--ink-3); font-size: 12px; margin-top: 4px; }
   .health-sum { font-weight: 600; margin: 4px 0 10px; }
-  .health-sum.ok { color: var(--good); } .health-sum.warn { color: var(--warn); } .health-sum.fail { color: #dc2626; }
+  .health-sum.ok { color: var(--good); } .health-sum.warn { color: var(--warn); } .health-sum.fail { color: var(--bad); }
   .health-row { display: grid; grid-template-columns: 20px minmax(120px, 200px) 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--grid); font-size: 13px; }
   .health-row .mark { font-weight: 700; text-align: center; }
-  .health-row.ok .mark { color: var(--good); } .health-row.warn .mark { color: var(--warn); } .health-row.fail .mark { color: #dc2626; }
+  .health-row.ok .mark { color: var(--good); } .health-row.warn .mark { color: var(--warn); } .health-row.fail .mark { color: var(--bad); }
   .health-row .hname { font-weight: 600; } .health-row .hdetail { color: var(--ink-2); word-break: break-word; }
   .login { display: flex; align-items: center; gap: 6px; font-size: 13px; margin-top: 6px; }
   .login .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--good); flex: none; }
@@ -249,7 +251,7 @@
   .login .who { font-weight: 600; }
   .alert-banner { display: flex; gap: 14px; align-items: center; justify-content: space-between; flex-wrap: wrap;
     border-left: 4px solid var(--warn); }
-  .alert-banner.limit { border-left-color: #dc2626; }
+  .alert-banner.limit { border-left-color: var(--bad); }
   .alert-banner p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
   .stack { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--grid); margin: 12px 0 10px; }
   .stack span { display: block; height: 100%; }
@@ -265,8 +267,8 @@
   .limit-bar { height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; margin-top: 4px; }
   .limit-bar span { display: block; height: 100%; border-radius: 3px; background: var(--good); }
   .limit-bar span.high { background: var(--warn); }
-  .limit-bar span.full { background: #dc2626; }
-  .limit-badge { display: inline-block; font-size: 11px; font-weight: 600; color: #fff; background: #dc2626; border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
+  .limit-bar span.full { background: var(--bad); }
+  .limit-badge { display: inline-block; font-size: 11px; font-weight: 600; color: #fff; background: var(--bad); border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
   .item .actions { display: flex; gap: 6px; flex-shrink: 0; }
   .note-text { white-space: pre-wrap; word-break: break-word; font: 12px/1.5 var(--mono); margin: 10px 0 0;
                padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; }
@@ -335,16 +337,48 @@
   }
   #toast.show { opacity: 1; transform: translateX(-50%); }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+  /* ---- brand layer (siftctx-design skill) ---- */
+  body { background:
+    radial-gradient(1200px 420px at 50% -220px, color-mix(in srgb, var(--series) 9%, transparent), transparent 70%),
+    var(--page) no-repeat; letter-spacing: -0.003em; }
+  .brand { font-weight: 700; letter-spacing: -0.02em; }
+  .brand svg { width: 28px; height: 28px; border-radius: 8px; box-shadow: 0 4px 12px -4px rgba(79, 70, 229, .55); }
+  nav.tabs { border-radius: 999px; padding: 3px; }
+  nav.tabs a { border-radius: 999px; padding: 6px 14px; }
+  nav.tabs a[aria-current="page"] { color: #fff; background: linear-gradient(180deg, #6366f1, #4f46e5);
+    box-shadow: 0 4px 12px -6px rgba(79, 70, 229, .7); }
+  nav.tabs a[aria-current="page"] .count { background: #fff; color: #4f46e5; }
+  .status, .icon-btn { border-radius: 999px; }
+  .card { transition: border-color .15s, box-shadow .15s; }
+  .tile:hover, .grid2 > .card:hover { border-color: color-mix(in srgb, var(--series) 28%, var(--border)); }
+  .money { border-color: color-mix(in srgb, var(--series) 18%, var(--border));
+    background:
+      radial-gradient(700px 260px at 0% 0%, color-mix(in srgb, var(--series) 14%, transparent), transparent 65%),
+      radial-gradient(600px 240px at 100% 100%, var(--good-wash), transparent 65%),
+      var(--surface); }
+  .tile .label, .money .label { font-size: 12.5px; font-weight: 500; }
+  .tile .value { font-size: 28px; font-weight: 700; letter-spacing: -0.03em; }
+  .seg { border-radius: 999px; } .seg button { border-radius: 999px; }
+  .seg button[aria-pressed="true"] { background: var(--accent-wash); color: var(--accent); box-shadow: none; }
+  .btn { border-radius: 10px; }
+  .btn.primary { background: linear-gradient(180deg, #6366f1, #4f46e5); border-color: transparent;
+    box-shadow: 0 4px 12px -6px rgba(79, 70, 229, .7); }
+  .btn.primary:hover { background: linear-gradient(180deg, #6366f1, #4338ca); filter: brightness(1.05); }
+  .dot.live { background: var(--good); box-shadow: 0 0 0 3px var(--good-wash); }
+  .alert-banner { border-left: 0; background: color-mix(in srgb, var(--warn) 10%, var(--surface));
+    border-color: color-mix(in srgb, var(--warn) 30%, var(--border)); }
+  .alert-banner.limit { background: color-mix(in srgb, var(--bad) 10%, var(--surface));
+    border-color: color-mix(in srgb, var(--bad) 30%, var(--border)); }
+  th { text-transform: none; letter-spacing: 0; font-size: 12px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 </style>
 </head>
 <body>
 <div class="top">
   <div class="top-in">
     <div class="brand">
-      <svg viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#10b981"/></linearGradient></defs>
-        <rect width="32" height="32" rx="9" fill="url(#lg)"/>
-        <path d="M8 10h16M11 16h10M14 22h4" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>
+      <!-- The logo tile: siftctx/brand.py tile_svg("lg"), kept equal by tests/test_brand.py -->
+      <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#3730a3"/></linearGradient></defs><rect width="32" height="32" rx="7.5" fill="url(#lg)"/><g stroke="#ffffff" stroke-width="3.4" stroke-linecap="round"><path d="M8 10.6H24"/><path d="M11.5 16H20.5"/></g><circle cx="16" cy="21.9" r="2.2" fill="#5eead4"/></svg>
       Siftctx
     </div>
     <nav class="tabs" aria-label="Sections">
@@ -1608,9 +1642,12 @@ function renderConnections() {
     const text = el("div");
     text.append(el("label", { class: "name", for: id }, it.label), el("div", { class: "help" }, it.help));
     if (it.note) text.append(el("div", { class: "note" }, it.note));
-    const same = el("div", { class: "same" }, "In a terminal:");
-    same.append(cmdChip(it.command));
-    text.append(same);
+    if (it.command) {
+      // The command does what the switch would do next: say which way.
+      const same = el("div", { class: "same" }, it.state === "on" ? "To turn off in a terminal:" : "To turn on in a terminal:");
+      same.append(cmdChip(it.command));
+      text.append(same);
+    }
     const sw = el("label", { class: "switch" });
     const input = el("input", { type: "checkbox", id });
     input.checked = it.state === "on";

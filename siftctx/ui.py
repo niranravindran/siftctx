@@ -40,6 +40,22 @@ def blue(t: str) -> str:
     return _wrap("34", t)
 
 
+# Brand colours from siftctx/brand.py in the 256-colour palette, which every
+# current terminal has: indigo (#8787ff) and mint (#5fd7af).
+INDIGO = "38;5;105"
+MINT = "38;5;79"
+
+
+def brand(t: str) -> str:
+    """The product name or a command, in the logo's indigo."""
+    return _wrap(INDIGO, t)
+
+
+def mint(t: str) -> str:
+    """Tokens or money saved, in the logo's mint."""
+    return _wrap(MINT, t)
+
+
 OK = "✓"
 WARN = "!"
 FAIL = "✗"
@@ -62,7 +78,7 @@ def step(msg: str) -> None:
 
 
 def command(cmd: str) -> str:
-    return blue(cmd)
+    return brand(cmd)
 
 
 def ask(question: str, default: bool = True, assume: bool | None = None) -> bool:

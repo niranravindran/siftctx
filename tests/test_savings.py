@@ -69,7 +69,7 @@ def test_tray_leads_with_tokens_saved_today(monkeypatch, tmp_path):
     monkeypatch.setattr("siftctx.store.default_store", lambda: store)
     _log(store, time.time(), 2_500_000, 1.0)
     short, lines = tray.summary_text()
-    assert short == "2.5M tokens"
+    assert short == "2.5M"
     assert lines[0] == "Tokens saved today: 2.5M"
     assert lines[1].startswith("Tokens saved, all time:")
     assert "$13.00 so far (est. at API prices)" in lines[2] and "a month" in lines[3]

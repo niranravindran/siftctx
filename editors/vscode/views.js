@@ -10,7 +10,7 @@
 //           { kind: "command", command }      one of our VS Code commands
 //           { kind: "link", url }
 //           { kind: "update" }                POST /siftctx/api/update
-const { compact, money } = require("./format");
+const { compact, money, toolName } = require("./format");
 const { INSTALL, REINSTALL, SETUP, START, LINKS } = require("./help");
 
 // ---------------------------------------------------------------- Savings
@@ -28,7 +28,8 @@ function savingsNodes(data) {
       description: `${compact(m.tokens_saved_today || 0)} tokens · ≈ ${money(m.usd_today || 0)}`,
       tooltip: "Tokens Siftctx kept out of requests since midnight, and their estimated cost at API prices.",
       status: "info",
-      icon: "calendar",
+      icon: "siftctx-logo",
+      brand: true,
     },
     {
       id: "session",
@@ -74,13 +75,18 @@ function savingsNodes(data) {
       label: "Most saved today",
       status: "info",
       icon: "list-ordered",
-      children: top.map((t, i) => ({
-        id: `top-${i}`,
-        label: String(t.name),
-        description: `${compact(t.saved)} · −${Math.round((t.saved / t.before) * 100)}%`,
-        status: "info",
-        icon: "tools",
-      })),
+      children: top.map((t, i) => {
+        const [server, tool] = toolName(t.name);
+        const saved = `${compact(t.saved)} · −${Math.round((t.saved / t.before) * 100)}%`;
+        return {
+          id: `top-${i}`,
+          label: tool,
+          description: server ? `${saved} · ${server}` : saved,
+          tooltip: String(t.name),
+          status: "info",
+          icon: server ? "plug" : "tools",
+        };
+      }),
     });
   }
   return nodes;

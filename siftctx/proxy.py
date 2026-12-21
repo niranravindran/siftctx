@@ -444,6 +444,8 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
         return HTMLResponse(html, headers={"cache-control": "no-store"})
 
     async def manifest(request: Request) -> Response:
+        from siftctx import brand
+
         # Lets Chrome and Edge install the dashboard as its own app window.
         if not dashboard_api._host_ok(request):
             return forbidden()
@@ -455,8 +457,8 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
                 "start_url": "/siftctx",
                 "scope": "/siftctx",
                 "display": "standalone",
-                "background_color": "#0b1020",
-                "theme_color": "#257de0",
+                "background_color": brand.PAGE_DARK,
+                "theme_color": brand.ACCENT,
                 "icons": [
                     {"src": "/siftctx/app-icon.png", "sizes": "512x512", "type": "image/png"},
                     {

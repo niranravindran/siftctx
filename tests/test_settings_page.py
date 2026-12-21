@@ -108,6 +108,8 @@ def test_connections(fake):
     assert items["connect_claude"]["state"] == "on" and items["service"]["state"] == "on"
     assert items["connect_claude"]["command"] == "siftctx disconnect claude"
     assert "disconnect them first" in items["service"]["note"]
+    # Locked on: no "uninstall" command next to a note saying it can't be turned off.
+    assert items["service"]["command"] == ""
 
     r = _change(c, "service", False)  # would break the connected agent
     assert r.status_code == 400 and "Disconnect" in r.json()["error"]

@@ -65,7 +65,7 @@ function checkLayout(tip) {
 test("running: minimal text, clean hover", () => {
   const v = describe(DATA, { now: NOW });
   assert.ok(v.on && !v.warn);
-  assert.strictEqual(v.text, "$(pulse) 6.2M");
+  assert.strictEqual(v.text, "$(siftctx-logo) 6.2M");
   assert.strictEqual(v.label, "Siftctx: 6.2 million tokens saved today");
   assert.strictEqual(v.command, "siftctx.showView");
   const tip = v.tooltip;
@@ -95,7 +95,7 @@ test("running with something to set up adds a Setup link", () => {
 test("no data today: no chart, no empty sections", () => {
   const data = { ...DATA, series: [], by_tool: [], money: { ...DATA.money, tokens_saved_today: 0, usd_today: 0 }, summary: {} };
   const v = describe(data, { now: NOW });
-  assert.strictEqual(v.text, "$(pulse) 0");
+  assert.strictEqual(v.text, "$(siftctx-logo) 0");
   assert.ok(v.tooltip.includes("## 0 tokens saved today"));
   assert.ok(v.tooltip.includes("Nothing compressed yet today"));
   assert.ok(!v.tooltip.includes("Today, by hour") && !v.tooltip.includes("Most saved"));
@@ -152,7 +152,7 @@ test("a reached limit: warning background", () => {
 test("not running", () => {
   const v = describe(null);
   assert.ok(!v.on && !v.warn);
-  assert.strictEqual(v.text, "$(circle-slash) Siftctx");
+  assert.strictEqual(v.text, "$(siftctx-logo) Siftctx");
   assert.strictEqual(v.command, "siftctx.showSetup");
   assert.ok(v.tooltip.includes(">Not running</span>"));
   assert.ok(v.tooltip.includes("command:siftctx.startProxy") && v.tooltip.includes("command:siftctx.showSetup"));
@@ -161,7 +161,7 @@ test("not running", () => {
 
 test("not installed", () => {
   const v = describe(null, { installed: false });
-  assert.strictEqual(v.text, "$(cloud-download) Siftctx");
+  assert.strictEqual(v.text, "$(siftctx-logo) Siftctx");
   assert.strictEqual(v.command, "siftctx.showSetup");
   assert.ok(v.tooltip.includes(">Not installed</span>"));
   assert.ok(v.tooltip.includes("command:siftctx.installSiftctx"));
@@ -176,4 +176,12 @@ test("settings can't send requests off this computer or poll too fast", () => {
   assert.strictEqual(readSettings((k) => ({ port: 9000, refreshSeconds: 1e7 })[k]).every, 3600);
   assert.strictEqual(readSettings((k) => ({ refreshSeconds: 1 })[k]).every, 5);
   assert.strictEqual(readSettings(() => undefined).port, 8787);
+});
+
+test("MCP tool names are split into server and tool", () => {
+  const f = require("../format");
+  assert.deepStrictEqual(f.toolName("mcp__claude-artifacts__create_from_type"), ["claude-artifacts", "create_from_type"]);
+  assert.deepStrictEqual(f.toolName("Bash"), ["", "Bash"]);
+  assert.deepStrictEqual(f.toolName(null), ["", "(unknown)"]);
+  assert.strictEqual(f.shortTool("mcp__siftctx__siftctx_retrieve"), "siftctx · siftctx_retrieve");
 });

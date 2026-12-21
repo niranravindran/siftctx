@@ -77,6 +77,18 @@ function sparkline(series, since, nowSec) {
 }
 
 // A plan usage-limit alert from the service, as one short line.
+// MCP tool names are long ("mcp__claude-artifacts__create_from_type"): split them
+// into [server, tool] so views can show "claude-artifacts · create_from_type".
+function toolName(name) {
+  const m = /^mcp__(.+?)__(.+)$/.exec(String(name || ""));
+  return m ? [m[1], m[2]] : ["", String(name || "(unknown)")];
+}
+
+function shortTool(name) {
+  const [server, tool] = toolName(name);
+  return server ? `${server} · ${tool}` : tool;
+}
+
 function alertLine(a) {
   if (!a) return "";
   const win = String(a.window || "").trim();
@@ -121,7 +133,7 @@ function describe(data, opts = {}) {
       return {
         on: false,
         warn: false,
-        text: "$(cloud-download) Siftctx",
+        text: "$(siftctx-logo) Siftctx",
         label: "Siftctx: not installed",
         command: "siftctx.showSetup",
         tooltip: [
@@ -135,7 +147,7 @@ function describe(data, opts = {}) {
     return {
       on: false,
       warn: false,
-      text: "$(circle-slash) Siftctx",
+      text: "$(siftctx-logo) Siftctx",
       label: "Siftctx: not running",
       command: "siftctx.showSetup",
       tooltip: [
@@ -186,7 +198,7 @@ function describe(data, opts = {}) {
   if (top.length) {
     lines.push(muted("Most saved today"), "", "| | |", "| :-- | --: |");
     for (const t of top) {
-      lines.push(`| ${md(clip(t.name, 32))} | −${Math.round((t.saved / t.before) * 100)}% |`);
+      lines.push(`| ${md(clip(shortTool(t.name), 32))} | −${Math.round((t.saved / t.before) * 100)}% |`);
     }
     lines.push("");
   }
@@ -196,7 +208,7 @@ function describe(data, opts = {}) {
   return {
     on: true,
     warn: Boolean(limit),
-    text: `${alert ? "$(warning)" : "$(pulse)"} ${compact(today)}`,
+    text: `${alert ? "$(warning)" : "$(siftctx-logo)"} ${compact(today)}`,
     label:
       `Siftctx: ${spoken(today)} tokens saved today` + (alert ? `. ${alertLine(alert)}` : ""),
     command: "siftctx.showView",
@@ -213,6 +225,8 @@ module.exports = {
   md,
   muted,
   sparkline,
+  shortTool,
+  toolName,
   describe,
   readSettings,
   localUrl,

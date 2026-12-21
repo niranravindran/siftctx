@@ -4,7 +4,9 @@ name: Publish
 
 on:
   push:
-    tags: ["v*"]
+    # "v" then a digit: "v*" would also match the VS Code extension's vscode-v* tags
+    # and fail the version check below.
+    tags: ["v[0-9]*"]
 
 permissions:
   contents: read

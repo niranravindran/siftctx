@@ -695,7 +695,7 @@ def _cmd_statusline(args) -> int:
         pass
     parts.extend(_claude_usage(claude, color))
     sep = _paint(DIM, " · ", color)
-    print(sep.join([f"{_paint(BOLD, 'siftctx', color)} {state}", *parts]))
+    print(sep.join([f"{_paint(INDIGO, 'siftctx', color)} {state}", *parts]))
     return 0
 
 
@@ -714,7 +714,9 @@ def _read_statusline_input() -> dict:
         return {}
 
 
-GREEN, YELLOW, RED, CYAN, DIM, BOLD = "32", "33", "31", "36", "2", "1"
+GREEN, YELLOW, RED, DIM, BOLD = "32", "33", "31", "2", "1"
+# Brand indigo and mint (siftctx/ui.py), for the name and the saved figures.
+INDIGO, CYAN = "1;38;5;105", "38;5;79"
 
 
 def _paint(code: str, text: str, on: bool) -> str:

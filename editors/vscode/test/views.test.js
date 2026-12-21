@@ -124,7 +124,10 @@ test("savings view shows the dashboard's numbers", () => {
     money: { tokens_saved_today: 6200000, usd_today: 2.65, tokens_saved: 19200000, usd: 6.74, month_estimate: 30, estimate_days: 7 },
     summary: { tool_tokens_before: 10, tool_percent_saved: 56.1, results_compressed: 6324 },
     session: { since: 1, tokens_saved: 5000 },
-    by_tool: [{ name: "Bash", saved: 4400000, before: 7450000 }],
+    by_tool: [
+      { name: "Bash", saved: 4400000, before: 7450000 },
+      { name: "mcp__claude-artifacts__create_from_type", saved: 83700, before: 146800 },
+    ],
   });
   assert.strictEqual(byId(nodes, "today").description, "6.2M tokens · ≈ $2.65");
   assert.strictEqual(byId(nodes, "total").description, "19.2M tokens · ≈ $6.74");
@@ -132,6 +135,10 @@ test("savings view shows the dashboard's numbers", () => {
   assert.strictEqual(byId(nodes, "month").description, "$30.00");
   assert.strictEqual(byId(nodes, "tool").description, "56.1% smaller · 6,324 results");
   assert.strictEqual(byId(nodes, "top-0").description, "4.4M · −59%");
+  assert.strictEqual(byId(nodes, "top-1").label, "create_from_type");
+  assert.strictEqual(byId(nodes, "top-1").description, "83.7K · −57% · claude-artifacts");
+  assert.strictEqual(byId(nodes, "top-1").tooltip, "mcp__claude-artifacts__create_from_type");
+  assert.strictEqual(byId(nodes, "today").icon, "siftctx-logo");
   assert.deepStrictEqual(v.savingsNodes(null), []);
   const noMonth = v.savingsNodes({ money: { month_estimate: null } });
   assert.strictEqual(byId(noMonth, "month"), undefined);

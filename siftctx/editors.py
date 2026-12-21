@@ -40,6 +40,7 @@ FILES = (
     "LICENSE",
     "icon.png",
     "media/activity.svg",
+    "media/siftctx.woff",
     "media/install.md",
     "media/setup.md",
     "media/connect.md",
@@ -203,6 +204,7 @@ CONTENT_TYPES = (
     '<Default Extension=".svg" ContentType="image/svg+xml"/>'
     '<Default Extension=".txt" ContentType="text/plain"/>'
     '<Default Extension=".vsixmanifest" ContentType="text/xml"/>'
+    '<Default Extension=".woff" ContentType="font/woff"/>'
     "</Types>\n"
 )
 

@@ -2,7 +2,7 @@
 
 pystray and Pillow come with the base install but are imported only here, when
 the tray starts, so the proxy never needs a display. On macOS the menu bar shows
-"6.7M tokens" and a click opens a details popover (tray_mac.py). On Windows the
+"6.7M" (tokens saved today) and a click opens a details popover (tray_mac.py). On Windows the
 tray icon itself shows today's figure (like a battery percentage), its tooltip
 has the details, a click opens the same details panel in a small window, and
 right-click has a menu.
@@ -25,24 +25,22 @@ from siftctx.pricing import money
 
 
 def _icon_image(text: str = ""):
-    """The tray icon: the Siftctx mark, or today's figure ("6.7M") drawn large."""
-    from PIL import Image, ImageDraw
+    """The tray icon: the Siftctx logo tile, or today's figure ("6.7M") on the tile."""
+    from PIL import ImageDraw
 
-    img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle((2, 2, 62, 62), radius=14, fill=(37, 125, 224, 255))
+    from siftctx import brand
+
+    img = brand.tile_image(64, mark=not text)
     if text:
         font = _font(text)
         if font is not None:
+            d = ImageDraw.Draw(img)
             box = d.textbbox((0, 0), text, font=font)
             x = (64 - (box[2] - box[0])) / 2 - box[0]
             y = (64 - (box[3] - box[1])) / 2 - box[1]
             d.text((x, y), text, font=font, fill=(255, 255, 255, 255))
-            return img
-    # Three bars of decreasing length: sifted context.
-    for i, w in enumerate((40, 30, 18)):
-        y = 18 + i * 11
-        d.rounded_rectangle((12, y, 12 + w, y + 6), radius=3, fill=(255, 255, 255, 255))
+        else:
+            img = brand.tile_image(64)
     return img
 
 
@@ -110,8 +108,9 @@ def summary_text() -> tuple[str, list[str]]:
 
     m = savings.overview(default_store())
     _LAST["today"] = m["tokens_saved_today"]
-    # Lead with tokens saved today: the same figure the popover opens with.
-    short = f"{_compact(m['tokens_saved_today'])} tokens"
+    # Just today's figure next to the logo, kept short for a crowded menu bar;
+    # the tooltip and popover say what it counts.
+    short = _compact(m["tokens_saved_today"])
     lines = [
         f"Tokens saved today: {_compact(m['tokens_saved_today'])}",
         f"Tokens saved, all time: {_compact(m['tokens_saved'])}",
