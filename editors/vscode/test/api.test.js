@@ -191,8 +191,8 @@ test("a dead proxy on a gated call says it isn't answering", async () => {
 
 test("update check is callable after the proxy version is known", async () => {
   // `api.version` holds the proxy's version string; the update check must not share its name.
-  const api = new Api(() => 8787);
-  global.fetch = fakeFetch({ "GET /siftctx/api/version?check=1": [200, { version: "0.6.0", update_available: false }] });
+  const fetch = fakeFetch({ "GET /siftctx/api/version?check=1": [200, { version: "0.6.0", update_available: false }] });
+  const api = new Api(() => 8787, fetch);
   await api.health();
   assert.strictEqual(api.version, "0.6.0");
   const u = await api.updateInfo(true);

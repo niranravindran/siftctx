@@ -17,10 +17,10 @@ NODE = shutil.which("node")
 @pytest.mark.parametrize("page", ["dashboard.html", "popover.html"])
 def test_inline_scripts_parse(page, tmp_path):
     html = (ROOT / "siftctx" / page).read_text("utf-8")
-    scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
+    scripts = re.findall(r"<script\b[^>]*>(.*?)</script\s*>", html, re.S | re.I)
     assert scripts
     for i, js in enumerate(scripts):
         f = tmp_path / f"{i}.js"
-        f.write_text(js)
+        f.write_text(js, "utf-8")
         r = subprocess.run([NODE, "--check", str(f)], capture_output=True, text=True)
         assert r.returncode == 0, f"{page} script {i}: {r.stderr}"

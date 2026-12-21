@@ -37,19 +37,19 @@ def test_png_icons_match_brand():
 
 
 def test_svg_files_match_brand():
-    assert (ROOT / "editors/vscode/media/activity.svg").read_text() == brand.glyph_svg()
-    assert (ROOT / "docs/brand/siftctx-glyph.svg").read_text() == brand.glyph_svg()
-    assert (ROOT / "docs/brand/siftctx-logo.svg").read_text() == brand.tile_svg() + "\n"
+    assert (ROOT / "editors/vscode/media/activity.svg").read_text("utf-8") == brand.glyph_svg()
+    assert (ROOT / "docs/brand/siftctx-glyph.svg").read_text("utf-8") == brand.glyph_svg()
+    assert (ROOT / "docs/brand/siftctx-logo.svg").read_text("utf-8") == brand.tile_svg() + "\n"
 
 
 def test_dashboard_and_popover_embed_the_tile():
-    dash = (ROOT / "siftctx/dashboard.html").read_text()
+    dash = (ROOT / "siftctx/dashboard.html").read_text("utf-8")
     assert brand.tile_svg("lg").replace("<svg ", '<svg aria-hidden="true" ', 1) in dash
-    assert brand.tile_svg("pg") in (ROOT / "siftctx/popover.html").read_text()
+    assert brand.tile_svg("pg") in (ROOT / "siftctx/popover.html").read_text("utf-8")
 
 
 def test_vscode_status_bar_logo_is_contributed():
-    pkg = json.loads((ROOT / "editors/vscode/package.json").read_text())
+    pkg = json.loads((ROOT / "editors/vscode/package.json").read_text("utf-8"))
     icon = pkg["contributes"]["icons"]["siftctx-logo"]["default"]
     assert icon["fontCharacter"] == "\\E000"
     font = ROOT / "editors/vscode" / icon["fontPath"]
@@ -82,7 +82,7 @@ def test_social_preview_is_github_size():
 
 def test_manifest_and_pages_use_brand_colours():
     for page in ("dashboard.html", "popover.html"):
-        html = (ROOT / "siftctx" / page).read_text()
+        html = (ROOT / "siftctx" / page).read_text("utf-8")
         assert f'<meta name="theme-color" content="{brand.ACCENT}">' in html
         assert '<link rel="icon" href="/siftctx/app-icon.png">' in html
 
