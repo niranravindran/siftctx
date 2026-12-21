@@ -72,6 +72,7 @@ packages = ["siftctx"]
 "editors/vscode/LICENSE" = "siftctx/vscode/LICENSE"
 "editors/vscode/icon.png" = "siftctx/vscode/icon.png"
 "editors/vscode/media/activity.svg" = "siftctx/vscode/media/activity.svg"
+"editors/vscode/media/siftctx.woff" = "siftctx/vscode/media/siftctx.woff"
 "editors/vscode/media/install.md" = "siftctx/vscode/media/install.md"
 "editors/vscode/media/setup.md" = "siftctx/vscode/media/setup.md"
 "editors/vscode/media/connect.md" = "siftctx/vscode/media/connect.md"

@@ -333,7 +333,12 @@ def claude_command(
         cmd += ["--settings", json.dumps(settings)]
     env = dict(os.environ, ANTHROPIC_BASE_URL=url)
     # Tag requests with the project, for the dashboard and project memories.
-    headers = [h for h in env.get("ANTHROPIC_CUSTOM_HEADERS", "").splitlines() if h.strip()]
+    # Drop tags inherited from an outer wrap, so a nested one doesn't send stale ones.
+    headers = [
+        h
+        for h in env.get("ANTHROPIC_CUSTOM_HEADERS", "").splitlines()
+        if h.strip() and not h.lower().startswith("x-siftctx-")
+    ]
     headers.append(f"X-Siftctx-Project: {_project()}")
     if profile:
         env["CLAUDE_CONFIG_DIR"] = str(config_dir)

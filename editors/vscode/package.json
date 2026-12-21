@@ -2,7 +2,7 @@
   "name": "siftctx",
   "displayName": "Siftctx",
   "description": "Siftctx is a local proxy that compresses coding agents' tool output before it reaches the model. This extension shows its savings, a setup checklist and help, and needs the siftctx proxy installed (see the README to install).",
-  "version": "0.4.0",
+  "version": "0.5.1",
   "publisher": "siftctx",
   "license": "Apache-2.0",
   "icon": "icon.png",
@@ -35,6 +35,27 @@
     "onStartupFinished"
   ],
   "contributes": {
+    "colors": [
+      {
+        "id": "siftctx.brand",
+        "description": "Siftctx brand colour, used for the logo in the Savings view.",
+        "defaults": {
+          "light": "#4f46e5",
+          "dark": "#818cf8",
+          "highContrast": "#a5b4fc",
+          "highContrastLight": "#3730a3"
+        }
+      }
+    ],
+    "icons": {
+      "siftctx-logo": {
+        "description": "Siftctx logo",
+        "default": {
+          "fontPath": "media/siftctx.woff",
+          "fontCharacter": "\\E000"
+        }
+      }
+    },
     "viewsContainers": {
       "activitybar": [
         {
@@ -125,7 +146,7 @@
         "command": "siftctx.openDashboard",
         "title": "Open dashboard",
         "category": "Siftctx",
-        "icon": "$(graph)"
+        "icon": "$(siftctx-logo)"
       },
       {
         "command": "siftctx.openDashboardInBrowser",
@@ -344,7 +365,7 @@
     "url": "https://github.com/niranravindran/siftctx/issues"
   },
   "galleryBanner": {
-    "color": "#257de0",
+    "color": "#312e81",
     "theme": "dark"
   }
 }

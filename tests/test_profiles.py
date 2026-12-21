@@ -36,6 +36,16 @@ def test_no_profile_keeps_the_normal_login(home):
     assert "CODEX_HOME" not in env and "X-Siftctx-Profile" not in " ".join(cmd)
 
 
+def test_nested_wrap_drops_inherited_siftctx_headers(home, monkeypatch):
+    outer = "X-Siftctx-Project: outer\nX-Siftctx-Profile: personal\nX-Other: keep"
+    monkeypatch.setenv("ANTHROPIC_CUSTOM_HEADERS", outer)
+    _, env = wrap.claude_command(8787, [], {})
+    headers = env["ANTHROPIC_CUSTOM_HEADERS"].splitlines()
+    assert "X-Other: keep" in headers
+    assert not any(h.startswith("X-Siftctx-Profile") for h in headers)
+    assert sum(h.startswith("X-Siftctx-Project") for h in headers) == 1
+
+
 def test_codex_profile_uses_its_own_home(home):
     cmd, env = wrap.codex_command(8787, [], {"profile": "personal"})
     assert env["CODEX_HOME"] == str(home / ".codex-personal")

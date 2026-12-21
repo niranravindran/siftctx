@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Changes you'll notice
+
+- **One look everywhere.** The logo is defined once (`siftctx/brand.py`) and used
+  by the menu bar, tray, dashboard, popover, installed dashboard app, VS Code
+  extension and social preview. Colours follow the logo's indigo and mint.
+- **The macOS menu bar shows only today's figure** next to the logo (`2.7M`).
+- **The popover is smaller** and shortens MCP tool names to `server · tool`.
+- **VS Code extension 0.5.1**: the logo on the Today row and the dashboard
+  button, short MCP tool names.
+- **An installed dashboard app picks up a new icon**: the manifest's icon URL
+  changes with the icon.
+
+### Fixes
+
+- A `siftctx wrap` inside another wrapped session no longer sends the outer
+  session's project and profile headers.
+- Settings no longer offers `siftctx service uninstall` while connected agents
+  need the service.
+- VS Code: "Updates → Check" failed with "api.version is not a function".
+
 ## 0.6.0 (2026-12-20)
 
 ### Security

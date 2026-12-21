@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import gzip
+import hashlib
 import json
 import logging
 import os
@@ -444,28 +445,29 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
         return HTMLResponse(html, headers={"cache-control": "no-store"})
 
     async def manifest(request: Request) -> Response:
+        from siftctx import brand
+
         # Lets Chrome and Edge install the dashboard as its own app window.
         if not dashboard_api._host_ok(request):
             return forbidden()
+        # Chrome keeps an installed app's icon until the manifest names a new URL,
+        # so the URL carries a hash of the icon: a new logo replaces the old one.
+        data = resources.files("siftctx").joinpath("app-icon.png").read_bytes()
+        icon = "/siftctx/app-icon.png?v=" + hashlib.sha256(data).hexdigest()[:12]
         return JSONResponse(
             {
+                "id": "/siftctx",
                 "name": "Siftctx",
                 "short_name": "Siftctx",
                 "description": "Tokens your coding agents didn't have to send",
                 "start_url": "/siftctx",
                 "scope": "/siftctx",
                 "display": "standalone",
-                "background_color": "#0b1020",
-                "theme_color": "#257de0",
-                "icons": [
-                    {"src": "/siftctx/app-icon.png", "sizes": "512x512", "type": "image/png"},
-                    {
-                        "src": "/siftctx/app-icon.png",
-                        "sizes": "512x512",
-                        "type": "image/png",
-                        "purpose": "maskable",
-                    },
-                ],
+                "background_color": brand.PAGE_DARK,
+                "theme_color": brand.ACCENT,
+                # "any" only: the tile has its own rounded corners and margin, which
+                # a maskable crop would cut into.
+                "icons": [{"src": icon, "sizes": "512x512", "type": "image/png"}],
             },
             media_type="application/manifest+json",
         )

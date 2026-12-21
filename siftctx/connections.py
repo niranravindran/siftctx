@@ -108,7 +108,10 @@ def status() -> list[dict]:
     for item in ITEMS:
         state = states[item.key]
         note = ""
+        # The command that flips the switch; none while it can't be flipped.
+        command = item.command_off if state == "on" else item.command_on
         if item.key == "service" and state == "on" and connected:
+            command = ""
             note = "Needed by the connected agents; disconnect them first to turn this off."
         elif item.key == "tray" and state == "unavailable":
             note = (
@@ -125,7 +128,7 @@ def status() -> list[dict]:
                 "help": item.help,
                 "state": state,
                 "note": note,
-                "command": item.command_off if state == "on" else item.command_on,
+                "command": command,
             }
         )
     return out

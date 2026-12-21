@@ -321,6 +321,13 @@ def test_dashboard_can_be_installed_as_an_app():
     assert m["start_url"] == "/siftctx" and m["display"] == "standalone"
     icon = c.get("/siftctx/app-icon.png")
     assert icon.status_code == 200 and icon.content[:4] == b"\x89PNG"
+    # The icon URL changes with the icon, so installed apps pick up a new logo.
+    import hashlib
+
+    src = m["icons"][0]["src"]
+    assert src == "/siftctx/app-icon.png?v=" + hashlib.sha256(icon.content).hexdigest()[:12]
+    assert c.get(src).content == icon.content
+    assert m["id"] == "/siftctx"
     assert 'rel="manifest"' in c.get("/siftctx").text
     assert _client(host="evil.example").get("/siftctx/manifest.webmanifest").status_code == 403
 

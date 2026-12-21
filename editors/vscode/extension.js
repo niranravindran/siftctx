@@ -81,6 +81,8 @@ function icon(n) {
   if (n.status === "todo") return new vscode.ThemeIcon("circle-large-outline", new vscode.ThemeColor("list.warningForeground"));
   if (n.status === "optional") return new vscode.ThemeIcon("circle-large-outline");
   if (n.status === "error") return new vscode.ThemeIcon("error", new vscode.ThemeColor("list.errorForeground"));
+  // Siftctx's own figures carry the logo, in the brand colour.
+  if (n.brand) return new vscode.ThemeIcon(n.icon, new vscode.ThemeColor("siftctx.brand"));
   return new vscode.ThemeIcon(n.icon || "info");
 }
 
@@ -452,7 +454,7 @@ const commands = {
   },
   "siftctx.checkUpdate": async () => {
     if (!needsRunning()) return;
-    const u = await withProgress("Checking for a Siftctx update…", () => api.version(true));
+    const u = await withProgress("Checking for a Siftctx update…", () => api.updateInfo(true));
     state.update = u;
     rebuildSetup();
     paint();
@@ -489,7 +491,7 @@ function activate(context) {
   // Right side, low priority: sits at the edge and doesn't push other items.
   item = vscode.window.createStatusBarItem("siftctx.status", vscode.StatusBarAlignment.Right, 10);
   item.name = "Siftctx";
-  item.text = "$(pulse) Siftctx";
+  item.text = "$(siftctx-logo) Siftctx";
   item.command = "siftctx.showView";
   item.show();
 

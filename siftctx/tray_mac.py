@@ -11,8 +11,8 @@ from __future__ import annotations
 import threading
 import webbrowser
 
-WIDTH = 360
-HEIGHT = 560
+WIDTH = 340
+HEIGHT = 480
 
 
 def available() -> bool:
@@ -30,13 +30,16 @@ def _ns_image():
     from AppKit import NSImage
     from Foundation import NSData
 
-    from siftctx.tray import _icon_image
+    from siftctx import brand
 
+    # The one-colour mark as a template image: macOS tints it to match the menu
+    # bar (dark or light, highlighted when open), like the system's own icons.
     buf = io.BytesIO()
-    _icon_image().save(buf, "PNG")
+    brand.glyph_image(36).save(buf, "PNG")
     data = NSData.dataWithBytes_length_(buf.getvalue(), len(buf.getvalue()))
     img = NSImage.alloc().initWithData_(data)
-    img.setSize_((18, 18))
+    img.setSize_((16, 16))
+    img.setTemplate_(True)
     return img
 
 
@@ -73,6 +76,7 @@ def _define_class():
         NSEventMaskRightMouseUp,
         NSEventModifierFlagControl,
         NSEventTypeRightMouseUp,
+        NSFont,
         NSMenu,
         NSMenuItem,
         NSPopover,
@@ -96,6 +100,8 @@ def _define_class():
             button = self.item.button()
             button.setImage_(_ns_image())
             button.setImagePosition_(2)  # NSImageLeft: icon, then the text
+            # Fixed-width digits, so the item doesn't jiggle as the number changes.
+            button.setFont_(NSFont.monospacedDigitSystemFontOfSize_weight_(0, 0.23))
             button.setTarget_(self)
             button.setAction_("clicked:")
             button.sendActionOn_(NSEventMaskLeftMouseUp | NSEventMaskRightMouseUp)

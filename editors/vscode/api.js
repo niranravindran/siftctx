@@ -220,7 +220,7 @@ class Api {
     }
     return { ...first, text, end };
   }
-  version(check) {
+  updateInfo(check) {
     return this.request(`/siftctx/api/version${check ? "?check=1" : ""}`, { timeout: check ? 15000 : 3000, feature: "version" });
   }
   update() {
