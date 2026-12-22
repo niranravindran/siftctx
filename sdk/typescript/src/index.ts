@@ -44,7 +44,10 @@ export interface Options {
 
 function proxyUrl(opts?: Options): string {
   const env = typeof process !== "undefined" ? process.env?.SIFTCTX_URL : undefined;
-  return (opts?.proxyUrl ?? env ?? DEFAULT_PROXY).replace(/\/+$/, "");
+  const url = opts?.proxyUrl ?? env ?? DEFAULT_PROXY;
+  let end = url.length; // not a regex: /\/+$/ is slow on long runs of slashes
+  while (end > 0 && url[end - 1] === "/") end--;
+  return url.slice(0, end);
 }
 
 /** Base URL to give an SDK client so its requests go through Siftctx. */
