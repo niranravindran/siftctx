@@ -25,7 +25,6 @@ dependencies = [
     "starlette>=0.37",
     "uvicorn>=0.29",
     "zstandard>=0.22",
-    "orjson>=3.9; platform_python_implementation == 'CPython'",
     # Menu-bar / system-tray icon. Imported only by `siftctx tray`, so the proxy
     # and Docker image run without a display.
     "pystray>=0.19",

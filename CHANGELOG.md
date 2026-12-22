@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Security
+
+- **orjson is no longer used or installed by Siftctx.** Its current release
+  (3.13.0) has unfixed bugs that a crafted request could use to corrupt memory
+  or swap JSON fields. The proxy now uses Python's built-in JSON parser, which
+  adds a few milliseconds per megabyte of request.
+
+### Fixes
+
+- A request with extremely deep nesting or an out-of-range number (`1e999`) is
+  forwarded unchanged instead of failing or being altered.
+
 ## 0.7.0 (2026-12-22)
 
 ### Changes you'll notice
