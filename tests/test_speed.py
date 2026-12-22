@@ -1,6 +1,9 @@
 """Work that must not be repeated on every turn, and a generous time budget."""
 
+import json
 import time
+
+import pytest
 
 from siftctx import bench, images, pipeline
 from siftctx.pipeline import Settings, compress
@@ -81,13 +84,54 @@ def test_tool_results_without_content_are_left_as_they_are():
     assert "content" not in out[1]["content"][0] and "content" not in out[2]
 
 
-def test_request_json_round_trips_without_orjson_and_on_odd_values(monkeypatch):
-    import json
-
+def test_request_json_round_trips_on_odd_values():
     from siftctx import proxy
 
-    for payload in ({"a": 2**70, "s": "x"}, {"s": "\ud83d cut emoji"}, {"s": "héllo"}):
+    for payload in ({"a": 2**70, "s": "x"}, {"s": "\ud83d cut emoji"}, {"s": "héllo", "n": 1}):
         assert json.loads(proxy._dumps(payload)) == payload
     assert proxy._loads(b'{"s": "\\ud83d"}') == {"s": "\ud83d"}
-    monkeypatch.setattr(proxy, "_orjson", None)
-    assert json.loads(proxy._dumps({"s": "héllo", "n": 1})) == {"s": "héllo", "n": 1}
+    # Compact UTF-8, so a rewritten request is never larger than it needs to be.
+    assert proxy._dumps({"s": "héllo", "n": [1, 2]}) == '{"s":"héllo","n":[1,2]}'.encode()
+
+
+@pytest.mark.parametrize(
+    "extra", [b"1e999", b"-1e999", b"NaN", b"[" * 100_000 + b"]" * 100_000], ids=lambda b: b[:6]
+)
+def test_a_body_we_cannot_write_back_is_forwarded_unchanged(tmp_path, extra):
+    from siftctx import config, proxy
+    from siftctx.pipeline import Settings
+    from siftctx.store import Store
+
+    log = "\n".join(f"2026-01-01 10:00:{i % 60:02d} INFO worker {i} finished" for i in range(800))
+    messages = json.dumps([{"role": "tool", "tool_call_id": "c", "content": log}]).encode()
+    body = b'{"model":"m","messages":' + messages + b',"x":' + extra + b"}"
+    store = Store(tmp_path / "s.db")
+    out = proxy.process_request(
+        body, Settings(), store, config.Config(), agent="t", upstream="openai"
+    )
+    assert out == body
+    # The same request without the odd value is compressed.
+    fine = b'{"model":"m","messages":' + messages + b"}"
+    out = proxy.process_request(
+        fine, Settings(), store, config.Config(), agent="t", upstream="openai"
+    )
+    assert len(out) < len(fine) / 2
+
+
+def test_requests_never_go_through_orjson():
+    """orjson can corrupt memory on crafted requests (CVE-2026-120506, CVE-2026-111186)."""
+    import subprocess
+    import sys
+
+    code = """
+import sys, types
+fake = types.ModuleType("orjson")
+def boom(*a, **k):
+    raise SystemExit("orjson was used")
+fake.loads = fake.dumps = boom
+sys.modules["orjson"] = fake
+from siftctx import proxy
+assert proxy._loads(proxy._dumps({"a": [["x", 1]]})) == {"a": [["x", 1]]}
+"""
+    r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr

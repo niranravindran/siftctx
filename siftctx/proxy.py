@@ -282,7 +282,7 @@ def build_app(
     async def compress_api(request: Request) -> Response:
         """POST {"messages"|"input"|"contents": [...]} -> the compressed list and stats."""
         try:
-            payload = await request.json()
+            payload = _loads(await request.body())
         except ValueError:
             return JSONResponse({"error": "body must be JSON"}, status_code=400)
         for key, fn in (
@@ -495,29 +495,34 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
 # ---------------------------------------------------------------- request processing
 
 
-try:  # several times faster on multi-megabyte requests
-    import orjson as _orjson
-except ImportError:  # pragma: no cover
-    _orjson = None
+# Requests carry untrusted tool output, so they are parsed and written with the
+# standard library only: orjson has unfixed memory-safety bugs (CVE-2026-120506,
+# CVE-2026-111186) and can mix up object keys (CVE-2026-111182).
+def _finite(text: str) -> float:
+    value = float(text)
+    if value in (float("inf"), float("-inf")):
+        raise ValueError(f"number out of range: {text[:40]}")
+    return value
+
+
+def _not_json(name: str):
+    raise ValueError(f"{name} is not valid JSON")
 
 
 def _loads(body: bytes):
-    if _orjson:
-        try:
-            return _orjson.loads(body)
-        except ValueError:  # e.g. a lone surrogate escape; the standard parser accepts it
-            pass
-    return json.loads(body)
+    """Parse a body, or raise ValueError if it couldn't be written back faithfully."""
+    try:
+        return json.loads(body, parse_float=_finite, parse_constant=_not_json)
+    except RecursionError:
+        raise ValueError("JSON is nested too deeply") from None
 
 
 def _dumps(payload) -> bytes:
-    if _orjson:
-        try:
-            return _orjson.dumps(payload)
-        except TypeError:  # integers beyond 64 bits, lone surrogates, non-string keys
-            pass
-    # ASCII escapes keep lone surrogates valid (UTF-8 can't encode them).
-    return json.dumps(payload, ensure_ascii=True).encode("ascii")
+    try:
+        return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
+    except UnicodeEncodeError:
+        # ASCII escapes keep lone surrogates valid (UTF-8 can't encode them).
+        return json.dumps(payload, separators=(",", ":")).encode("ascii")
 
 
 def _conversation(payload: dict) -> tuple[dict, str, object] | None:
@@ -603,8 +608,15 @@ def process_request(
         log.exception("learning/steering failed; continuing")
 
     latency = (time.perf_counter() - started) * 1000
+    if result is None and not changed:
+        return body
+    try:  # before recording, so savings are only counted for what is really sent
+        out = _dumps(payload)
+    except (ValueError, RecursionError):
+        log.exception("could not write the compressed request; forwarding the original")
+        return body
     if result is None:
-        return _dumps(payload) if changed else body
+        return out
     model = str(payload.get("model", ""))
     from siftctx import pricing
 
@@ -637,7 +649,7 @@ def process_request(
             len(result.items),
             latency,
         )
-    return _dumps(payload)
+    return out
 
 
 def _save_usage(store, row: int, tap, upstream: str) -> None:
