@@ -11,7 +11,10 @@ they can be stopped again.
 from __future__ import annotations
 
 import atexit
+import base64
+import json
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -213,6 +216,70 @@ def stop_background(name: str) -> bool:
             break
         time.sleep(0.1)
     return True
+
+
+# Base64, because a process without a console can't choose PowerShell's output encoding.
+_LIST_PROCESSES = (
+    "$p = @(Get-CimInstance Win32_Process | "
+    "Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine); "
+    "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("
+    "(ConvertTo-Json -Compress -InputObject $p)))"
+)
+
+
+def _win_processes() -> list[dict]:
+    """Every process on Windows, or [] if they can't be listed."""
+    try:
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", _LIST_PROCESSES],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            stdin=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        ).stdout
+        found = json.loads(base64.b64decode(out))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
+    return found if isinstance(found, list) else []
+
+
+def siftctx_processes(command: str, prefix: str | None = None) -> list[int]:
+    """Pids running `siftctx <command>` from this install (Windows only).
+
+    Windows can't replace files these have open. A virtual environment's python.exe
+    starts the real Python as a child, so both are returned.
+    """
+    if not WINDOWS:
+        return []
+    root = (prefix or sys.prefix).replace("/", "\\").rstrip("\\").lower() + "\\"
+    procs = _win_processes()
+
+    def inside(proc: dict) -> bool:
+        exe = (proc.get("ExecutablePath") or "").replace("/", "\\").lower()
+        return exe.startswith(root)
+
+    ours = {p["ProcessId"] for p in procs if inside(p)}
+    pattern = re.compile(rf'siftctx(\.exe)?"?\s+{re.escape(command)}(\s|$)', re.IGNORECASE)
+    return [
+        p["ProcessId"]
+        for p in procs
+        if (p["ProcessId"] in ours or p.get("ParentProcessId") in ours)
+        and pattern.search(p.get("CommandLine") or "")
+        and p["ProcessId"] != os.getpid()
+    ]
+
+
+def stop_mcp_servers() -> int:
+    """Stop the `siftctx mcp` servers agents started from this install (Windows only)."""
+    stopped = 0
+    for pid in siftctx_processes("mcp"):
+        try:
+            os.kill(pid, signal.SIGTERM)
+            stopped += 1
+        except OSError:  # already gone: it exits with its parent
+            pass
+    return stopped
 
 
 def become_background(name: str) -> None:

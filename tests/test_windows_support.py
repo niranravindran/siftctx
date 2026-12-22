@@ -358,3 +358,69 @@ def test_notifications_pass_text_as_arguments(monkeypatch):
     monkeypatch.setattr(notify.sys, "platform", "darwin")
     notify.send('a "quoted" title', "body; rm -rf ~")
     assert seen[-1][0] == "osascript" and seen[-1][-2:] == ['a "quoted" title', "body; rm -rf ~"]
+
+
+def test_finds_only_this_installs_mcp_servers(monkeypatch):
+    root = r"C:\Users\A B\AppData\Roaming\uv\tools\siftctx"
+    venv, base = root + r"\Scripts\python.exe", r"C:\Python312\python.exe"
+
+    def proc(pid, parent, exe, line):
+        return {
+            "ProcessId": pid, "ParentProcessId": parent, "ExecutablePath": exe, "CommandLine": line
+        }  # fmt: skip
+
+    procs = [
+        proc(1, 0, venv, f'"{venv}" -m siftctx mcp'),
+        proc(2, 1, base, f'"{base}" -m siftctx mcp --home C:\\x'),  # the real Python
+        proc(3, 0, venv, f'"{venv}" "C:\\bin\\siftctx.exe" wrap claude'),
+        proc(4, 3, r"C:\claude.exe", "claude"),
+        proc(5, 0, venv, f'"{venv}" -m siftctx proxy --port 8787'),
+        proc(6, 0, r"C:\other\python.exe", "python -m siftctx mcp"),  # another install
+        proc(8, 0, None, None),
+    ]
+    monkeypatch.setattr(oscompat, "WINDOWS", True)
+    monkeypatch.setattr(oscompat, "_win_processes", lambda: procs)
+    assert oscompat.siftctx_processes("mcp", root) == [1, 2]
+    assert oscompat.siftctx_processes("wrap", root.upper()) == [3]
+
+
+def test_windows_update_stops_mcp_servers_and_updates_the_extension(
+    fake_windows, monkeypatch, tmp_path
+):
+    from siftctx import update
+
+    monkeypatch.setattr(update, "home_dir", lambda: tmp_path)
+    monkeypatch.setattr(update, "_siftctx_base", lambda: ["siftctx"])
+    order = []
+    monkeypatch.setattr(oscompat, "detached_flags", lambda breakaway=True: {})
+    monkeypatch.setattr(update.subprocess, "Popen", lambda *a, **k: order.append("helper"))
+    monkeypatch.setattr(oscompat, "stop_mcp_servers", lambda: order.append("mcp"))
+    update.launch_windows_update(update.Plan("uv-tool", ["uv", "tool", "upgrade", "siftctx"]))
+    assert order == ["helper", "mcp"]
+    script = (tmp_path / "update.cmd").read_text(encoding="utf-8")
+    assert script.index("upgrade") < script.index("update --extensions")
+
+
+@windows_only
+def test_real_mcp_server_is_found_and_stopped():
+    import subprocess
+    import time
+
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "siftctx", "mcp"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    try:
+        found = []
+        for _ in range(10):
+            found = oscompat.siftctx_processes("mcp")
+            if proc.pid in found:
+                break
+            time.sleep(1)
+        assert proc.pid in found
+        assert oscompat.stop_mcp_servers() >= 1
+        proc.wait(timeout=20)
+    finally:
+        proc.kill()

@@ -22,6 +22,7 @@ const LINKS = {
   memory: `${REPO}#memory-and-learning`,
   sessions: `${REPO}#session-notes`,
   updating: `${REPO}#updating`,
+  uninstall: `${REPO}#uninstalling`,
   config: `${REPO}#configuration`,
   extension: `${REPO}/tree/main/editors/vscode#readme`,
   discussions: `${REPO}/discussions`,
@@ -74,6 +75,12 @@ const HELP = [
         detail: "uv's tool folder isn't on PATH",
         tip: "Run `uv tool update-shell`, then open a new terminal.",
         link: LINKS.install,
+      },
+      {
+        label: "Uninstalling, or \"connection refused\" after it",
+        detail: "Run siftctx setup --undo first",
+        tip: "Connected agents send requests through Siftctx. Run `siftctx setup --undo` before removing the package. If it's already gone, install it again and run that.",
+        link: LINKS.uninstall,
       },
       {
         label: "Remote, WSL or containers",

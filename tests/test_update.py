@@ -347,3 +347,62 @@ def test_update_now_api_needs_the_token_and_the_service(monkeypatch):
     monkeypatch.setattr(update, "update_now", lambda activity: started.append(activity))
     assert c.post("/siftctx/api/update", headers=_auth()).json() == {"ok": True}
     assert len(started) == 1
+
+
+def test_service_updates_the_extension_unless_updates_are_off(auto, monkeypatch):
+    from siftctx import editors
+
+    calls = []
+    monkeypatch.setattr(editors, "update_installed", lambda: calls.append(1) or [(True, "ok")])
+    update.auto_update_extensions()
+    assert calls == [1]
+    config.save({"updates": {"auto": False}})
+    update.auto_update_extensions()
+    config.save({"updates": {"auto": True}})
+    monkeypatch.setattr(update, "_running_as_service", lambda: False)
+    update.auto_update_extensions()
+    assert calls == [1]
+
+
+def test_manual_update_also_updates_the_extension(auto, monkeypatch):
+    monkeypatch.setattr(update, "_siftctx_base", lambda: ["siftctx"])
+    assert update.run(yes=True) == 0
+    assert auto[0] == [["uv", "up"], ["siftctx", "update", "--extensions"]]
+
+
+@pytest.mark.parametrize(
+    "running,force,launches",
+    [("mcp", False, False), ("mcp", True, True), ("wrap", True, False), ("", False, True)],
+)
+def test_windows_update_waits_for_agents_using_siftctx(auto, monkeypatch, running, force, launches):
+    from siftctx import oscompat
+
+    class Exited(Exception):
+        pass
+
+    def leave(code):
+        raise Exited
+
+    launched = []
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setattr(oscompat, "siftctx_processes", lambda c: [7] if c == running else [])
+    monkeypatch.setattr(update, "launch_windows_update", lambda *a, **k: launched.append(1))
+    monkeypatch.setattr(update.os, "_exit", leave)
+    quiet = lambda: (0, 0.0)  # noqa: E731
+    if launches:
+        with pytest.raises(Exited):
+            update.auto_update_once(quiet, now=1e9, force=force)
+    else:
+        update.auto_update_once(quiet, now=1e9, force=force)
+        # Not "checked recently" for a day: it looks again on the next pass.
+        assert update.auto_update_once(quiet, now=1e9 + 1800) != "checked recently"
+    assert bool(launched) == launches
+
+
+def test_windows_manual_update_asks_to_close_wrapped_sessions(auto, monkeypatch, capsys):
+    from siftctx import oscompat
+
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setattr(oscompat, "siftctx_processes", lambda c: [7] if c == "wrap" else [])
+    monkeypatch.setattr(update, "launch_windows_update", lambda *a: pytest.fail("launched"))
+    assert update.run(yes=True) == 1

@@ -110,6 +110,7 @@ def build_parser() -> argparse.ArgumentParser:
     up = sub.add_parser("update", help="update Siftctx and restart its background services")
     up.add_argument("--check", action="store_true", help="only check for a newer version")
     up.add_argument("-y", "--yes", action="store_true", help="don't ask before updating")
+    up.add_argument("--extensions", action="store_true", help="only update the editor extension")
     acc = sub.add_parser(
         "accounts",
         help="several logins for Claude Code, Codex, Gemini CLI or Copilot CLI",
@@ -447,6 +448,8 @@ def _cmd_memory(args) -> int:
 def _cmd_update(args) -> int:
     from siftctx import ui, update
 
+    if args.extensions:
+        return update.update_extensions()
     if args.check:
         info = update.check()
         if info["error"]:

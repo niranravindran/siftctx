@@ -1877,7 +1877,7 @@ function renderEditors(d) {
   const list = document.getElementById("editors-list");
   if (!d.version) { list.replaceChildren(emptyNote("This install of Siftctx doesn't include the extension.")); return; }
   if (!d.editors.length) {
-    list.replaceChildren(emptyNote("No VS Code, Cursor, Antigravity, Windsurf or VSCodium found on this computer."));
+    list.replaceChildren(emptyNote("No VS Code, VS Code Insiders, Cursor, Antigravity, Windsurf or VSCodium found on this computer."));
     return;
   }
   const STATE = { on: "Installed", off: "Not installed", update: "Update available" };

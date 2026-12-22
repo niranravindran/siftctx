@@ -334,7 +334,7 @@ function appKey(appName) {
   if (n.includes("windsurf")) return "windsurf";
   if (n.includes("vscodium")) return "vscodium";
   if (n.includes("antigravity")) return n.includes("ide") ? "antigravity-ide" : "antigravity";
-  if (n.includes("visual studio code")) return "vscode";
+  if (n.includes("visual studio code")) return n.includes("insiders") ? "vscode-insiders" : "vscode";
   return null;
 }
 
