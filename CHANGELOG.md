@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### Changes you'll notice
+
+- **The editor extension updates with Siftctx.** `siftctx update` and automatic
+  updates now bring it up to date in every editor that already has it. Reload
+  the editor's window to use the new version.
+- **The extension can be installed in VS Code Insiders** from `siftctx setup` and
+  the dashboard (VS Code extension 0.5.2). VS Code installed for all users on
+  Windows is found too.
+- **Updating to this version on Windows:** close your agents and editors first,
+  because the older updater can still fail on files in use. If the extension is
+  still old afterwards, run `siftctx update` once more.
+- The README explains how to uninstall without leaving agents unable to connect.
+
+### Fixes
+
+- Windows: `siftctx update` could fail because Siftctx's tool servers, started by
+  open agents, kept its files in use. It now stops them first, retries, and asks
+  you to close `siftctx wrap` sessions. Automatic updates wait until agents are closed.
+- Windows: `siftctx setup --undo` stops those tool servers, so the package can be
+  removed afterwards.
+
 ## 0.7.1 (2026-12-22)
 
 ### Security

@@ -59,12 +59,16 @@ class Editor:
     cli: str  # command-line launcher name
     app: str  # macOS app bundle name
     folder: str  # extensions folder under the home folder
-    windows: tuple[str, ...] = ()  # launcher paths under %LOCALAPPDATA%
+    windows: tuple[str, ...] = ()  # launcher paths under %LOCALAPPDATA% or %ProgramFiles%
 
 
 EDITORS = (
     Editor("vscode", "VS Code", "code", "Visual Studio Code", ".vscode/extensions",
-           ("Programs/Microsoft VS Code/bin/code.cmd",)),
+           ("Programs/Microsoft VS Code/bin/code.cmd", "Microsoft VS Code/bin/code.cmd")),
+    Editor("vscode-insiders", "VS Code Insiders", "code-insiders",
+           "Visual Studio Code - Insiders", ".vscode-insiders/extensions",
+           ("Programs/Microsoft VS Code Insiders/bin/code-insiders.cmd",
+            "Microsoft VS Code Insiders/bin/code-insiders.cmd")),
     Editor("cursor", "Cursor", "cursor", "Cursor", ".cursor/extensions",
            ("Programs/cursor/resources/app/bin/cursor.cmd",)),
     Editor("antigravity", "Antigravity", "antigravity", "Antigravity", ".antigravity/extensions",
@@ -102,11 +106,12 @@ def launcher(editor: Editor) -> str | None:
             path = apps / f"{editor.app}.app" / "Contents/Resources/app/bin" / editor.cli
             if path.exists():
                 return str(path)
-    if sys.platform == "win32" and os.environ.get("LOCALAPPDATA"):
-        for rel in editor.windows:
-            path = Path(os.environ["LOCALAPPDATA"]) / rel
-            if path.exists():
-                return str(path)
+    if sys.platform == "win32":
+        for var in ("LOCALAPPDATA", "ProgramFiles"):  # installed for this user, for everyone
+            for rel in editor.windows if os.environ.get(var) else ():
+                path = Path(os.environ[var]) / rel
+                if path.exists():
+                    return str(path)
     return None
 
 
@@ -231,7 +236,12 @@ def _run(cli: str, *args: str) -> None:
         cmd = f'cmd /d /s /c "{subprocess.list2cmdline(cmd)}"'
     try:
         out = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=180, env=oscompat.tool_env()
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=180,
+            env=oscompat.tool_env(),
+            creationflags=oscompat.NO_WINDOW,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise EditorError(f"Couldn't run {Path(cli).name}: {exc}") from exc
@@ -267,6 +277,23 @@ def install(key: str) -> str:
         vsix = build_vsix(Path(tmp))
         _run(cli, "--install-extension", str(vsix), "--force")
     return f"Installed in {ed.label}. Reload its window to see it (Developer: Reload Window)."
+
+
+def update_installed() -> list[tuple[bool, str]]:
+    """Bring older copies of the extension up to the bundled version: (worked, message).
+
+    VS Code only updates extensions from Microsoft's Marketplace by itself, and this one
+    isn't there. Editors without the extension are left alone.
+    """
+    results = []
+    for ed in status()["editors"]:
+        if ed["state"] != "update" or not ed["can"]:
+            continue
+        try:
+            results.append((True, install(ed["key"])))
+        except (EditorError, OSError) as exc:
+            results.append((False, f"{ed['label']}: {exc}"))
+    return results
 
 
 def uninstall(key: str) -> str:

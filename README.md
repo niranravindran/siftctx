@@ -122,6 +122,15 @@ It restarts the background proxy and tray so the new version is the one
 running. Sessions started with `siftctx wrap` keep the old version until
 they exit.
 
+It also updates the editor extension in every editor that already has it; reload
+the editor's window afterwards. (VS Code can't do this itself: it only updates
+extensions from Microsoft's Marketplace, and this one is on Open VSX.)
+
+On Windows, files in use can't be replaced. `siftctx update` stops the Siftctx
+tool servers that open agents started, so restart those agents afterwards, and
+it asks you to close `siftctx wrap` sessions first. Automatic updates wait until
+no agent is using Siftctx's tools.
+
 **Automatic updates are on by default** for the background service
 (`siftctx service install`, which `siftctx setup` runs) when Siftctx was
 installed with uv or pipx. Once a day it requests
@@ -140,6 +149,22 @@ auto = false
 Proxies started by `siftctx wrap` or by hand, pip installs into your own
 environments, installs from a local folder and Docker images are never updated
 automatically (and make no PyPI request).
+
+### Uninstalling
+
+Undo the setup **before** removing the package. Connected agents send their
+requests through Siftctx, so removing it first leaves them with "connection
+refused" errors:
+
+```sh
+siftctx setup --undo       # agents go back to their own servers; services stop
+# now close your agents and editors, so no files are in use
+uv tool uninstall siftctx
+```
+
+Already removed it? Install it again and run those two commands, or delete the
+`ANTHROPIC_BASE_URL` line with `127.0.0.1:8787` from `~/.claude/settings.json`
+(Codex: the Siftctx provider in `~/.codex/config.toml`).
 
 ### Windows
 

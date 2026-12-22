@@ -19,7 +19,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from siftctx import config, mcp_install, service, tray, ui
+from siftctx import config, mcp_install, oscompat, service, tray, ui
 
 WRAPPABLE = {
     "claude": "Claude Code",
@@ -444,6 +444,14 @@ def undo() -> int:
     except (SystemExit, OSError, subprocess.SubprocessError) as exc:
         ui.warn(f"Tray icon: {exc}")
     _remove_editor_extension()
+    # Windows can't uninstall the package while these have its files open.
+    try:
+        if oscompat.stop_mcp_servers():
+            ui.ok("Stopped the Siftctx tool servers that open agents had started")
+        if oscompat.wrapped_sessions():
+            ui.warn("Close the agents you started with `siftctx wrap` before removing Siftctx.")
+    except OSError:
+        ui.warn("Close all agents before removing Siftctx: they may have its files open.")
     for rc in remove_aliases():
         ui.ok(f"Removed shortcuts from {rc}")
     print(ui.dim("Your saved memories, history and config were kept (in ~/.siftctx)."))

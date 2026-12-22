@@ -347,3 +347,95 @@ def test_update_now_api_needs_the_token_and_the_service(monkeypatch):
     monkeypatch.setattr(update, "update_now", lambda activity: started.append(activity))
     assert c.post("/siftctx/api/update", headers=_auth()).json() == {"ok": True}
     assert len(started) == 1
+
+
+def test_service_updates_the_extension_unless_updates_are_off(auto, monkeypatch):
+    from siftctx import editors
+
+    calls = []
+    monkeypatch.setattr(editors, "update_installed", lambda: calls.append(1) or [(True, "ok")])
+    update.auto_update_extensions()
+    assert calls == [1]
+    config.save({"updates": {"auto": False}})
+    update.auto_update_extensions()
+    config.save({"updates": {"auto": True}})
+    monkeypatch.setattr(update, "_running_as_service", lambda: False)
+    update.auto_update_extensions()
+    assert calls == [1]
+
+
+def test_manual_update_also_updates_the_extension(auto, monkeypatch):
+    monkeypatch.setattr(update, "_siftctx_base", lambda: ["siftctx"])
+    assert update.run(yes=True) == 0
+    assert auto[0] == [["uv", "up"], ["siftctx", "update", "--extensions"]]
+
+
+@pytest.mark.parametrize(
+    "running,force,launches",
+    [("mcp", False, False), ("mcp", True, True), ("wrap", True, False), ("", False, True)],
+)
+def test_windows_update_waits_for_agents_using_siftctx(auto, monkeypatch, running, force, launches):
+    from siftctx import oscompat
+
+    class Exited(Exception):
+        pass
+
+    def leave(code):
+        raise Exited
+
+    launched = []
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setattr(oscompat, "siftctx_processes", lambda *c: [7] if running in c else [])
+    monkeypatch.setattr(update, "launch_windows_update", lambda *a, **k: launched.append(1))
+    monkeypatch.setattr(update.os, "_exit", leave)
+    quiet = lambda: (0, 0.0)  # noqa: E731
+    if launches:
+        with pytest.raises(Exited):
+            update.auto_update_once(quiet, now=1e9, force=force)
+    else:
+        update.auto_update_once(quiet, now=1e9, force=force)
+        # Not "checked recently" for a day: it looks again on the next pass.
+        assert update.auto_update_once(quiet, now=1e9 + 1800) != "checked recently"
+    assert bool(launched) == launches
+
+
+def test_windows_manual_update_asks_to_close_wrapped_sessions(auto, monkeypatch, capsys):
+    from siftctx import oscompat
+
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setattr(oscompat, "siftctx_processes", lambda *c: [7] if "claude" in c else [])
+    monkeypatch.setattr(update, "launch_windows_update", lambda *a: pytest.fail("launched"))
+    assert update.run(yes=True) == 1
+
+
+def test_windows_waiting_update_does_not_ask_pypi_again(auto, monkeypatch):
+    from siftctx import oscompat
+
+    checks, real = [], update.check
+    monkeypatch.setattr(update, "check", lambda: checks.append(1) or real())
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setattr(oscompat, "siftctx_processes", lambda *c: [7] if "mcp" in c else [])
+    monkeypatch.setattr(update, "launch_windows_update", lambda *a, **k: pytest.fail("launched"))
+    quiet = lambda: (0, 0.0)  # noqa: E731
+    for i in range(48):  # a day of half-hourly passes with an agent open
+        assert "agents are open" in update.auto_update_once(quiet, now=1e9 + i * 1790)
+    assert checks == [1]
+
+
+def test_windows_update_does_not_start_when_programs_cannot_be_listed(auto, monkeypatch):
+    from siftctx import oscompat
+
+    def blocked(*c):
+        raise OSError("couldn't list running programs")
+
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setattr(oscompat, "siftctx_processes", blocked)
+    monkeypatch.setattr(update, "launch_windows_update", lambda *a, **k: pytest.fail("launched"))
+    for force in (False, True):
+        got = update.auto_update_once(lambda: (0, 0.0), now=1e9, force=force)
+        assert "couldn't list" in got
+
+
+def test_batch_shims_are_called_so_the_script_continues():
+    assert update._bat([r"C:\a%b\pipx.cmd", "upgrade"]) == r"call C:\a%%%%b\pipx.cmd upgrade"
+    assert update._bat([r"C:\a%b\uv.exe", "x"]) == r"C:\a%%b\uv.exe x"

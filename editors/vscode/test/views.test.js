@@ -158,7 +158,7 @@ test("settings toggles: only bools, only changes are sent", () => {
 
 test("this editor's key from its app name", () => {
   assert.strictEqual(v.appKey("Visual Studio Code"), "vscode");
-  assert.strictEqual(v.appKey("Visual Studio Code - Insiders"), "vscode");
+  assert.strictEqual(v.appKey("Visual Studio Code - Insiders"), "vscode-insiders");
   assert.strictEqual(v.appKey("Cursor"), "cursor");
   assert.strictEqual(v.appKey("Windsurf"), "windsurf");
   assert.strictEqual(v.appKey("VSCodium"), "vscodium");

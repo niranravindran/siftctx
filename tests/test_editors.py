@@ -507,3 +507,51 @@ def test_undo_keeps_the_record_of_what_it_couldnt_remove(quiet_setup, monkeypatc
     found[:] = [_ed("cursor", "on", installed="1")]
     setup.undo()
     assert not setup._editors_state().exists()
+
+
+def _extension(home, folder, version):
+    path = home / folder / f"siftctx.siftctx-{version}"
+    path.mkdir(parents=True)
+    (path / "package.json").write_text("{}")
+
+
+def test_insiders_is_separate_from_vscode(home, monkeypatch):
+    monkeypatch.setattr(
+        editors.oscompat, "which", lambda n: "/bin/ci" if n == "code-insiders" else None
+    )
+    _extension(home, ".vscode-insiders/extensions", "0.0.1")
+    (got,) = editors.status()["editors"]
+    assert got["key"] == "vscode-insiders" and got["state"] == "update" and got["can"]
+
+
+def test_windows_finds_vscode_installed_for_everyone(home, monkeypatch):
+    exe = home / "PF/Microsoft VS Code/bin/code.cmd"
+    exe.parent.mkdir(parents=True)
+    exe.touch()
+    monkeypatch.setattr(editors.sys, "platform", "win32")
+    monkeypatch.setenv("LOCALAPPDATA", str(home / "none"))
+    monkeypatch.setenv("ProgramFiles", str(home / "PF"))
+    assert editors.launcher(editors._editor("vscode")) == str(exe)
+
+
+def test_update_installed_only_touches_older_copies(home, monkeypatch):
+    monkeypatch.setattr(editors.oscompat, "which", lambda name: f"/bin/{name}")
+    _extension(home, ".vscode/extensions", "0.0.1")
+    _extension(home, ".vscode-insiders/extensions", "0.0.1")
+    _extension(home, ".cursor/extensions", editors.bundled_version())
+    _extension(home, ".windsurf/extensions", "99.0.0")
+    ran = []
+
+    def run(cli, *args):
+        ran.append((cli, args[0]))
+        if cli == "/bin/code":
+            raise editors.EditorError("code failed")
+
+    monkeypatch.setattr(editors, "_run", run)
+    results = editors.update_installed()
+    # One editor failing doesn't stop the next; current, newer and missing copies are left.
+    assert ran == [
+        ("/bin/code", "--install-extension"),
+        ("/bin/code-insiders", "--install-extension"),
+    ]
+    assert [worked for worked, _ in results] == [False, True]

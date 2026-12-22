@@ -11,7 +11,10 @@ they can be stopped again.
 from __future__ import annotations
 
 import atexit
+import base64
+import json
 import os
+import re
 import shlex
 import signal
 import subprocess
@@ -22,6 +25,7 @@ from pathlib import Path
 from siftctx.store import home_dir
 
 WINDOWS = sys.platform == "win32"
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no console flashing up
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
@@ -213,6 +217,107 @@ def stop_background(name: str) -> bool:
             break
         time.sleep(0.1)
     return True
+
+
+# Base64, because a process without a console can't choose PowerShell's output encoding.
+_LIST_PROCESSES = (
+    "$p = @(Get-CimInstance Win32_Process | "
+    "Select-Object ProcessId,ParentProcessId,ExecutablePath,CommandLine); "
+    "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes("
+    "(ConvertTo-Json -Compress -InputObject $p)))"
+)
+
+
+def _win_processes() -> list[dict]:
+    """Every process on Windows. OSError if they can't be listed (PowerShell blocked)."""
+    try:
+        out = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", _LIST_PROCESSES],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            stdin=subprocess.DEVNULL,
+            creationflags=NO_WINDOW,
+        ).stdout
+        found = json.loads(base64.b64decode(out))
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise OSError(f"couldn't list running programs: {exc}") from exc
+    if not isinstance(found, list) or not found:
+        raise OSError("couldn't list running programs")
+    return found
+
+
+def _siftctx_command(line: str) -> str:
+    """The word after `python -m siftctx` or `siftctx.exe` in a command line, or ""."""
+    words = [w.replace('"', "") for w in re.findall(r'(?:"[^"]*"|[^\s"])+', line)]
+    for i, word in enumerate(words[:-1]):
+        if word == "-m":  # the first -m decides: later ones belong to the program
+            return words[i + 2] if words[i + 1] == "siftctx" and len(words) > i + 2 else ""
+        if re.split(r"[\\/]", word)[-1].lower() in ("siftctx", "siftctx.exe"):
+            return words[i + 1]
+    return ""
+
+
+def siftctx_processes(*commands: str, prefix: str | None = None) -> list[int]:
+    """Pids running `siftctx <command>` from this install (Windows only).
+
+    Windows can't replace files these have open. A virtual environment's python.exe
+    starts the real Python as a child, so both are returned. OSError if unknown.
+    """
+    if not WINDOWS:
+        return []
+    root = (prefix or sys.prefix).replace("/", "\\").rstrip("\\").lower() + "\\"
+    procs = _win_processes()
+
+    def inside(proc: dict) -> bool:
+        exe = (proc.get("ExecutablePath") or "").replace("/", "\\").lower()
+        return exe.startswith(root)
+
+    ours = {p["ProcessId"] for p in procs if inside(p)}
+    return [
+        p["ProcessId"]
+        for p in procs
+        if (p["ProcessId"] in ours or p.get("ParentProcessId") in ours)
+        and _siftctx_command(p.get("CommandLine") or "") in commands
+        and p["ProcessId"] != os.getpid()
+    ]
+
+
+def wrapped_sessions() -> list[int]:
+    """Agents started with `siftctx wrap claude` or its short form `siftctx claude`."""
+    from siftctx import wrap
+
+    return siftctx_processes("wrap", *wrap.PROFILE_AGENTS)
+
+
+def stop_mcp_servers() -> int:
+    """Stop the `siftctx mcp` servers agents started from this install (Windows only)."""
+    stopped = 0
+    for pid in siftctx_processes("mcp"):
+        try:
+            os.kill(pid, signal.SIGTERM)
+            stopped += 1
+        except OSError:  # already gone: it exits with its parent
+            pass
+    return stopped
+
+
+def stop_mcp_command(prefix: str | None = None) -> list[str]:
+    """The same as a command that doesn't use our Python, whose files an update replaces."""
+    root = (prefix or sys.prefix).replace("/", "\\").rstrip("\\") + "\\"
+    script = rf"""
+$root = '{root.replace("'", "''")}'
+$all = @(Get-CimInstance Win32_Process)
+$ours = @($all | Where-Object {{ $_.ExecutablePath -and
+  $_.ExecutablePath.StartsWith($root, [StringComparison]::OrdinalIgnoreCase) }} |
+  ForEach-Object {{ $_.ProcessId }})
+$all | Where-Object {{
+  (($ours -contains $_.ProcessId) -or ($ours -contains $_.ParentProcessId)) -and
+  $_.CommandLine -match '^("[^"]*"|\S+)\s+-m\s+siftctx\s+mcp(\s|$)' }} |
+  ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}
+"""
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode("ascii")
+    return ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
 
 
 def become_background(name: str) -> None:

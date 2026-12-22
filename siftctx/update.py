@@ -185,21 +185,37 @@ def _restart_posix() -> list[str]:
 
 
 def _bat(cmd: list[str]) -> str:
-    return subprocess.list2cmdline(cmd).replace("%", "%%")
+    line = subprocess.list2cmdline(cmd).replace("%", "%%")
+    if cmd[0].lower().endswith((".cmd", ".bat")):
+        # Without `call`, the script would end here. `call` reads % a second time.
+        return "call " + line.replace("%", "%%")
+    return line
 
 
 def _windows_script(plan: Plan, restart: list[list[str]], wait_pid: int) -> str:
     """A batch file that waits for `wait_pid` to exit (Windows locks the running
-    siftctx.exe and python.exe), upgrades, then starts things again."""
+    siftctx.exe and python.exe), upgrades, then starts things again. Agents can start
+    their MCP server again at any moment, so it's stopped right before each attempt."""
+    from siftctx import oscompat
+
     pid = str(wait_pid)
     lines = [
         "@echo off",
         "chcp 65001 >nul",
+        "set PYTHONIOENCODING=utf-8",
+        "set tries=0",
         ":wait",
         f'tasklist /FI "PID eq {pid}" 2>nul | find "{pid}" >nul && '
         "(ping -n 2 127.0.0.1 >nul & goto wait)",
+        ":upgrade",
+        "set /a tries+=1",
+        _bat(oscompat.stop_mcp_command()),
         "ping -n 3 127.0.0.1 >nul",
         _bat(plan.command),
+        "if %errorlevel%==0 goto done",
+        "if %tries% lss 4 goto upgrade",
+        "echo The update failed. Close all agents and editors, then run: siftctx update",
+        ":done",
     ]
     lines += [_bat(cmd) for cmd in restart]
     return "\r\n".join(lines) + "\r\n"
@@ -223,6 +239,7 @@ def launch_windows_update(plan: Plan, stop_self: bool = False) -> Path:
         restart.append([*_siftctx_base(), "service", "install"])
     if has_tray:
         restart.append([*_siftctx_base(), "tray", "--install"])
+    restart.append([*_siftctx_base(), "update", "--extensions"])
     script = home_dir() / "update.cmd"
     script.write_text(_windows_script(plan, restart, os.getpid()), encoding="utf-8")
     log_path = home_dir() / "update.log"
@@ -253,6 +270,37 @@ def installed_version() -> str | None:
     return out.stdout.strip() or None
 
 
+WRAPPED_NOTE = (
+    "Close the agents you started with `siftctx wrap` first: Windows can't replace "
+    "Siftctx's files while they run."
+)
+
+
+def _windows_blocker(automatic: bool) -> str:
+    """Why an unattended update can't start now on Windows, or ""."""
+    from siftctx import oscompat
+
+    try:
+        if oscompat.wrapped_sessions():
+            return WRAPPED_NOTE
+        # Stopping an open agent's tools unasked would break its session.
+        if automatic and oscompat.siftctx_processes("mcp"):
+            return "agents are open; will try again"
+    except OSError as exc:
+        return f"{exc}. Close your agents and run `siftctx update` in a terminal."
+    return ""
+
+
+def update_extensions() -> int:
+    """Update the editor extension wherever an older copy is installed."""
+    from siftctx import editors, ui
+
+    results = editors.update_installed()
+    for worked, message in results:
+        (ui.ok if worked else ui.warn)(message)
+    return 0 if all(worked for worked, _ in results) else 1
+
+
 def run(yes: bool = False) -> int:
     from siftctx import ui
 
@@ -262,7 +310,7 @@ def run(yes: bool = False) -> int:
         return 1
     if not info["update_available"]:
         ui.ok(f"Siftctx {info['installed']} is the latest version.")
-        return 0
+        return update_extensions()
     print(f"Siftctx {info['installed']} → {info['latest']} is available.")
     plan = make_plan()
     if not plan.command:
@@ -276,11 +324,21 @@ def run(yes: bool = False) -> int:
             ui.warn("Another update is already running.")
             return 1
         if sys.platform == "win32":
+            from siftctx import oscompat
+
+            try:
+                if oscompat.wrapped_sessions():
+                    ui.warn(WRAPPED_NOTE)
+                    return 1
+            except OSError:
+                ui.warn("Couldn't check which programs are open. Close all agents first.")
+                if not ui.ask("Are they closed?", False, True if yes else None):
+                    return 1
             log = launch_windows_update(plan)
             ui.ok(f"Updating in the background; it takes a minute. Log: {log}")
             print(
-                "If it fails because files are in use, close running agents and run "
-                "`siftctx update` again."
+                "Open agents lose the Siftctx tools until you restart them. If the update "
+                "fails because files are in use, close them and run `siftctx update` again."
             )
             return 0
         result = subprocess.run(plan.command)
@@ -297,6 +355,8 @@ def run(yes: bool = False) -> int:
     ui.ok(f"Updated to {now or info['latest']}.")
     if restarted:
         ui.ok(f"Restarted: {', '.join(restarted)}.")
+    # In a new process, so it runs the version just installed.
+    subprocess.run([*_siftctx_base(), "update", "--extensions"])
     print("Agents started with `siftctx wrap` keep the old version until they exit.")
     return 0
 
@@ -435,11 +495,22 @@ def auto_update_once(activity, now: float | None = None, sleep=None, force: bool
         if not got:
             return "another update is running"
         state = _load_state()
-        if not force and now - state.get("last_check", 0) < CHECK_EVERY:
+        recent = now - state.get("last_check", 0) < CHECK_EVERY
+        waiting = state.get("waiting", "")  # a version that couldn't be installed yet
+        if recent and not force and not waiting:
             return "checked recently"
-        state["last_check"] = now
+        if recent and not force:  # look for open agents again, without asking PyPI again
+            info = {
+                "installed": __version__,
+                "latest": waiting,
+                "update_available": is_newer(waiting, __version__),
+                "error": None,
+            }
+        else:
+            state["last_check"] = now
+            info = check()
+        state.pop("waiting", None)
         _save_state(state)
-        info = check()
         if info["error"]:
             return "check failed"
         if not info["update_available"]:
@@ -452,6 +523,12 @@ def auto_update_once(activity, now: float | None = None, sleep=None, force: bool
                 if force
                 else "busy; will try again"
             )
+        if sys.platform == "win32":
+            blocker = _windows_blocker(automatic=not force)
+            if blocker:
+                state["waiting"] = info["latest"]
+                _save_state(state)
+                return blocker
         if force:
             NOW["result"] = f"installing {info['latest']}"
         log.warning("updating Siftctx %s -> %s", info["installed"], info["latest"])
@@ -507,6 +584,19 @@ def update_now(activity) -> None:
     threading.Thread(target=work, daemon=True, name="siftctx-update-now").start()
 
 
+def auto_update_extensions() -> None:
+    """After the service starts, on a new version for example: update the editor extension."""
+    import logging
+
+    if not auto_enabled() or not _running_as_service():
+        return
+    from siftctx import editors
+
+    for worked, message in editors.update_installed():
+        log = logging.getLogger("siftctx.update")
+        (log.info if worked else log.warning)("editor extension: %s", message)
+
+
 def start_auto_updater(activity) -> None:
     """Run the automatic updater in a background thread of the proxy."""
     import logging
@@ -515,6 +605,10 @@ def start_auto_updater(activity) -> None:
 
     def loop() -> None:
         time.sleep(60)  # let the proxy settle first
+        try:
+            auto_update_extensions()
+        except Exception:
+            logging.getLogger("siftctx.update").exception("editor extension update failed")
         while True:
             try:
                 result = auto_update_once(activity)
