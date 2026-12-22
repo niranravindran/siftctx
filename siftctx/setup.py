@@ -445,8 +445,13 @@ def undo() -> int:
         ui.warn(f"Tray icon: {exc}")
     _remove_editor_extension()
     # Windows can't uninstall the package while these have its files open.
-    if oscompat.stop_mcp_servers():
-        ui.ok("Stopped the Siftctx tool servers that open agents had started")
+    try:
+        if oscompat.stop_mcp_servers():
+            ui.ok("Stopped the Siftctx tool servers that open agents had started")
+        if oscompat.wrapped_sessions():
+            ui.warn("Close the agents you started with `siftctx wrap` before removing Siftctx.")
+    except OSError:
+        ui.warn("Close all agents before removing Siftctx: they may have its files open.")
     for rc in remove_aliases():
         ui.ok(f"Removed shortcuts from {rc}")
     print(ui.dim("Your saved memories, history and config were kept (in ~/.siftctx)."))

@@ -385,7 +385,7 @@ def test_windows_update_waits_for_agents_using_siftctx(auto, monkeypatch, runnin
 
     launched = []
     monkeypatch.setattr(update.sys, "platform", "win32")
-    monkeypatch.setattr(oscompat, "siftctx_processes", lambda c: [7] if c == running else [])
+    monkeypatch.setattr(oscompat, "siftctx_processes", lambda *c: [7] if running in c else [])
     monkeypatch.setattr(update, "launch_windows_update", lambda *a, **k: launched.append(1))
     monkeypatch.setattr(update.os, "_exit", leave)
     quiet = lambda: (0, 0.0)  # noqa: E731
@@ -403,6 +403,39 @@ def test_windows_manual_update_asks_to_close_wrapped_sessions(auto, monkeypatch,
     from siftctx import oscompat
 
     monkeypatch.setattr(update.sys, "platform", "win32")
-    monkeypatch.setattr(oscompat, "siftctx_processes", lambda c: [7] if c == "wrap" else [])
+    monkeypatch.setattr(oscompat, "siftctx_processes", lambda *c: [7] if "claude" in c else [])
     monkeypatch.setattr(update, "launch_windows_update", lambda *a: pytest.fail("launched"))
     assert update.run(yes=True) == 1
+
+
+def test_windows_waiting_update_does_not_ask_pypi_again(auto, monkeypatch):
+    from siftctx import oscompat
+
+    checks, real = [], update.check
+    monkeypatch.setattr(update, "check", lambda: checks.append(1) or real())
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setattr(oscompat, "siftctx_processes", lambda *c: [7] if "mcp" in c else [])
+    monkeypatch.setattr(update, "launch_windows_update", lambda *a, **k: pytest.fail("launched"))
+    quiet = lambda: (0, 0.0)  # noqa: E731
+    for i in range(48):  # a day of half-hourly passes with an agent open
+        assert "agents are open" in update.auto_update_once(quiet, now=1e9 + i * 1790)
+    assert checks == [1]
+
+
+def test_windows_update_does_not_start_when_programs_cannot_be_listed(auto, monkeypatch):
+    from siftctx import oscompat
+
+    def blocked(*c):
+        raise OSError("couldn't list running programs")
+
+    monkeypatch.setattr(update.sys, "platform", "win32")
+    monkeypatch.setattr(oscompat, "siftctx_processes", blocked)
+    monkeypatch.setattr(update, "launch_windows_update", lambda *a, **k: pytest.fail("launched"))
+    for force in (False, True):
+        got = update.auto_update_once(lambda: (0, 0.0), now=1e9, force=force)
+        assert "couldn't list" in got
+
+
+def test_batch_shims_are_called_so_the_script_continues():
+    assert update._bat([r"C:\a%b\pipx.cmd", "upgrade"]) == r"call C:\a%%%%b\pipx.cmd upgrade"
+    assert update._bat([r"C:\a%b\uv.exe", "x"]) == r"C:\a%%b\uv.exe x"

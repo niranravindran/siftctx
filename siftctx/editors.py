@@ -236,7 +236,12 @@ def _run(cli: str, *args: str) -> None:
         cmd = f'cmd /d /s /c "{subprocess.list2cmdline(cmd)}"'
     try:
         out = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=180, env=oscompat.tool_env()
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=180,
+            env=oscompat.tool_env(),
+            creationflags=oscompat.NO_WINDOW,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         raise EditorError(f"Couldn't run {Path(cli).name}: {exc}") from exc

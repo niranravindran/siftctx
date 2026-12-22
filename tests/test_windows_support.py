@@ -377,11 +377,17 @@ def test_finds_only_this_installs_mcp_servers(monkeypatch):
         proc(5, 0, venv, f'"{venv}" -m siftctx proxy --port 8787'),
         proc(6, 0, r"C:\other\python.exe", "python -m siftctx mcp"),  # another install
         proc(8, 0, None, None),
+        proc(9, 0, venv, f'"{venv}" "C:\\bin\\siftctx.exe" claude work'),  # short for wrap
+        proc(10, 0, venv, f'"{venv}" -m siftctx codex'),
+        # What an agent is asked must not look like a command of ours.
+        proc(11, 0, venv, f'"{venv}" -m siftctx wrap claude -p "run python -m siftctx mcp"'),
+        proc(12, 0, venv, f'"{venv}" -m siftctx wrap claude -p siftctx mcp'),
     ]
     monkeypatch.setattr(oscompat, "WINDOWS", True)
     monkeypatch.setattr(oscompat, "_win_processes", lambda: procs)
-    assert oscompat.siftctx_processes("mcp", root) == [1, 2]
-    assert oscompat.siftctx_processes("wrap", root.upper()) == [3]
+    assert oscompat.siftctx_processes("mcp", prefix=root) == [1, 2]
+    monkeypatch.setattr(sys, "prefix", root.upper())
+    assert oscompat.wrapped_sessions() == [3, 9, 10, 11, 12]
 
 
 def test_windows_update_stops_mcp_servers_and_updates_the_extension(
@@ -391,14 +397,12 @@ def test_windows_update_stops_mcp_servers_and_updates_the_extension(
 
     monkeypatch.setattr(update, "home_dir", lambda: tmp_path)
     monkeypatch.setattr(update, "_siftctx_base", lambda: ["siftctx"])
-    order = []
     monkeypatch.setattr(oscompat, "detached_flags", lambda breakaway=True: {})
-    monkeypatch.setattr(update.subprocess, "Popen", lambda *a, **k: order.append("helper"))
-    monkeypatch.setattr(oscompat, "stop_mcp_servers", lambda: order.append("mcp"))
+    monkeypatch.setattr(update.subprocess, "Popen", lambda *a, **k: None)
     update.launch_windows_update(update.Plan("uv-tool", ["uv", "tool", "upgrade", "siftctx"]))
-    assert order == ["helper", "mcp"]
     script = (tmp_path / "update.cmd").read_text(encoding="utf-8")
-    assert script.index("upgrade") < script.index("update --extensions")
+    stop, upgrade = script.index("-EncodedCommand"), script.index("tool upgrade siftctx")
+    assert stop < upgrade < script.index("update --extensions")
 
 
 @windows_only
@@ -424,3 +428,41 @@ def test_real_mcp_server_is_found_and_stopped():
         proc.wait(timeout=20)
     finally:
         proc.kill()
+
+
+@windows_only
+def test_real_update_script_stops_servers_retries_and_continues(tmp_path):
+    import subprocess
+
+    from siftctx import update
+
+    # Fails the first time, as when a file is still in use.
+    fake = tmp_path / "upgrade.py"
+    fake.write_text(
+        "import pathlib, sys\n"
+        "p = pathlib.Path(__file__).with_name('tries.txt')\n"
+        "n = len(p.read_text()) if p.exists() else 0\n"
+        "p.write_text('x' * (n + 1))\n"
+        "sys.exit(0 if n else 1)\n"
+    )
+    after = tmp_path / "after.cmd"
+    after.write_text("@echo off\r\necho %1>>after.txt\r\n")
+    server = subprocess.Popen(
+        [sys.executable, "-m", "siftctx", "mcp"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    gone = subprocess.Popen([sys.executable, "-c", "pass"])
+    gone.wait()
+    try:
+        script = tmp_path / "update.cmd"
+        plan = update.Plan("uv-tool", [sys.executable, str(fake)])
+        restart = [[str(after), "one"], [str(after), "two"]]
+        script.write_text(update._windows_script(plan, restart, gone.pid), encoding="utf-8")
+        subprocess.run(["cmd", "/c", str(script)], cwd=tmp_path, timeout=120, check=False)
+        assert (tmp_path / "tries.txt").read_text() == "xx"
+        assert (tmp_path / "after.txt").read_text().split() == ["one", "two"]
+        server.wait(timeout=20)
+    finally:
+        server.kill()

@@ -158,6 +158,7 @@ refused" errors:
 
 ```sh
 siftctx setup --undo       # agents go back to their own servers; services stop
+# now close your agents and editors, so no files are in use
 uv tool uninstall siftctx
 ```
 
