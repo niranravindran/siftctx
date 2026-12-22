@@ -9,6 +9,14 @@ test("base URLs", () => {
   assert.equal(siftctxBaseURL("copilot", o), "http://127.0.0.1:9000/copilot");
 });
 
+test("trailing slashes are trimmed, quickly even on odd input", () => {
+  assert.equal(siftctxBaseURL("anthropic", { proxyUrl: "http://p///" }), "http://p");
+  const odd = "http://p" + "/".repeat(200_000) + "x";
+  const started = performance.now();
+  assert.equal(siftctxBaseURL("anthropic", { proxyUrl: odd }), odd);
+  assert.ok(performance.now() - started < 1000);
+});
+
 test("compress posts to the proxy and maps the result", async () => {
   let seen;
   const fakeFetch = async (url, init) => {
