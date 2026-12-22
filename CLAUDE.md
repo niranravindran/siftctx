@@ -15,7 +15,7 @@ uv run siftctx bench                # per-output compression on synthetic sample
 uv run siftctx bench --session      # 30-turn session, standard vs aggressive
 ```
 
-CI runs ruff, pytest on 3.11–3.13 (Linux and macOS), `uv build` (the wheel must
+CI runs ruff, pytest on 3.11–3.13 (Linux and Windows) and 3.13 (macOS), `uv build` (the wheel must
 contain `siftctx/dashboard.html`), the TypeScript SDK tests and a Docker smoke test.
 
 ## Rules that must not break
