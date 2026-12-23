@@ -534,6 +534,25 @@ siftctx learn --apply CLAUDE.md    # add them to an instructions file
 siftctx learn --to-memory          # or save them as shared memories
 ```
 
+### Project advisor
+
+```sh
+siftctx advise                  # top five suggestions for this folder
+siftctx advise --show ID        # one suggestion, with its draft
+siftctx advise --apply ID       # write that draft
+```
+
+It looks at the project's files (languages, tests, existing instructions, skills,
+agents and hooks) and suggests what is missing. With session notes on, it also uses
+what your sessions did repeatedly: the same steps run in several sessions become a
+draft skill, and errors that keep coming back are listed. Each suggestion shows its
+reason and evidence. These are rules of thumb, not measurements.
+
+No model is called and nothing leaves your machine. Only `--apply` writes, and it
+never overwrites existing text. Read a draft before you use it: skills, agents and
+hooks change what your agent does. The dashboard's Project tab shows the same list,
+and agents can ask for it with the `siftctx_advise` tool.
+
 ### Shorter replies
 
 Output tokens cost several times as much as input tokens (five times on
@@ -626,6 +645,7 @@ runs in Docker: `docker compose up` (it's published on `127.0.0.1:8787` only).
 | `siftctx doctor` | Check Python, optional extras, the proxy and installed agents |
 | `siftctx perf` | Time Siftctx adds per request (median, p90, p99) |
 | `siftctx bench` | Compression on built-in sample outputs (`--quality` checks that errors and asked-for facts survive) |
+| `siftctx advise [folder]` | Suggest skills, agents, hooks and fixes for a project |
 | `siftctx stats` | Totals as JSON, including estimated dollars saved |
 | `siftctx statusline` | One-line savings summary for status bars |
 | `siftctx search <text>` | Search every stored original |

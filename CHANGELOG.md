@@ -4,6 +4,12 @@
 
 ### Changes you'll notice
 
+- **Project advisor: `siftctx advise`.** Suggests skills, agents, hooks, instruction
+  changes and structure fixes for a project, each with its reason and evidence. It
+  reads the project's files and, if session notes are on, what your sessions did
+  repeatedly. It runs on your machine and calls no model. Nothing is written until
+  you run `--apply`, which never overwrites existing text. Also in the dashboard's
+  new Project tab, and for agents as the `siftctx_advise` tool.
 - **See what agents fetch back.** A "Fetched back" card on the dashboard shows,
   per tool, how often agents asked for more of an output Siftctx shortened.
   Only the output's id and the time are stored, on your machine.

@@ -383,6 +383,7 @@
     </div>
     <nav class="tabs" aria-label="Sections">
       <a href="#savings" data-nav="savings">Savings</a>
+      <a href="#project" data-nav="project">Project</a>
       <a href="#sessions" data-nav="sessions">Sessions</a>
       <a href="#memory" data-nav="memory">Memory</a>
       <a href="#learned" data-nav="learned">Learned<span class="count" id="learned-count" hidden></span></a>
@@ -530,6 +531,18 @@
 </div>
 
 <!-- ================================================================ Sessions -->
+<div data-tab="project" hidden>
+  <section class="card full">
+    <div class="card-head"><div><h2>Project advisor</h2><p>Suggests skills, agents, hooks and fixes from a project's files and your recorded sessions in it. It runs on this machine, calls no model and changes nothing.</p></div></div>
+    <form class="form-row" id="advise-form">
+      <input type="text" id="advise-path" list="advise-paths" aria-label="Project folder" placeholder="Full path of a project folder" autocomplete="off" spellcheck="false" required>
+      <datalist id="advise-paths"></datalist>
+      <button class="btn" type="submit" id="advise-go">Check project</button>
+    </form>
+    <p class="meta" id="advise-status" role="status"></p>
+  </section>
+  <div id="advise-out"></div>
+</div>
 <div data-tab="sessions" hidden>
   <div class="callout">
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 9v5M10 6.2v.1" stroke-linecap="round"/></svg>
@@ -754,7 +767,7 @@
       restarts the background proxy and tray.</p>
 
     <h3>Keyboard</h3>
-    <dd><kbd>?</kbd> guide · <kbd>1</kbd>–<kbd>6</kbd> switch tabs · <kbd>Esc</kbd> close</dd>
+    <dd><kbd>?</kbd> guide · <kbd>1</kbd>–<kbd>7</kbd> switch tabs · <kbd>Esc</kbd> close</dd>
   </div>
 </aside>
 
@@ -766,7 +779,7 @@
 const SVG = "http://www.w3.org/2000/svg";
 const state = { range: "today", data: null, tables: new Set(), everUsed: null, settings: null };
 const TOKEN = "__SIFTCTX_TOKEN__";
-const TABS = ["savings", "sessions", "memory", "learned", "accounts", "settings"];
+const TABS = ["savings", "project", "sessions", "memory", "learned", "accounts", "settings"];
 
 // Explanations for every figure; shown by the (i) buttons and in the guide.
 const INFO = {
@@ -1334,7 +1347,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { if (help.classList.contains("open")) closeHelp(); hideTip(); return; }
   if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "?") { e.preventDefault(); help.classList.contains("open") ? closeHelp() : openHelp(); }
-  else if (/^[1-6]$/.test(e.key) && !help.classList.contains("open")) location.hash = "#" + TABS[Number(e.key) - 1];
+  else if (/^[1-7]$/.test(e.key) && !help.classList.contains("open")) location.hash = "#" + TABS[Number(e.key) - 1];
 });
 
 // ---------------------------------------------------------------- management tabs
@@ -1947,7 +1960,93 @@ document.getElementById("health-run").addEventListener("click", async (e) => {
 });
 
 // Tabs
-const LOADERS = { memory: loadMemories, sessions: loadSessions, learned: loadLearned, accounts: loadAccounts, settings: loadSettings };
+const LOADERS = { project: renderProject, memory: loadMemories, sessions: loadSessions, learned: loadLearned, accounts: loadAccounts, settings: loadSettings };
+// ---------------------------------------------------------------- project advisor
+const ADVISE_KEY = "siftctx-projects";
+const KIND_WORD = { skill: "Skill", agent: "Agent", hook: "Hook", instructions: "Instructions", structure: "Structure" };
+function savedProjects() {
+  try { const v = JSON.parse(localStorage.getItem(ADVISE_KEY) || "[]"); return Array.isArray(v) ? v.filter((p) => typeof p === "string") : []; } catch { return []; }
+}
+function renderProject() {
+  const paths = savedProjects();
+  document.getElementById("advise-paths").replaceChildren(...paths.map((p) => el("option", { value: p })));
+  const input = document.getElementById("advise-path");
+  if (!input.value && paths[0]) input.value = paths[0];
+}
+function adviceRow(s, root) {
+  const row = el("div", { class: "item" });
+  const body = el("div", { class: "body" });
+  body.append(el("div", { class: "text" }, s.title), el("div", { class: "meta" }, `${KIND_WORD[s.kind] || s.kind} · ${s.confidence} confidence`));
+  body.append(el("p", {}, s.why));
+  const list = el("ul");
+  s.evidence.forEach((e) => list.append(el("li", {}, e)));
+  body.append(list, el("p", { class: "meta" }, s.effect));
+  if (s.steps) body.append(el("pre", { class: "note-text" }, s.steps));
+  row.append(body);
+  if (s.draft) {
+    const where = s.draft.mode === "append" ? `Added to the end of ${s.draft.path}` : `New file ${s.draft.path}`;
+    const draft = el("div", { hidden: "" });
+    const quoted = /[^\w@%+=:,./-]/.test(root) ? `'${root.replace(/'/g, `'\\''`)}'` : root;
+    draft.append(el("p", { class: "meta" }, `${where}. To write it, run:`), cmdChip(`siftctx advise ${quoted} --apply ${s.id}`), el("pre", { class: "note-text" }, s.draft.content));
+    body.append(draft);
+    const toggle = button("Show draft", "", () => {
+      draft.hidden = !draft.hidden;
+      toggle.textContent = draft.hidden ? "Show draft" : "Hide draft";
+      toggle.setAttribute("aria-expanded", String(!draft.hidden));
+    });
+    toggle.setAttribute("aria-expanded", "false");
+    const actions = el("div", { class: "actions" });
+    actions.append(toggle);
+    row.append(actions);
+  }
+  return row;
+}
+function renderAdvice(d) {
+  const p = d.project, u = d.usage, all = d.suggestions;
+  const facts = el("section", { class: "card full" });
+  facts.append(el("h2", {}, p.name));
+  facts.append(table([["Setup"], ["Found"]], [
+    ["Source files", `${full(p.source_files)} (${Object.keys(p.languages).slice(0, 3).join(", ") || "none"})`],
+    ["Test files", full(p.tests)],
+    ["Instructions", p.instructions.join(", ") || "none"],
+    ["Skills", p.skills.join(", ") || "none"],
+    ["Agents", p.agents.join(", ") || "none"],
+    ["Hooks", p.hooks.join(", ") || "none"],
+    ["MCP servers", p.mcp_servers.join(", ") || "none"],
+    ["Recorded sessions used", u.sessions ? full(u.sessions) : "none (turn on session notes in Settings)"],
+    ["Tokens saved here, all time", d.savings.requests ? `${full(d.savings.tokens_saved)} (${d.savings.percent_saved}% of all tokens sent)` : "no requests recorded for this project"],
+  ]));
+  const card = el("section", { class: "card full" });
+  card.append(el("h2", {}, all.length ? "Suggestions" : "No suggestions"));
+  const list = el("div");
+  const show = (n) => list.replaceChildren(...all.slice(0, n).map((s) => adviceRow(s, p.root)));
+  show(5);
+  card.append(list);
+  if (all.length > 5) {
+    const more = button(`Show ${all.length - 5} more`, "", () => { show(all.length); more.remove(); });
+    card.append(more);
+  }
+  document.getElementById("advise-out").replaceChildren(card, facts);
+}
+document.getElementById("advise-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const status = document.getElementById("advise-status"), go = document.getElementById("advise-go");
+  const path = document.getElementById("advise-path").value.trim();
+  status.textContent = "Checking…";
+  go.disabled = true;
+  try {
+    const d = await api("/siftctx/api/advise", { method: "POST", body: JSON.stringify({ path }) });
+    renderAdvice(d);
+    status.textContent = "";
+    try { localStorage.setItem(ADVISE_KEY, JSON.stringify([d.project.root, ...savedProjects().filter((x) => x !== d.project.root)].slice(0, 8))); } catch {}
+    renderProject();
+  } catch (err) {
+    document.getElementById("advise-out").replaceChildren();
+    status.textContent = err.message;
+  }
+  go.disabled = false;
+});
+
 function showTab() {
   const name = (location.hash || "#savings").slice(1);
   const tab = TABS.includes(name) ? name : "savings";

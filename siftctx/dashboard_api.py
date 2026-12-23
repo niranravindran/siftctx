@@ -13,6 +13,7 @@ import os
 import re
 import secrets
 from collections.abc import Callable
+from pathlib import Path
 from urllib.parse import urlparse
 
 from starlette.concurrency import run_in_threadpool
@@ -517,6 +518,29 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
             }
         )
 
+    async def get_advice(request: Request) -> Response:
+        # Reads a folder of the caller's choice, so it needs the page's token
+        # even though nothing is written.
+        if not _write_ok(request):
+            return _forbidden()
+        from siftctx import advise
+
+        try:
+            data = await request.json()
+        except ValueError:
+            data = None
+        path = data.get("path") if isinstance(data, dict) else None
+        if not isinstance(path, str) or not path.strip():
+            return JSONResponse({"error": "expected path"}, status_code=400)
+        folder = Path(path.strip()).expanduser()
+        if not folder.is_absolute():
+            return JSONResponse({"error": "Enter the full path of the folder."}, status_code=400)
+        try:
+            result = await run_in_threadpool(advise.advise, folder, store)
+        except (ValueError, OSError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse(result | {"savings": store.project_totals(result["project"]["name"])})
+
     async def get_editors(request: Request) -> Response:
         if not _host_ok(request):
             return _forbidden()
@@ -548,6 +572,7 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
 
     return [
         Route("/siftctx/api/doctor", get_doctor, methods=["GET"]),
+        Route("/siftctx/api/advise", get_advice, methods=["POST"]),
         Route("/siftctx/api/editors", get_editors, methods=["GET"]),
         Route("/siftctx/api/originals", search_originals, methods=["GET"]),
         Route("/siftctx/api/originals/{ref}", get_original, methods=["GET"]),

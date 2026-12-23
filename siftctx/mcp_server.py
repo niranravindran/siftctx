@@ -99,6 +99,20 @@ def memory_search(query: str = "", limit: int = 10) -> str:
     )
 
 
+def advise_tool(suggestion_id: str = "", root: str = ".", store=None) -> str:
+    from siftctx import advise
+
+    try:
+        result = advise.advise(root, store)
+        if suggestion_id.strip():
+            return "[siftctx_advise] " + advise.render_one(
+                advise.find(result, suggestion_id.strip())
+            )
+    except (ValueError, OSError) as exc:
+        return f"[siftctx_advise] {exc}"
+    return "[siftctx_advise] " + advise.render(result)
+
+
 def sessions_tool(query: str = "", session_id: str = "", limit: int = 5) -> str:
     if session_id.strip():
         row = sessions.get(session_id)
@@ -173,5 +187,16 @@ def run() -> None:
         With a query, searches all notes. With neither, returns the latest ones.
         """
         return sessions_tool(query, session_id, limit)
+
+    @server.tool()
+    def siftctx_advise(suggestion_id: str = "") -> str:
+        """Suggest skills, agents, hooks and instruction changes for this project.
+
+        Based on the project's files and, if session notes are on, what earlier
+        sessions did repeatedly. Read-only. With suggestion_id, returns that
+        suggestion with its draft, which you can adapt; ask the user before
+        writing any of it.
+        """
+        return advise_tool(suggestion_id)
 
     server.run()

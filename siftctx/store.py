@@ -405,6 +405,21 @@ class Store:
         with self._rlock:
             return self._read.execute("SELECT MIN(ts) FROM request_log").fetchone()[0]
 
+    def project_totals(self, project: str) -> dict:
+        """All-time totals for one project (requests that named it)."""
+        with self._rlock:
+            n, before, after = self._read.execute(
+                "SELECT COUNT(*), COALESCE(SUM(tokens_before),0), COALESCE(SUM(tokens_after),0)"
+                " FROM request_log WHERE project = ?",
+                (project,),
+            ).fetchone()
+        return {
+            "requests": n,
+            "tokens_before": before,
+            "tokens_saved": before - after,
+            "percent_saved": round(100 * (before - after) / before, 1) if before else 0.0,
+        }
+
     def perf(self, since: float = 0.0) -> dict:
         """Compression latency (time Siftctx adds before forwarding a request)."""
         with self._rlock:

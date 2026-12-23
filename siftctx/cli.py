@@ -152,6 +152,14 @@ def build_parser() -> argparse.ArgumentParser:
     sc = se_sub.add_parser("clear", help="delete session notes for this project")
     sc.add_argument("--all", action="store_true", help="every project")
 
+    ad = sub.add_parser("advise", help="suggest skills, agents, hooks and fixes for a project")
+    ad.add_argument("path", nargs="?", type=Path, default=Path("."), help="project folder")
+    ad.add_argument("--all", action="store_true", help="every suggestion, not just the top five")
+    pick = ad.add_mutually_exclusive_group()
+    pick.add_argument("--show", metavar="ID", help="one suggestion with its draft")
+    pick.add_argument("--apply", metavar="ID", help="write one suggestion's draft")
+    ad.add_argument("--json", action="store_true")
+
     le = sub.add_parser("learn", help="review corrections you've given your agents")
     le.add_argument(
         "--apply",
@@ -581,6 +589,25 @@ def _print_memories(rows: list[dict]) -> None:
     for r in rows:
         scope = r["project"] or "global"
         print(f"#{r['id']:<4} [{r['kind']}, {scope}] {r['text']}")
+
+
+def _cmd_advise(args) -> int:
+    from siftctx import advise
+
+    try:
+        result = advise.advise(args.path)
+        if args.show or args.apply:
+            chosen = advise.find(result, args.show or args.apply)
+            if args.apply:
+                print(f"Wrote {advise.apply(args.path, chosen)}. Check it before you commit it.")
+            else:
+                print(json.dumps(chosen, indent=2) if args.json else advise.render_one(chosen))
+            return 0
+    except (ValueError, OSError) as exc:
+        print(f"siftctx advise: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2) if args.json else advise.render(result, args.all))
+    return 0
 
 
 def _cmd_learn(args) -> int:
