@@ -1,8 +1,8 @@
 {
   "name": "siftctx",
   "displayName": "Siftctx",
-  "description": "Siftctx is a local proxy that compresses coding agents' tool output before it reaches the model. This extension shows its savings, a setup checklist and help, and needs the siftctx proxy installed (see the README to install).",
-  "version": "0.5.2",
+  "description": "Siftctx is a local proxy that compresses coding agents' tool output before it reaches the model. This extension shows its savings, your accounts and their usage limits, a setup checklist and help, and needs the siftctx proxy installed (see the README to install).",
+  "version": "0.6.0",
   "publisher": "siftctx",
   "license": "Apache-2.0",
   "icon": "icon.png",
@@ -72,12 +72,17 @@
           "name": "Savings"
         },
         {
+          "id": "siftctx.accounts",
+          "name": "Accounts"
+        },
+        {
           "id": "siftctx.setup",
           "name": "Setup"
         },
         {
           "id": "siftctx.help",
-          "name": "Help"
+          "name": "Help",
+          "visibility": "collapsed"
         }
       ]
     },
@@ -85,6 +90,11 @@
       {
         "view": "siftctx.savings",
         "contents": "Siftctx isn't running on this computer, so there are no savings to show.\n[Open the setup checklist](command:siftctx.showSetup)",
+        "when": "!siftctx.running"
+      },
+      {
+        "view": "siftctx.accounts",
+        "contents": "Accounts and their limits show here once Siftctx is running.",
         "when": "!siftctx.running"
       }
     ],
@@ -172,9 +182,22 @@
         "category": "Siftctx"
       },
       {
-        "command": "siftctx.openAccounts",
+        "command": "siftctx.switchAccount",
         "title": "Switch account",
-        "category": "Siftctx"
+        "category": "Siftctx",
+        "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "siftctx.item.switch",
+        "title": "Switch to this account",
+        "category": "Siftctx",
+        "icon": "$(arrow-swap)"
+      },
+      {
+        "command": "siftctx.openAccounts",
+        "title": "Manage accounts",
+        "category": "Siftctx",
+        "icon": "$(gear)"
       },
       {
         "command": "siftctx.showView",
@@ -280,6 +303,10 @@
     "menus": {
       "commandPalette": [
         {
+          "command": "siftctx.item.switch",
+          "when": "false"
+        },
+        {
           "command": "siftctx.item.run",
           "when": "false"
         },
@@ -321,9 +348,24 @@
           "command": "siftctx.checkSetup",
           "when": "view == siftctx.setup",
           "group": "navigation@9"
+        },
+        {
+          "command": "siftctx.switchAccount",
+          "when": "view == siftctx.accounts && siftctx.running",
+          "group": "navigation@1"
+        },
+        {
+          "command": "siftctx.openAccounts",
+          "when": "view == siftctx.accounts && siftctx.running",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [
+        {
+          "command": "siftctx.item.switch",
+          "when": "viewItem == account",
+          "group": "inline@1"
+        },
         {
           "command": "siftctx.item.copy",
           "when": "viewItem =~ /cmd/",
@@ -353,7 +395,7 @@
           "minimum": 5,
           "maximum": 3600,
           "scope": "machine",
-          "description": "How often to update the status bar and Savings view, in seconds."
+          "description": "How often to update the status bar and the Savings and Accounts views, in seconds."
         }
       }
     }

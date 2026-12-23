@@ -1,9 +1,10 @@
 "use strict";
-// Siftctx in VS Code: status bar, a side panel (Savings, Setup, Help), the
+// Siftctx in VS Code: status bar, a side panel (Savings, Accounts, Setup, Help), the
 // dashboard in an editor tab, and commands. Talks only to the local Siftctx
 // service (127.0.0.1); nothing is sent anywhere else. Nothing is installed or run
 // without the user asking: commands are typed into a terminal for the user to
-// run, and changes ask first.
+// run, and changes ask first. Switching account runs `siftctx <agent> <account>`
+// in a new terminal when the user clicks it.
 const fs = require("fs");
 const os = require("os");
 const vscode = require("vscode");
@@ -17,6 +18,7 @@ const OWN_COMMANDS = [
   "siftctx.refresh",
   "siftctx.openSettings",
   "siftctx.openAccounts",
+  "siftctx.switchAccount",
   "siftctx.showSetup",
   "siftctx.showView",
   "siftctx.startProxy",
@@ -38,6 +40,7 @@ const state = {
   doctor: undefined, // the agents-and-tools check runs only when asked
   integrations: null,
   editors: null,
+  accounts: null,
   update: null,
   setupNodes: [],
 };
@@ -64,14 +67,18 @@ class NodeTree {
   getTreeItem(n) {
     const t = new vscode.TreeItem(
       n.label,
-      n.children ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None,
+      !n.children
+        ? vscode.TreeItemCollapsibleState.None
+        : n.collapsed
+          ? vscode.TreeItemCollapsibleState.Collapsed
+          : vscode.TreeItemCollapsibleState.Expanded,
     );
     t.id = n.id;
     t.description = n.description;
     if (n.tooltip) t.tooltip = n.tooltip;
     t.iconPath = icon(n);
     if (n.action) t.command = { command: "siftctx.item.run", title: "Run", arguments: [n] };
-    t.contextValue = n.action && n.action.kind === "cmd" ? "cmd" : "item";
+    t.contextValue = n.account ? "account" : n.action && n.action.kind === "cmd" ? "cmd" : "item";
     return t;
   }
 }
@@ -81,6 +88,7 @@ function icon(n) {
   if (n.status === "todo") return new vscode.ThemeIcon("circle-large-outline", new vscode.ThemeColor("list.warningForeground"));
   if (n.status === "optional") return new vscode.ThemeIcon("circle-large-outline");
   if (n.status === "error") return new vscode.ThemeIcon("error", new vscode.ThemeColor("list.errorForeground"));
+  if (n.warn) return new vscode.ThemeIcon(n.icon, new vscode.ThemeColor("list.warningForeground"));
   // Siftctx's own figures carry the logo, in the brand colour.
   if (n.brand) return new vscode.ThemeIcon(n.icon, new vscode.ThemeColor("siftctx.brand"));
   return new vscode.ThemeIcon(n.icon || "info");
@@ -92,11 +100,11 @@ function helpNodes() {
     label: g.label,
     status: "info",
     icon: g.icon,
+    collapsed: true,
     children: g.items.map((h, i) => ({
       id: `help-${gi}-${i}`,
       label: h.label,
-      description: h.detail,
-      tooltip: h.tip || h.detail,
+      tooltip: [h.detail, h.tip].filter(Boolean).join("\n"),
       status: "info",
       icon: h.link ? "link-external" : "play",
       action: h.command ? { kind: "command", command: h.command } : { kind: "link", url: h.link },
@@ -105,9 +113,11 @@ function helpNodes() {
 }
 
 const savingsTree = new NodeTree(() => views.savingsNodes(state.data));
-const setupTree = new NodeTree(() => state.setupNodes);
+const accountsTree = new NodeTree(() => views.accountNodes(state.accounts, { port: settings().port }));
+const setupTree = new NodeTree(() => views.foldDone(state.setupNodes));
 const helpTree = new NodeTree(helpNodes);
 let setupView;
+let accountsView;
 
 // ---------------------------------------------------------------- refresh
 
@@ -146,6 +156,13 @@ async function loadSetup() {
   state.integrations = integrations && integrations.items;
   state.editors = editors;
   if (!disposed) rebuildSetup();
+}
+
+/** Accounts and their limits: only while the view is open, or when switching. */
+async function loadAccounts() {
+  if (!state.running) state.accounts = null;
+  else state.accounts = await api.accounts().catch((err) => ({ error: err.message }));
+  if (!disposed) accountsTree.changed();
 }
 
 let doctorRun = null;
@@ -213,7 +230,7 @@ function paint() {
 
 async function refreshAll() {
   await refreshStatus();
-  await loadSetup();
+  await Promise.all([loadSetup(), loadAccounts()]);
   paint();
 }
 
@@ -221,7 +238,9 @@ function schedule() {
   clearInterval(timer);
   timer = setInterval(async () => {
     // Started or stopped since last time: the checklist changes too.
-    if (await refreshStatus()) await loadSetup();
+    const changed = await refreshStatus();
+    if (changed) await loadSetup();
+    if (changed || accountsView.visible) await loadAccounts();
     paint();
   }, settings().every * 1000);
 }
@@ -268,12 +287,44 @@ async function runNode(n) {
       const r = await withProgress(`${a.verb}ing in ${a.label}…`, () => api.setEditor(a.key, true));
       vscode.window.showInformationMessage(r.message);
       await loadSetup();
+    } else if (a.kind === "account") {
+      await startAccount(a.account);
     } else if (a.kind === "update") {
       await updateNow(a.latest);
     }
   } catch (err) {
     showError(err);
   }
+}
+
+/** Start the agent with this account in a new terminal, in the project's folder. */
+async function startAccount(account) {
+  const cmd = account && views.accountCommand(account.agent, account.name, settings().port);
+  if (!cmd) return;
+  const folders = vscode.workspace.workspaceFolders || [];
+  let folder = folders[0];
+  if (folders.length > 1) {
+    folder = await vscode.window.showWorkspaceFolderPick({ placeHolder: `Start ${account.label} in which folder?` });
+    if (!folder) return;
+  }
+  const term = vscode.window.createTerminal({ name: account.label, cwd: folder && folder.uri });
+  term.show();
+  term.sendText(cmd, true);
+}
+
+async function switchAccount() {
+  if (!needsRunning()) return;
+  state.accounts = await api.accounts();
+  accountsTree.changed();
+  const add = { label: "$(add) Add or manage accounts…", manage: true };
+  const pick = await vscode.window.showQuickPick([...views.accountPicks(views.accountNodes(state.accounts, { port: settings().port })), add], {
+    title: "Switch account",
+    placeHolder: "Starts the agent with that account in a new terminal",
+    matchOnDescription: true,
+  });
+  if (!pick) return;
+  if (pick.manage) await openDashboard("#accounts");
+  else await startAccount(pick.account);
 }
 
 function withProgress(title, fn) {
@@ -373,6 +424,7 @@ const commands = {
   "siftctx.openDashboardInBrowser": () => openInBrowser(),
   "siftctx.openSettings": () => openDashboard("#settings"),
   "siftctx.openAccounts": () => openDashboard("#accounts"),
+  "siftctx.switchAccount": switchAccount,
   "siftctx.refresh": refreshAll,
   "siftctx.checkSetup": checkSetup,
   "siftctx.showView": () => vscode.commands.executeCommand("workbench.view.extension.siftctx"),
@@ -478,6 +530,7 @@ const commands = {
   "siftctx.runSetup": () => typeInTerminal(help.SETUP),
   "siftctx.startProxy": () => typeInTerminal(help.START),
   "siftctx.item.run": runNode,
+  "siftctx.item.switch": (n) => n && startAccount(n.account),
   "siftctx.item.copy": (n) => n && n.action && copy(n.action.cmd),
   "siftctx.item.terminal": (n) => n && n.action && typeInTerminal(n.action.cmd),
 };
@@ -496,7 +549,10 @@ function activate(context) {
   item.show();
 
   setupView = vscode.window.createTreeView("siftctx.setup", { treeDataProvider: setupTree });
+  accountsView = vscode.window.createTreeView("siftctx.accounts", { treeDataProvider: accountsTree });
   context.subscriptions.push(
+    accountsView,
+    accountsView.onDidChangeVisibility((e) => e.visible && loadAccounts()),
     item,
     output,
     setupView,

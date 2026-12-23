@@ -1,8 +1,8 @@
 "use strict";
-// What the Savings and Setup views show, as plain objects (extension.js turns them
+// What the Savings, Accounts and Setup views show, as plain objects (extension.js turns them
 // into tree items). Pure, so it can be tested without VS Code.
 //
-// A node: { id, label, description?, tooltip?, status, action?, children? }
+// A node: { id, label, description?, tooltip?, status, action?, children?, collapsed?, account? }
 //   status: "ok" | "todo" (needs doing) | "optional" | "info" | "error"
 //   action: { kind: "cmd", cmd }            copy or type a command
 //           { kind: "integration", key, on }  POST /siftctx/api/integrations
@@ -10,64 +10,52 @@
 //           { kind: "command", command }      one of our VS Code commands
 //           { kind: "link", url }
 //           { kind: "update" }                POST /siftctx/api/update
-const { compact, money, toolName } = require("./format");
+//           { kind: "account", account }      start an agent with that account
+const { compact, money, toolName, validPort } = require("./format");
 const { INSTALL, REINSTALL, SETUP, START, LINKS } = require("./help");
 
 // ---------------------------------------------------------------- Savings
 
-/** From /siftctx/api/dashboard?range=today: the same numbers the dashboard shows. */
+/** From /siftctx/api/dashboard?range=today: the same numbers the dashboard shows.
+ * Three figures; the rest is in their tooltips and the folded tool list. */
 function savingsNodes(data) {
   if (!data) return [];
   const m = data.money || {};
   const s = data.summary || {};
   const ses = data.session || {};
+  const today = ["Tokens Siftctx kept out of requests since midnight, and their estimated cost at API prices."];
+  if (ses.since) today.push(`Since the current run of agents started: ${compact(ses.tokens_saved || 0)} tokens.`);
+  const total = ["Everything saved so far, with its estimated cost at API prices."];
+  if (m.month_estimate !== null && m.month_estimate !== undefined) {
+    total.push(`About ${money(m.month_estimate)} per month, from the last ${m.estimate_days} days.`);
+  }
   const nodes = [
     {
       id: "today",
       label: "Today",
       description: `${compact(m.tokens_saved_today || 0)} tokens · ≈ ${money(m.usd_today || 0)}`,
-      tooltip: "Tokens Siftctx kept out of requests since midnight, and their estimated cost at API prices.",
+      tooltip: today.join("\n"),
       status: "info",
       icon: "siftctx-logo",
       brand: true,
     },
     {
-      id: "session",
-      label: "This session",
-      description: ses.since ? `${compact(ses.tokens_saved || 0)} tokens` : "–",
-      tooltip: "Since the current run of agents started (all agents).",
-      status: "info",
-      icon: "history",
-    },
-    {
       id: "total",
       label: "All time",
       description: `${compact(m.tokens_saved || 0)} tokens · ≈ ${money(m.usd || 0)}`,
-      tooltip: "Everything saved so far, with its estimated cost at API prices.",
+      tooltip: total.join("\n"),
       status: "info",
       icon: "graph",
     },
-  ];
-  if (m.month_estimate !== null && m.month_estimate !== undefined) {
-    nodes.push({
-      id: "month",
-      label: "≈ per month",
-      description: money(m.month_estimate),
-      tooltip: `Average daily saving over the last ${m.estimate_days} days, times 30.`,
+    {
+      id: "tool",
+      label: "Compressed tool output",
+      description: s.tool_tokens_before ? `${Math.round(Number(s.tool_percent_saved) || 0)}% smaller` : "none yet today",
+      tooltip: `How much smaller the compressed tool results were, today: ${(s.results_compressed || 0).toLocaleString("en-US")} results.`,
       status: "info",
-      icon: "calendar",
-    });
-  }
-  nodes.push({
-    id: "tool",
-    label: "Compressed tool output today",
-    description: s.tool_tokens_before
-      ? `${Number(s.tool_percent_saved) || 0}% smaller · ${(s.results_compressed || 0).toLocaleString("en-US")} results`
-      : "nothing compressed yet",
-    tooltip: "How much smaller the compressed tool results were, today.",
-    status: "info",
-    icon: "fold",
-  });
+      icon: "fold",
+    },
+  ];
   const top = (data.by_tool || []).filter((t) => t.saved > 0 && t.before > 0).slice(0, 5);
   if (top.length) {
     nodes.push({
@@ -75,14 +63,15 @@ function savingsNodes(data) {
       label: "Most saved today",
       status: "info",
       icon: "list-ordered",
+      collapsed: true,
       children: top.map((t, i) => {
         const [server, tool] = toolName(t.name);
         const saved = `${compact(t.saved)} · −${Math.round((t.saved / t.before) * 100)}%`;
         return {
           id: `top-${i}`,
-          label: tool,
+          label: tool === "(unknown)" ? "Unnamed tool" : tool,
           description: server ? `${saved} · ${server}` : saved,
-          tooltip: String(t.name),
+          tooltip: tool === "(unknown)" ? "Results whose tool name wasn't in the request." : String(t.name),
           status: "info",
           icon: server ? "plug" : "tools",
         };
@@ -90,6 +79,141 @@ function savingsNodes(data) {
     });
   }
   return nodes;
+}
+
+// ---------------------------------------------------------------- Accounts
+
+const ACCOUNT_AGENTS = new Set(["claude", "codex", "gemini", "copilot"]);
+const ACCOUNT_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/; // as in siftctx/wrap.py
+
+/** The command that starts an agent with an account ("" is the normal login).
+ * Built here from checked parts, never taken from a reply; null if they're odd. */
+function accountCommand(agent, name, port = 8787) {
+  if (!ACCOUNT_AGENTS.has(agent) || (name && !ACCOUNT_NAME.test(name))) return null;
+  const parts = ["siftctx", agent];
+  if (name) parts.push(name);
+  if (port !== 8787) parts.push("--port", validPort(port));
+  return parts.join(" ");
+}
+
+/** "16:00", "Fri 16:00" on another day, or "30 Nov, 16:00" further away. */
+function clock(ts, now) {
+  const d = new Date(ts * 1000);
+  const opts = { hour: "2-digit", minute: "2-digit" };
+  if (Math.abs(ts - now) > 6 * 86400) Object.assign(opts, { day: "numeric", month: "short" });
+  else if (d.toDateString() !== new Date(now * 1000).toDateString()) opts.weekday = "short";
+  return d.toLocaleString([], opts);
+}
+
+const CLAIMS = { five_hour: "5h", seven_day: "7d" };
+// Same rule as siftctx/limits.py: the window itself, or the one Claude's reply names.
+const isFull = (w, limits) =>
+  w.status === "rejected" || Number(w.used) >= 1 || (limits.status === "rejected" && CLAIMS[limits.claim] === w.key);
+/** Whole percent; 100 only when it is really used up. */
+const usedPercent = (w) => Math.min(Number(w.used) >= 1 ? 100 : 99, Math.max(0, Math.round((Number(w.used) || 0) * 100)));
+const SHORT = { "5h": "5h", "7d": "week" };
+
+function limitNode(id, w, limits, now) {
+  const pct = usedPercent(w);
+  const full = isFull(w, limits);
+  const parts = [full ? "limit reached" : `${100 - pct}% left`];
+  if (w.expired) parts.push("reset since last seen");
+  else if (w.reset) parts.push(`resets ${clock(w.reset, now)}`);
+  const tip = [`${w.label} limit: ${pct}% used.`];
+  if (w.runs_out && !full) tip.push(`At your average pace it runs out about ${clock(w.runs_out, now)}.`);
+  return {
+    id: `${id}/${w.key}`,
+    label: w.label,
+    description: parts.join(" · "),
+    tooltip: tip.join("\n"),
+    status: full ? "error" : "info",
+    icon: pct >= 80 ? "warning" : "dashboard",
+    warn: pct >= 80,
+  };
+}
+
+function accountNode(a, now, port) {
+  // "/" and ":" can't be in a name, so ids never clash.
+  const id = `acct:${a.agent}:${a.name || ""}`;
+  const limits = a.limits || {};
+  const windows = limits.windows || [];
+  const cmd = accountCommand(a.agent, a.name, port);
+  const node = { id, label: a.name || a.agentLabel, agentLabel: a.agentLabel, status: "info", icon: "account" };
+  const about = [];
+  const tip = [a.name ? `${a.agentLabel} · ${a.name}` : `${a.agentLabel} · normal login`];
+  if (a.login && a.login.email) tip.push(a.login.email);
+
+  // The window that blocks longest is the one that decides when it works again.
+  const full = windows.filter((w) => isFull(w, limits)).sort((x, y) => (y.reset || 0) - (x.reset || 0))[0];
+  if (full) {
+    about.push(`${SHORT[full.key] || full.label} limit reached` + (full.reset ? ` · ${clock(full.reset, now)}` : ""));
+    tip.push(`${full.label} limit reached` + (full.reset ? `, resets ${clock(full.reset, now)}.` : "."));
+    node.status = "error";
+  } else if (windows.length) {
+    about.push(windows.map((w) => `${SHORT[w.key] || w.label} ${100 - usedPercent(w)}%`).join(" · ") + " left");
+    if (windows.some((w) => usedPercent(w) >= 80)) Object.assign(node, { icon: "warning", warn: true });
+  } else {
+    if (a.name && a.agent !== "claude") about.push(a.agentLabel);
+    if (a.login && !a.login.logged_in) {
+      about.push("no login found");
+      tip.push("Switch to it to log in. Accounts that use an API key show this too.");
+    } else if (a.agent === "claude") {
+      about.push("no limits seen yet");
+      tip.push("Limits show after this account's next request through Siftctx.");
+    }
+  }
+  if (windows.length && limits.seen) tip.push(`Limits as of ${clock(limits.seen, now)}, from Claude's own replies.`);
+  if (windows.some((w) => w.expired)) tip.push("Some limits have reset since then; use outside Siftctx isn't counted.");
+  node.description = about.join(" · ");
+  node.tooltip = tip.join("\n");
+  if (cmd) node.account = { agent: a.agent, name: a.name || "", label: tip[0], cmd };
+  if (windows.length) {
+    node.collapsed = true;
+    node.children = windows.map((w) => limitNode(id, w, limits, now));
+    if (cmd) {
+      node.children.push({
+        id: `${id}/switch`,
+        label: "Switch to this account",
+        tooltip: `Runs ${cmd} in a new terminal here.`,
+        status: "info",
+        icon: "arrow-swap",
+        action: { kind: "account", account: node.account },
+      });
+    }
+  } else if (cmd) {
+    node.action = { kind: "account", account: node.account };
+  }
+  return node;
+}
+
+/** From /siftctx/api/accounts: normal logins in use, then the accounts added. */
+function accountNodes(data, { now = Date.now() / 1000, port } = {}) {
+  if (!data) return [];
+  if (data.error) return [{ id: "acct-error", label: "Can't show accounts", description: data.error, tooltip: data.error, status: "info" }];
+  const labels = data.agents || {};
+  const rows = [];
+  for (const agent of Object.keys(labels)) {
+    const info = (data.default_info || {})[agent] || {};
+    const used = (data.default_usage || {})[agent];
+    if (used || (info.login && info.login.logged_in)) {
+      rows.push({ agent, name: "", agentLabel: labels[agent], login: info.login, limits: info.limits });
+    }
+    for (const a of data.accounts || []) {
+      if (a.agent === agent) rows.push({ ...a, agentLabel: labels[agent] });
+    }
+  }
+  if (!rows.length) {
+    return [{ id: "acct-add", label: "Add an account", status: "info", icon: "add", action: { kind: "command", command: "siftctx.openAccounts" } }];
+  }
+  return rows.map((a) => accountNode(a, now, port));
+}
+
+/** Quick pick rows for "Switch account"; accounts at a limit go last. */
+function accountPicks(nodes) {
+  return nodes
+    .filter((n) => n.account)
+    .map((n) => ({ label: n.account.label, description: n.description === n.agentLabel ? "" : n.description, account: n.account, full: n.status === "error" }))
+    .sort((a, b) => Number(a.full) - Number(b.full));
 }
 
 // ---------------------------------------------------------------- Setup
@@ -323,6 +447,26 @@ function setupNodes(state) {
   return nodes;
 }
 
+/** The checklist as shown: finished steps fold into one row, what's left stays in view. */
+function foldDone(nodes) {
+  const done = nodes.filter((n) => n.status === "ok");
+  if (done.length < 2) return nodes;
+  const rest = nodes.filter((n) => n.status !== "ok");
+  const proxy = done.find((n) => n.id === "proxy");
+  const setUp =
+    done.some((n) => n.id.startsWith("connect_")) && !needsSetup(rest) && !rest.some((n) => n.status === "error");
+  const group = {
+    id: "done",
+    label: setUp ? "Siftctx is set up" : `${done.length} steps done`,
+    description: proxy ? proxy.description : "",
+    tooltip: done.map((n) => n.label).join("\n"),
+    status: "ok",
+    collapsed: true,
+    children: done.map((n) => (n.children ? { ...n, collapsed: true } : n)),
+  };
+  return setUp ? [group, ...rest] : [...rest, group];
+}
+
 function needsSetup(nodes) {
   return nodes.some((n) => n.status === "todo" || (n.children && needsSetup(n.children)));
 }
@@ -397,6 +541,10 @@ function doctorLines(checks) {
 
 module.exports = {
   savingsNodes,
+  accountNodes,
+  accountPicks,
+  accountCommand,
+  foldDone,
   setupNodes,
   installNodes,
   needsSetup,

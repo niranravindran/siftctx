@@ -20,6 +20,10 @@
 - **`siftctx discover`** shows which tool output still costs tokens, why it was
   left alone or shrank little, and the setting that would help. Siftctx now notes
   the size, tool and reason of larger results it leaves alone, never their text.
+- **Accounts in the VS Code extension** (0.6.0): each account with what is left of its
+  5-hour and weekly limits (Claude Code) and when they reset, and a button to start
+  the agent with it in a new terminal. The side panel is shorter: finished setup
+  steps, the tool list and help are folded.
 - **Keep and drop rules**: `[[rules]]` in config.toml says which lines of a
   command's output to always keep or leave out. Try them with
   `siftctx rules test`. Errors are always kept. The dashboard's Settings list them.

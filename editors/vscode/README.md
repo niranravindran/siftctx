@@ -29,10 +29,16 @@ link. When Siftctx isn't running or isn't installed, the status bar says so.
 
 **Side panel** (Siftctx icon in the activity bar):
 
-- **Savings:** today, this session, all time and the per-month estimate, with
-  dollars at API prices, and the tools that saved most today. The same numbers
-  as the dashboard.
-- **Setup:** a checklist with what is done and what isn't: proxy running,
+- **Savings:** today and all time, with dollars at API prices, how much smaller
+  compressed tool output got, and the tools that saved most today (folded). Hover
+  for the current session and the per-month estimate. The same numbers as the
+  dashboard.
+- **Accounts:** your normal logins and the accounts added with
+  `siftctx accounts add`. Claude Code accounts show how much of the 5-hour and
+  weekly limits is left and when they reset. **Switch** starts the agent with that
+  account in a new terminal (`siftctx claude work`); a session that is already
+  open keeps its account.
+- **Setup:** a checklist of what isn't done yet, with finished steps folded: proxy running,
   Claude Code and Codex connected, proxy starting at login, tray icon, Claude
   Code status line, tools (MCP) registered in each agent, the extension in each
   editor, exact token counts (tiktoken) and updates. Each open item has an

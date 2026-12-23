@@ -492,7 +492,9 @@ tokens saved (`4.8M`) in the editor's status bar instead; hover it for today's
 figure, an hourly chart, all-time totals and the tools that saved most. It also
 adds a Siftctx side panel:
 
-- **Savings:** the dashboard's numbers for today, this session and all time.
+- **Savings:** the dashboard's numbers for today and all time.
+- **Accounts:** each account with what is left of its usage limits (Claude Code),
+  and a button that starts the agent with it in a new terminal.
 - **Setup:** a checklist of what is in place and what isn't (proxy, connected
   agents, tools in each agent, tray icon, the extension in each editor, exact
   token counts, updates), each with a Connect, Start or Install action or a

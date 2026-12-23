@@ -171,7 +171,7 @@ function describe(data, opts = {}) {
   if (alert) {
     const who = clip(String(alert.account || "").replace(/["()\\\r\n]/g, ""), 60);
     lines.push(
-      `$(warning) **${md(alertLine(alert))}** · [Switch account](command:siftctx.openAccounts "${who}")`,
+      `$(warning) **${md(alertLine(alert))}** · [Switch account](command:siftctx.switchAccount "${who}")`,
       "",
     );
   }

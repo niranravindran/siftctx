@@ -137,7 +137,7 @@ test("a nearly-reached limit: warning icon, no warning background", () => {
   assert.strictEqual(v.text, "$(warning) 6.2M");
   assert.strictEqual(v.warn, false);
   assert.match(v.label, /5-hour limit 93% used/);
-  assert.ok(v.tooltip.includes("$(warning) **5\\-hour limit 93% used** · [Switch account](command:siftctx.openAccounts \"Claude Code · *work* x\")"));
+  assert.ok(v.tooltip.includes("$(warning) **5\\-hour limit 93% used** · [Switch account](command:siftctx.switchAccount \"Claude Code · *work* x\")"));
   checkLayout(v.tooltip);
 });
 
