@@ -19,6 +19,7 @@ Every key is optional. Example:
     [sessions]
     record = false            # keep notes on each coding session (local, no model calls)
     inject = false            # show agents notes on earlier sessions when a new one starts
+    after_compaction = false  # after an agent compacts a chat, add a short note of what was done
 
     [updates]
     auto = true               # check PyPI once a day; install new versions when quiet

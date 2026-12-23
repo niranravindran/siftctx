@@ -593,7 +593,11 @@
   <section class="card">
     <div class="card-head">
       <div><h2>Sessions</h2><p id="ses-sub">&nbsp;</p></div>
-      <input type="search" id="ses-search" placeholder="Search sessions" aria-label="Search sessions">
+      <div class="form-row">
+        <input type="search" id="ses-search" placeholder="Search sessions" aria-label="Search sessions">
+        <input type="search" id="ses-file" placeholder="File" aria-label="Filter by file">
+        <input type="search" id="ses-error" placeholder="Error text" aria-label="Filter by error text">
+      </div>
     </div>
     <div class="list" id="ses-list"></div>
   </section>
@@ -639,7 +643,7 @@
       Keep the ones that should always apply and every agent will follow them. To add them to a project's
       instructions file instead, run <span class="cmd" data-cmd="siftctx learn --apply CLAUDE.md"></span></p></div>
   </div>
-  <section class="card"><div class="list" id="learned-list"></div></section>
+  <section class="card"><div class="list" id="learned-list"></div><p class="hint" id="learned-hidden"></p></section>
 </div>
 
 <!-- ================================================================ Accounts -->
@@ -1460,7 +1464,9 @@ document.getElementById("mem-form").addEventListener("submit", async (e) => {
 async function loadLearned() {
   const list = document.getElementById("learned-list");
   try {
-    const { corrections } = await api("/siftctx/api/corrections");
+    const { corrections, hidden } = await api("/siftctx/api/corrections");
+    document.getElementById("learned-hidden").textContent = hidden
+      ? `${full(hidden)} more don't look typed by you and are hidden. See them with: siftctx learn --show-hidden` : "";
     const count = document.getElementById("learned-count");
     count.hidden = !corrections.length;
     count.textContent = corrections.length;
@@ -1474,6 +1480,8 @@ async function loadLearned() {
       body.append(el("div", { class: "text" }, c.text));
       body.append(el("div", { class: "meta" },
         `${c.count > 1 ? `Said ${c.count} times · ` : ""}${c.project || "no project"} · ${c.agent || "agent"} · ${ago(c.last_seen)}`));
+      const others = (c.variants || []).filter((v) => v !== c.text);
+      if (others.length) body.append(el("div", { class: "meta" }, "Also said as: " + others.slice(0, 3).join(" · ")));
       const actions = el("div", { class: "actions" });
       const act = (action, msg) => async () => {
         await api(`/siftctx/api/corrections/${c.id}`, { method: "POST", body: JSON.stringify({ action }) });
@@ -1855,10 +1863,15 @@ document.getElementById("set-advanced").checked = localStorage.getItem("siftctx-
 // Sessions
 let sesTimer;
 async function loadSessions() {
-  const q = document.getElementById("ses-search").value.trim();
+  const filters = new URLSearchParams();
+  for (const [key, id] of [["q", "ses-search"], ["file", "ses-file"], ["error", "ses-error"]]) {
+    const v = document.getElementById(id).value.trim();
+    if (v) filters.set(key, v);
+  }
+  const q = filters.toString();
   const list = document.getElementById("ses-list");
   try {
-    const d = await api(`/siftctx/api/sessions${q ? "?q=" + encodeURIComponent(q) : ""}`);
+    const d = await api(`/siftctx/api/sessions${q ? "?" + q : ""}`);
     document.getElementById("ses-off").hidden = d.recording;
     document.getElementById("ses-sub").textContent = d.sessions.length
       ? `${d.sessions.length} ${q ? "matching" : "recorded"}${d.recording && !d.injecting ? " · not shown to agents automatically" : ""}`
@@ -1877,6 +1890,7 @@ async function loadSessions() {
       if (s.errors) bits.push(`${s.errors} error line${s.errors === 1 ? "" : "s"}`);
       bits.push(ago(s.updated));
       body.append(el("div", { class: "meta" }, bits.join(" · ")));
+      for (const m of (s.matches || []).slice(0, 3)) body.append(el("div", { class: "meta" }, `Matched ${m.kind}: ${m.text}`));
       const note = el("pre", { class: "note-text", hidden: "" }, s.text);
       body.append(note);
       const actions = el("div", { class: "actions" });
@@ -1895,7 +1909,7 @@ async function loadSessions() {
     }));
   } catch (e) { list.replaceChildren(emptyNote("Couldn't load sessions: " + e.message)); }
 }
-document.getElementById("ses-search").addEventListener("input", () => {
+for (const id of ["ses-search", "ses-file", "ses-error"]) document.getElementById(id).addEventListener("input", () => {
   clearTimeout(sesTimer); sesTimer = setTimeout(loadSessions, 200);
 });
 document.getElementById("ses-enable").addEventListener("click", async () => {
@@ -2073,6 +2087,7 @@ function palDraw() {
 function palPick(i) { const it = palItems[i]; if (it) { palette.close(); it.go(); } }
 function goSearch(tab, inputId, text) {
   document.getElementById(inputId).value = text;
+  if (tab === "sessions") for (const id of ["ses-file", "ses-error"]) document.getElementById(id).value = "";
   if (location.hash === "#" + tab) showTab(); else location.hash = "#" + tab;
 }
 async function palSearch() {

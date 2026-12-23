@@ -27,8 +27,22 @@
   not started with `siftctx wrap`: Siftctx reads the working folder's name from the
   agent's own setup text. If you've turned on automatic memories or earlier-session
   lists, those sessions now get the ones for their project.
+- **Search session notes by file or error.** `siftctx sessions search --file` and
+  `--error`, and the same options in the `siftctx_sessions` tool, list matching
+  sessions one per line with their id; then ask for the ones you want.
+- **A note after compaction** (off by default, `after_compaction` under `[sessions]`).
+  When Claude Code or Codex compacts a conversation, it gets one short note of your
+  instructions, files edited and errors still open. The note goes to the model provider.
+- **`siftctx learn` lists what you typed.** Near-duplicates are grouped, and sentences
+  that don't look like yours are hidden (`--show-hidden` lists them; nothing is deleted).
+  Prompts agents send in the background and to sub-agents are no longer recorded. A
+  correction is now noted once the agent has replied to it.
 
 ### Fixes
+
+- Session notes could miss a message you typed right after an agent sent a
+  background request, such as a suggested next prompt.
+- Learned corrections could include text inside `<private>` tags. New ones never do.
 
 - A new large screenshot no longer holds up a request for as long:
   PNGs are saved without the slow extra pass (4–6 times
