@@ -61,7 +61,7 @@ PATH_KEYS = ("file_path", "path", "filePath", "notebook_path", "absolute_path", 
 # Blocks agents inject into user turns (reminders, AGENTS.md, environment), not typed text.
 _INJECTED = re.compile(
     r"<(system-reminder|user_instructions|environment_context|user-prompt-submit-hook|"
-    r"command-[\w-]+|local-command-[\w-]+|ide_[\w]+)>.*?</\1>",
+    r"command-[\w-]+|local-command-[\w-]+|ide_[\w]+)(?:\s[^<>]*)?>.*?</\1>",
     re.DOTALL,
 )
 _WRAPPED = re.compile(r"^<([\w-]+)>.*</\1>$", re.DOTALL)  # a whole turn inside one tag
@@ -369,7 +369,8 @@ _WORKDIR = re.compile(
 )
 # In a user turn only blocks the agent adds count: a pasted log can hold the same line.
 _SETUP_BLOCK = re.compile(
-    r"<(environment_context|env|system-reminder)>(.*?)</\1>", re.IGNORECASE | re.DOTALL
+    r"<(environment_context|env|system-reminder)(?:\s[^<>]*)?>(.*?)</\1>",
+    re.IGNORECASE | re.DOTALL,
 )
 
 

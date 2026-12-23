@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-23)
 
 ### Changes you'll notice
 
@@ -20,6 +20,10 @@
 - **`siftctx discover`** shows which tool output still costs tokens, why it was
   left alone or shrank little, and the setting that would help. Siftctx now notes
   the size, tool and reason of larger results it leaves alone, never their text.
+- **Accounts in the VS Code extension** (0.6.0): each account with what is left of its
+  5-hour and weekly limits (Claude Code) and when they reset, and a button to start
+  the agent with it in a new terminal. The side panel is shorter: finished setup
+  steps, the tool list and help are folded.
 - **Keep and drop rules**: `[[rules]]` in config.toml says which lines of a
   command's output to always keep or leave out. Try them with
   `siftctx rules test`. Errors are always kept. The dashboard's Settings list them.
@@ -52,10 +56,13 @@
 
 ### Fixes
 
+- Session notes, once turned on, weren't recorded if Siftctx's database was created by
+  an early development version. The database is now updated when Siftctx starts.
+- Session notes could use a coding agent's own background text as a session's title,
+  when the agent marked that text with an id.
 - Session notes could miss a message you typed right after an agent sent a
   background request, such as a suggested next prompt.
 - Learned corrections could include text inside `<private>` tags. New ones never do.
-
 - A new large screenshot no longer holds up a request for as long:
   PNGs are saved without the slow extra pass (4–6 times
   faster on sample screenshots, files a few percent larger).

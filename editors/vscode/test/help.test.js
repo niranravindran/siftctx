@@ -45,7 +45,7 @@ test("walkthrough steps and views point at files that exist", () => {
   const root = path.join(__dirname, "..");
   for (const step of pkg.contributes.walkthroughs[0].steps) assert.ok(fs.existsSync(path.join(root, step.media.markdown)));
   assert.ok(fs.existsSync(path.join(root, pkg.contributes.viewsContainers.activitybar[0].icon)));
-  assert.deepStrictEqual(pkg.contributes.views.siftctx.map((v) => v.name), ["Savings", "Setup", "Help"]);
+  assert.deepStrictEqual(pkg.contributes.views.siftctx.map((v) => v.name), ["Savings", "Accounts", "Setup", "Help"]);
   for (const key of ["siftctx.port", "siftctx.refreshSeconds"]) {
     assert.strictEqual(pkg.contributes.configuration.properties[key].scope, "machine");
   }

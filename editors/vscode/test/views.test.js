@@ -131,9 +131,11 @@ test("savings view shows the dashboard's numbers", () => {
   });
   assert.strictEqual(byId(nodes, "today").description, "6.2M tokens · ≈ $2.65");
   assert.strictEqual(byId(nodes, "total").description, "19.2M tokens · ≈ $6.74");
-  assert.strictEqual(byId(nodes, "session").description, "5.0K tokens");
-  assert.strictEqual(byId(nodes, "month").description, "$30.00");
-  assert.strictEqual(byId(nodes, "tool").description, "56.1% smaller · 6,324 results");
+  assert.ok(byId(nodes, "today").tooltip.includes("5.0K tokens"));
+  assert.ok(byId(nodes, "total").tooltip.includes("$30.00 per month"));
+  assert.strictEqual(byId(nodes, "tool").description, "56% smaller");
+  assert.ok(byId(nodes, "tool").tooltip.includes("6,324 results"));
+  assert.strictEqual(byId(nodes, "top").collapsed, true);
   assert.strictEqual(byId(nodes, "top-0").description, "4.4M · −59%");
   assert.strictEqual(byId(nodes, "top-1").label, "create_from_type");
   assert.strictEqual(byId(nodes, "top-1").description, "83.7K · −57% · claude-artifacts");
@@ -141,7 +143,7 @@ test("savings view shows the dashboard's numbers", () => {
   assert.strictEqual(byId(nodes, "today").icon, "siftctx-logo");
   assert.deepStrictEqual(v.savingsNodes(null), []);
   const noMonth = v.savingsNodes({ money: { month_estimate: null } });
-  assert.strictEqual(byId(noMonth, "month"), undefined);
+  assert.ok(!byId(noMonth, "total").tooltip.includes("per month"));
 });
 
 test("settings toggles: only bools, only changes are sent", () => {
@@ -198,5 +200,107 @@ test("the doctor runs only when asked; older proxies get an update hint instead"
 
 test("the savings view says the percentage is of compressed tool output", () => {
   const nodes = v.savingsNodes({ money: {}, summary: { tool_tokens_before: 1, tool_percent_saved: 50 } });
-  assert.strictEqual(byId(nodes, "tool").label, "Compressed tool output today");
+  assert.strictEqual(byId(nodes, "tool").label, "Compressed tool output");
+});
+
+const NOW = 1798018000;
+const win = (key, used, extra = {}) => ({
+  key, label: key === "5h" ? "5-hour" : "Weekly", used, reset: NOW + 3600, status: "allowed", runs_out: null, ...extra,
+});
+const ACCOUNTS = {
+  agents: { claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI" },
+  default_usage: { claude: {}, codex: {} },
+  default_info: {
+    claude: { login: { logged_in: true, email: "a@example.com" }, limits: { seen: NOW, windows: [win("5h", 0.22), win("7d", 0.04)] } },
+    codex: { login: null, limits: null },
+    gemini: { login: { logged_in: false }, limits: null },
+  },
+  accounts: [
+    { agent: "claude", name: "full", login: { logged_in: true }, limits: { seen: NOW, windows: [win("5h", 1, { status: "rejected" }), win("7d", 0.39)] } },
+    { agent: "claude", name: "near", login: { logged_in: true }, limits: { seen: NOW, windows: [win("5h", 0.85, { runs_out: NOW + 600 }), win("7d", 0.1)] } },
+    { agent: "claude", name: "new", login: { logged_in: false }, limits: null },
+    { agent: "codex", name: "bad; rm -rf", login: null, limits: null },
+  ],
+};
+
+test("accounts: limits left, reached and near, with a switch action", () => {
+  const nodes = v.accountNodes(ACCOUNTS, { now: NOW });
+  assert.deepStrictEqual(nodes.map((n) => n.id), ["acct:claude:", "acct:claude:full", "acct:claude:near", "acct:claude:new", "acct:codex:", "acct:codex:bad; rm -rf"]);
+  assert.strictEqual(nodes[0].label, "Claude Code");
+  assert.strictEqual(nodes[0].description, "5h 78% · week 96% left");
+  assert.ok(nodes[0].tooltip.includes("a@example.com") && !nodes[0].description.includes("@"), "emails only in the tooltip");
+  assert.ok(nodes[1].description.startsWith("5h limit reached · "));
+  assert.ok(nodes[1].tooltip.includes("5-hour limit reached, resets "));
+  assert.strictEqual(nodes[1].status, "error");
+  assert.strictEqual(byId(nodes, "acct:claude:full/7d").description.split(" · ")[0], "61% left");
+  assert.strictEqual(nodes[2].warn, true);
+  assert.ok(byId(nodes, "acct:claude:near/5h").tooltip.includes("runs out about"));
+  assert.strictEqual(byId(nodes, "acct:claude:full/switch").action.account.cmd, "siftctx claude full");
+  assert.strictEqual(nodes[3].description, "no login found");
+  assert.strictEqual(nodes[4].description, "");
+  assert.strictEqual(nodes[4].action.account.cmd, "siftctx codex");
+});
+
+test("accounts: odd names never become commands", () => {
+  const odd = v.accountNodes(ACCOUNTS, { now: NOW })[5];
+  assert.deepStrictEqual([odd.account, odd.action], [undefined, undefined]);
+  for (const name of ["a b", "x;ls", "$(id)", "-rf", "a".repeat(40)]) assert.strictEqual(v.accountCommand("claude", name), null);
+  assert.strictEqual(v.accountCommand("bash", ""), null);
+});
+
+test("accounts: nothing loaded, an error, and the switch list", () => {
+  assert.deepStrictEqual(v.accountNodes(null), []);
+  assert.strictEqual(v.accountNodes({ error: "Needs Siftctx 0.5.0" })[0].description, "Needs Siftctx 0.5.0");
+  const picks = v.accountPicks(v.accountNodes(ACCOUNTS, { now: NOW }));
+  assert.strictEqual(picks.length, 5);
+  assert.strictEqual(picks[picks.length - 1].label, "Claude Code · full", "accounts at a limit go last");
+});
+
+test("finished setup steps fold into one row; to-dos stay in view", () => {
+  const ok = (id) => ({ id, label: id, status: "ok" });
+  const all = v.foldDone([{ ...ok("proxy"), description: "v0.8.0" }, ok("connect_claude"), { id: "update", label: "Updates", status: "optional" }]);
+  assert.deepStrictEqual(all.map((n) => n.id), ["done", "update"]);
+  assert.deepStrictEqual([all[0].label, all[0].description, all[0].collapsed], ["Siftctx is set up", "v0.8.0", true]);
+  const some = v.foldDone([ok("proxy"), ok("a"), { id: "x", label: "x", status: "todo" }]);
+  assert.deepStrictEqual(some.map((n) => n.label), ["x", "2 steps done"]);
+  assert.deepStrictEqual(v.foldDone([ok("installed"), { id: "start", status: "todo" }]).map((n) => n.id), ["installed", "start"]);
+});
+
+test("no agent connected, or a failed check, isn't called set up", () => {
+  const ok = (id) => ({ id, label: id, status: "ok" });
+  const label = (nodes) => byId(v.foldDone(nodes), "done").label;
+  assert.strictEqual(label([ok("proxy"), ok("service"), { id: "connect_claude", status: "optional" }]), "2 steps done");
+  assert.strictEqual(label([ok("proxy"), ok("connect_claude"), { id: "doctor-error", status: "error" }]), "2 steps done");
+});
+
+const one = (limits, name = "work") => ({
+  agents: { claude: "Claude Code" }, accounts: [{ agent: "claude", name, login: { logged_in: true }, limits: { seen: NOW, ...limits } }],
+});
+
+test("accounts: a limit is reached by the server's rule, not by rounding", () => {
+  const named = v.accountNodes(one({ status: "rejected", claim: "five_hour", windows: [win("5h", 0.97), win("7d", 0.2)] }), { now: NOW });
+  assert.strictEqual(named[0].status, "error");
+  assert.ok(byId(named, "acct:claude:work/5h").description.startsWith("limit reached"));
+  assert.ok(byId(named, "acct:claude:work/7d").description.startsWith("80% left"));
+  const almost = v.accountNodes(one({ status: "allowed", windows: [win("5h", 0.996)] }), { now: NOW });
+  assert.strictEqual(almost[0].description, "5h 1% left");
+  assert.notStrictEqual(almost[0].status, "error");
+});
+
+test("accounts: ids don't clash, old limits say so, an empty list offers to add one", () => {
+  const data = one({ windows: [win("5h", 0.1)] });
+  data.accounts.push({ ...data.accounts[0], name: "work-5h" }, { ...data.accounts[0], name: "work-switch" });
+  const ids = flat(v.accountNodes(data, { now: NOW })).map((n) => n.id);
+  assert.strictEqual(new Set(ids).size, ids.length);
+  const old = v.accountNodes(one({ seen: NOW - 23 * 86400, windows: [win("5h", 0, { reset: null, expired: true })] }), { now: NOW });
+  assert.ok(byId(old, "acct:claude:work/5h").description.includes("reset since last seen"));
+  assert.ok(/Nov/.test(old[0].tooltip) || !/^en/.test(Intl.DateTimeFormat().resolvedOptions().locale), old[0].tooltip);
+  assert.strictEqual(v.accountNodes({ agents: { claude: "Claude Code" } })[0].id, "acct-add");
+});
+
+test("accounts: switching uses the port from the settings", () => {
+  assert.strictEqual(v.accountCommand("claude", "work", 8787), "siftctx claude work");
+  assert.strictEqual(v.accountCommand("claude", "work", 9000), "siftctx claude work --port 9000");
+  assert.strictEqual(v.accountCommand("codex", "", 9000), "siftctx codex --port 9000");
+  assert.strictEqual(byId(v.accountNodes(ACCOUNTS, { now: NOW, port: 9000 }), "acct:claude:full").account.cmd, "siftctx claude full --port 9000");
 });

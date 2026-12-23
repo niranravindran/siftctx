@@ -33,6 +33,7 @@ const SINCE = {
   integrations: "0.4.0",
   version: "0.4.0",
   editors: "0.5.0",
+  accounts: "0.5.0",
   doctor: "0.5.0",
   update: "0.5.0",
   originals: NEW_API,
@@ -168,6 +169,9 @@ class Api {
     return this.request("/siftctx/api/integrations", {
       method: "POST", body: { key, on }, auth: true, timeout: 120000, feature: "integrations",
     });
+  }
+  accounts() {
+    return this.request("/siftctx/api/accounts", { feature: "accounts" });
   }
   editors() {
     return this.request("/siftctx/api/editors", { feature: "editors" });
