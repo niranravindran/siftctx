@@ -398,7 +398,7 @@ figure has an ⓘ explaining it. New installs get a short checklist to get
 started. It has six tabs:
 
 - **Savings:** money saved so far, an estimate per month at your current rate,
-  and today. Below that, for the range you pick: how much smaller tool output
+  and today, and what is left of each Claude Code account's usage limits. Below that, for the range you pick: how much smaller tool output
   got, tokens saved and their share of everything sent, savings over time, by
   agent and account, by content type and by tool, recent requests and the time
   Siftctx adds. Every chart has a table view. It updates every 5 seconds.

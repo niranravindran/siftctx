@@ -185,7 +185,9 @@ def alerts(now: float | None = None) -> list[dict]:
         claim = {"five_hour": "5h", "seven_day": "7d"}.get(item.get("claim", ""))
         for w in item.get("windows", []):
             used = float(w.get("used") or 0)
-            rejected = item.get("status") == "rejected" and claim == w.get("key")
+            rejected = w.get("status") == "rejected" or (
+                item.get("status") == "rejected" and claim == w.get("key")
+            )
             if rejected or used >= 1:
                 level = "limit"
             elif used >= HIGH_AT:
@@ -212,7 +214,7 @@ def alerts(now: float | None = None) -> list[dict]:
 
 def alert_text(a: dict) -> tuple[str, str]:
     """(title, body) for a notification."""
-    pct = round(a["used"] * 100)
+    pct = min(round(a["used"] * 100), 99)  # shown only below the limit; never round up to 100
     when = ""
     if a.get("reset"):
         when = " Resets " + time.strftime("%a %H:%M", time.localtime(a["reset"])) + "."

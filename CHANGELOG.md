@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Changes you'll notice
+
+- **Usage limits on the dashboard's Savings tab:** what is left of each Claude Code
+  account's 5-hour and weekly limits, and when they reset. Before, this was only in
+  the Accounts tab.
+
+### Fixes
+
+- The dashboard and notifications could show 0% left or 100% used just before a
+  limit was reached. They now say so only when Claude does or the limit is used up.
+- The bar of a limit that is reached was empty in the Accounts tab. It is now red.
+
 ## 0.8.0 (2026-12-23)
 
 ### Changes you'll notice
