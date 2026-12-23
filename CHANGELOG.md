@@ -22,10 +22,10 @@
   the size, tool and reason of larger results it leaves alone, never their text.
 - **Keep and drop rules**: `[[rules]]` in config.toml says which lines of a
   command's output to always keep or leave out. Try them with
-  `siftctx rules test`. Errors are always kept.
+  `siftctx rules test`. Errors are always kept. The dashboard's Settings list them.
 - **Diffs, lint findings, `kubectl get` and `docker ps`** have their own
   compressors. Diffs list every file and count any changed line left out, lint
-  findings are grouped by rule, and unhealthy pods and containers are kept.
+  findings are grouped by rule, and unhealthy pods and containers are shown first.
   Large diffs shrink less than before, because more of the change is shown
   (`siftctx bench`, synthetic samples: git diff 74.7%, ruff check 86.6%,
   docker ps 76.9%, kubectl get pods 97.2%).

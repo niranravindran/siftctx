@@ -157,3 +157,38 @@ def test_command(flag, capsys):
         assert {r["tool"] for r in json.loads(out)["rows"]} == {"Read", "Edit"}
     else:
         assert "compression.aggressive" in out and "for Read\n" in out and "each distinct" in out
+
+
+def _client(store, host="127.0.0.1"):
+    from starlette.testclient import TestClient
+
+    return TestClient(proxy.build_app(store=store), base_url=f"http://{host}")
+
+
+def test_dashboard_discover(tmp_path):
+    store = Store(tmp_path / "s.db")
+    _send(store, _msgs(("Read", _words("a")), ("Edit", _words("b"))))
+    url = "/siftctx/api/discover"
+    data = _client(store).get(url).json()
+    assert data["tokens"] == store.discover()["tokens"] > 0
+    why = {r["tool"]: (r["why"], r["setting"]) for r in data["rows"]}
+    assert why["Read"] == ("never compressed", "compression.aggressive")
+    assert why["Edit"] == ("never compressed", None)
+    assert _client(store).get(url + "?since=99999999999").json()["rows"] == []
+    for bad in ("x", "nan", "inf"):
+        assert _client(store).get(f"{url}?since={bad}").status_code == 400
+    assert _client(store, "evil.example").get(url).status_code == 403
+
+
+def test_dashboard_rules(tmp_path):
+    store = Store(tmp_path / "s.db")
+    url = "/siftctx/api/rules"
+    assert _client(store).get(url).json() == {"rules": [], "problems": []}
+    config.config_path().write_text(
+        '[[rules]]\ntool = "Bash"\ndrop = ["^ok"]\n[[rules]]\ntool = "Read"\n', encoding="utf-8"
+    )
+    config.current.cache_clear()
+    data = _client(store).get(url).json()
+    assert data["rules"] == [{"tool": "Bash", "command": "", "keep": [], "drop": ["^ok"]}]
+    assert data["problems"] == ["rule 2 ignored: it needs keep or drop"]
+    assert _client(store, "evil.example").get(url).status_code == 403
