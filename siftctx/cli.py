@@ -74,6 +74,16 @@ def build_parser() -> argparse.ArgumentParser:
     pf = sub.add_parser("perf", help="how much time compression adds per request")
     pf.add_argument("--since-hours", type=float, default=0, help="only the last N hours")
 
+    di = sub.add_parser("discover", help="show which tool output still costs tokens, and why")
+    di.add_argument("--days", type=float, default=30, help="look back N days (default: 30)")
+    di.add_argument("--json", action="store_true")
+
+    ru = sub.add_parser("rules", help="try your keep/drop rules from config.toml")
+    ru.add_argument("action", choices=["test"])
+    ru.add_argument("file", help="a saved tool output (- reads standard input)")
+    ru.add_argument("--tool", default="Bash", help="tool the output came from (default: Bash)")
+    ru.add_argument("--command", default="", help="command that made it, e.g. 'terraform plan'")
+
     bn = sub.add_parser("bench", help="measure compression on built-in sample outputs")
     bn.add_argument("--json", action="store_true")
     bn.add_argument(
@@ -366,6 +376,69 @@ def _cmd_stats(args) -> int:
     store = default_store()
     print(json.dumps({**store.stats(), "money": savings.overview(store)}, indent=2))
     return 0
+
+
+def _cmd_discover(args) -> int:
+    import time
+
+    from siftctx import discover
+    from siftctx.store import default_store
+
+    report = default_store().discover(time.time() - args.days * discover.DAY)
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        discover.print_report(report, args.days)
+    return 0
+
+
+def _cmd_rules(args) -> int:
+    """Show what one saved output becomes with the rules in config.toml. Stores nothing."""
+    from dataclasses import replace
+
+    from siftctx import config, pipeline, rules
+
+    try:
+        cfg = config.load()
+    except ValueError as exc:  # not valid TOML
+        print(f"siftctx: can't read {config.config_path()}: {exc}", file=sys.stderr)
+        return 1
+    parsed, problems = rules.parse(cfg.rules)
+    for problem in problems:
+        print(f"siftctx: {problem}", file=sys.stderr)
+    try:
+        if args.file == "-":
+            text = sys.stdin.read()
+        else:
+            text = Path(args.file).read_text(encoding="utf-8", errors="replace")
+    except OSError as exc:
+        print(f"siftctx: can't read {args.file}: {exc.strerror}", file=sys.stderr)
+        return 1
+    settings = replace(
+        pipeline.Settings.from_config(replace(cfg, rules=[])),  # problems were printed above
+        rules=parsed,
+        reversible=False,
+        aggressive=False,
+    )
+    call = {"name": args.tool, "arguments": json.dumps({"command": args.command})}
+    messages = [
+        {"role": "assistant", "tool_calls": [{"id": "1", "type": "function", "function": call}]},
+        {"role": "tool", "tool_call_id": "1", "content": text},
+    ]
+    result = pipeline.compress(messages, settings=settings)
+    print(result.messages[1]["content"])
+    matching = [n for n, r in enumerate(parsed, 1) if r.applies(args.tool, args.command)]
+    note = [f"{len(matching)} of {len(parsed)} valid rules apply to this tool and command."]
+    if result.items:
+        item = result.items[0]
+        note.append(f"{item.tokens_before:,} tokens before, {item.tokens_after:,} after.")
+    else:
+        from siftctx.discover import REASONS
+
+        why = REASONS[result.left[0].reason] if result.left else REASONS["below_threshold"]
+        note.append(f"Sent unchanged: {why}.")
+    print("siftctx: " + " ".join(note), file=sys.stderr)
+    return 1 if problems else 0
 
 
 def _cmd_perf(args) -> int:

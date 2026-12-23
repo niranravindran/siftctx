@@ -22,8 +22,8 @@ from siftctx.store import Store
 from tests.test_features import png_b64
 
 # sha256 of every output below, with the chars/4 estimate and with tiktoken.
-GOLDEN_ESTIMATE = "9b5e2ba7d2802ce3caf61ac481ec0805fe00f973f4752a8cc0157419f7a42070"
-GOLDEN_TIKTOKEN = "ea25c86bd6361959ceb9a0c22fcecc1eccf7a5c7d9317b7cdd4920ff16f194b3"
+GOLDEN_ESTIMATE = "82dd36b46626865b7ffa20dc29719b55f94a8a8c43b5a900d49240d14fb4033b"
+GOLDEN_TIKTOKEN = "f6b3c6fd4d8946d5bf1d9e7036d64eef6a2a250e1e2b1b5e66df701a7ef17ad5"
 
 
 def _clear_caches():

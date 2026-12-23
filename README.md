@@ -626,6 +626,8 @@ runs in Docker: `docker compose up` (it's published on `127.0.0.1:8787` only).
 | `siftctx doctor` | Check Python, optional extras, the proxy and installed agents |
 | `siftctx perf` | Time Siftctx adds per request (median, p90, p99) |
 | `siftctx bench` | Compression on built-in sample outputs (`--quality` checks that errors and asked-for facts survive) |
+| `siftctx discover` | Which tool output still costs tokens, why, and the setting that would help (`--days N`, `--json`) |
+| `siftctx rules test out.txt` | Try your keep/drop rules on a saved output (`--tool`, `--command`) |
 | `siftctx stats` | Totals as JSON, including estimated dollars saved |
 | `siftctx statusline` | One-line savings summary for status bars |
 | `siftctx search <text>` | Search every stored original |
@@ -735,9 +737,15 @@ and its numbers won't match these. Saved = share of that one tool result:
 | `npm install --verbose`, failed | real | 81.2% | yes |
 | `uv pip install -v`, no solution | real | 95.8% | yes |
 | `docker build`, failed step | synthetic | 94.7% | yes |
-| `kubectl get pods -A`, 420 pods | synthetic | 90.9% | yes |
+| `kubectl get pods -A`, 420 pods | synthetic | 97.2% | yes |
 | `aws ec2 describe-instances`, 150 | synthetic | 92.1% | yes |
 | `terraform plan`, 60 resources | synthetic | 92.3% | yes |
+| `git diff`, 24 files | synthetic | 74.7% | yes (every file listed) |
+| `ruff check`, 320 findings | synthetic | 86.6% | yes |
+| `docker ps`, 45 containers | synthetic | 76.9% | yes |
+
+In a diff, changed lines are shown first; past about 120 changed lines the rest
+are left out, and a marker gives the number of added and removed lines.
 
 ## Works well with
 
@@ -791,6 +799,28 @@ detect_corrections = true
 # Route http://127.0.0.1:8787/u/local/... to another endpoint:
 local = "http://127.0.0.1:11434"
 ```
+
+### Keep and drop rules
+
+Say which lines of a command's output you always or never want:
+
+```toml
+[[rules]]                 # repeat for more rules
+tool = "Bash"             # optional; * and ? allowed
+command = "terraform *"   # optional; also matches inside `cd infra && terraform plan`
+keep = ["^Plan:"]         # regular expressions, matched per line
+drop = ["Refreshing state"]
+```
+
+Keep wins over drop. Error lines and lines matching your request are never
+dropped, protected tools (file reads and edits) are never affected, and the full
+output can still be fetched. Rules apply when Siftctx compresses an output, so
+not to small ones (`min_tokens`). In JSON they apply to long text inside it.
+
+A rule can't hang a request: patterns are checked in time proportional to the
+text, whatever the pattern. Backreferences and lookaround aren't supported, and
+patterns that are too complex are refused. `siftctx doctor` and
+`siftctx rules test` list the rules that were ignored and why.
 
 Environment variables:
 

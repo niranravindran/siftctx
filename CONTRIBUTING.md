@@ -41,6 +41,9 @@ uv run pytest
 |---|---|
 | `siftctx/pipeline.py` | Walks Anthropic, OpenAI Chat/Responses and Gemini requests; result cache |
 | `siftctx/compressors.py` | Content-type detection; log/line and JSON compressors |
+| `siftctx/formats.py` | Diffs, lint findings, `kubectl get` / `docker ps` listings |
+| `siftctx/rules.py`, `linematch.py` | Keep/drop rules from config.toml, and the regex matcher that can't hang |
+| `siftctx/discover.py` | `siftctx discover` report and advice (query in `store.py`) |
 | `siftctx/code.py` | Source code folding |
 | `siftctx/prose.py` | Long-text compression (ranked sentences, optional LLMLingua-2) |
 | `siftctx/images.py` | Image downscaling |

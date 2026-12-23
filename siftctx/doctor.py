@@ -78,6 +78,9 @@ def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> lis
         cfg = config.load()
         detail = str(cfg.path) if cfg.path and cfg.path.exists() else "none (using defaults)"
         checks.append(Check(OK, "Config", detail))
+        from siftctx import rules
+
+        checks += [Check(WARN, "Config", problem) for problem in rules.parse(cfg.rules)[1]]
     except Exception as exc:  # noqa: BLE001
         checks.append(Check(FAIL, "Config", f"can't parse: {exc}"))
 

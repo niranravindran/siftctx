@@ -375,6 +375,76 @@ def _terraform_plan(r: random.Random) -> str:
     return "\n".join(out)
 
 
+def _git_diff(r: random.Random) -> str:
+    names = ["orders", "billing", "search", "users", "refunds", "export", "api", "cache"]
+    out = []
+    for f in range(24):
+        path = f"src/{r.choice(names)}/mod_{f}.py"
+        out += [
+            f"diff --git a/{path} b/{path}",
+            f"index {r.randrange(16**7):07x}..{r.randrange(16**7):07x} 100644",
+            f"--- a/{path}",
+            f"+++ b/{path}",
+        ]
+        line = 1
+        for h in range(r.randint(2, 5)):
+            line += r.randint(20, 90)
+            old = [f"-    total = compute({r.choice(names)}, {r.randint(1, 99)})"]
+            old *= r.randint(1, 2)
+            new = [
+                f"+    {r.choice(names)}_{k} = compute(total, tax={r.randint(1, 99)})"
+                for k in range(r.randint(1, 5))
+            ]
+            context = [
+                f"     {r.choice(names)} = load(request, {r.randint(1, 99)})" for _ in "123456"
+            ]
+            out.append(f"@@ -{line},{6 + len(old)} +{line},{6 + len(new)} @@ def step_{h}(self):")
+            out += context[:3] + old + new + context[3:]
+    return "\n".join(out)
+
+
+def _ruff_check(r: random.Random) -> str:
+    out = []
+    for i in range(320):
+        code, message = r.choices(
+            [
+                ("E501", f"Line too long ({r.randint(101, 180)} > 100)"),
+                ("F401", f"[*] `shop.mod_{r.randint(1, 60)}` imported but unused"),
+                ("UP006", "[*] Use `list` instead of `List` for type annotation"),
+            ],
+            [70, 20, 10],
+        )[0]
+        if i == 211:
+            code, message = "F821", "Undefined name `refund_totl`"
+        out.append(
+            f"src/shop/mod_{i // 8}.py:{r.randint(1, 400)}:{r.randint(1, 99)}: {code} {message}"
+        )
+    return "\n".join(out + ["Found 320 errors.", "[*] 94 fixable with the `--fix` option."])
+
+
+def _docker_ps(r: random.Random) -> str:
+    rows = [("CONTAINER ID", "IMAGE", "COMMAND", "CREATED", "STATUS", "PORTS", "NAMES")]
+    for i in range(45):
+        status, name = "Up 3 days (healthy)", f"shop-{r.choice(['web', 'api', 'worker'])}-{i}"
+        if i == 27:
+            status, name = "Restarting (1) 9 seconds ago", "shop-billing-27"
+        rows.append(
+            (
+                f"{r.randrange(16**12):012x}",
+                f"registry.example.com/shop/svc-{i}:1.{r.randint(1, 40)}.{r.randint(0, 9)}",
+                '"docker-entrypoint.s…"',
+                f"{r.randint(4, 20)} days ago",
+                status,
+                f"0.0.0.0:{8000 + i}->80/tcp" if i % 4 else "",
+                name,
+            )
+        )
+    widths = [max(len(row[c]) for row in rows) for c in range(7)]
+    return "\n".join(
+        "   ".join(v.ljust(w) for v, w in zip(row, widths, strict=True)).rstrip() for row in rows
+    )
+
+
 SCENARIOS = [
     Scenario("Build log (5,000 lines)", "Why did the build fail?", "Bash", _build_log, ("TS2345",)),
     Scenario(
@@ -495,6 +565,28 @@ SCENARIOS = [
         "Bash",
         _terraform_plan,
         ("aws_db_instance.orders must be replaced", "# forces replacement"),
+    ),
+    Scenario(
+        "git diff (24 files)",
+        "Which files does this change?",
+        "Bash",
+        _git_diff,
+        # Every file is listed. Changed lines past a budget are counted, not shown.
+        tuple(f"/mod_{f}.py b/" for f in range(24)),
+    ),
+    Scenario(
+        "ruff check (320 findings)",
+        "Anything serious in here?",
+        "Bash",
+        _ruff_check,
+        ("F821 Undefined name `refund_totl`",),
+    ),
+    Scenario(
+        "docker ps (45 containers)",
+        "Is everything up?",
+        "Bash",
+        _docker_ps,
+        ("shop-billing-27", "Restarting (1)"),
     ),
 ]
 

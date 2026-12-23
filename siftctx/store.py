@@ -54,6 +54,10 @@ CREATE TABLE IF NOT EXISTS item_log (
     tokens_before INTEGER, tokens_after INTEGER, ref TEXT);
 CREATE TABLE IF NOT EXISTS retrieval_log (ts REAL NOT NULL, ref TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS retrieval_log_ts ON retrieval_log (ts);
+CREATE TABLE IF NOT EXISTS left_log (
+    ref TEXT NOT NULL, tool TEXT NOT NULL, ts REAL NOT NULL, agent TEXT, project TEXT,
+    kind TEXT NOT NULL, tokens INTEGER NOT NULL, reason TEXT NOT NULL,
+    PRIMARY KEY (ref, tool)) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS item_log_ts ON item_log (ts);
 CREATE VIRTUAL TABLE IF NOT EXISTS originals_fts USING fts5(ref UNINDEXED, content);
 CREATE TABLE IF NOT EXISTS memories (
@@ -93,6 +97,13 @@ _MIGRATIONS = [
 ]
 
 
+# Results left alone that are written to left_log per request. Anything over it is
+# written on the next turn (the history is sent again), so a first request with a
+# long history doesn't wait for all of them.
+LEFT_PER_REQUEST = 100
+LEFT_REMEMBERED = 50_000  # keys kept in memory to skip results already logged
+POOR_SHARE = 0.5  # `discover`: compressed, but more than half of it is still sent
+
 # Agent name for the dashboard, with the profile when there is one: "claude:work".
 _AGENT_LABEL = (
     "COALESCE(NULLIF(agent,''),'other')"
@@ -124,6 +135,7 @@ class Store:
         # Statistics read on their own connection, so a dashboard refresh doesn't
         # hold up the proxy's writes (which happen while a request waits).
         self._rlock = threading.Lock()
+        self._left_seen: set[tuple] = set()  # results left alone, already in left_log
         self._read = sqlite3.connect(self.path, check_same_thread=False, timeout=10)
 
     def execute(self, sql: str, params=()) -> list[tuple]:
@@ -259,8 +271,87 @@ class Store:
                     for i in result.items
                 ],
             )
+            left = self._new_left(getattr(result, "left", ()))
+            if left:
+                # The first sighting keeps its time; a new reason replaces the old.
+                self._conn.executemany(
+                    "INSERT INTO left_log (ref, tool, kind, tokens, reason, ts, agent, project)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ref, tool) DO UPDATE SET"
+                    " reason = excluded.reason, kind = excluded.kind"
+                    " WHERE reason != excluded.reason",
+                    [(*row, now, agent, project) for row in left.values() if row],
+                )
             self._conn.commit()
+            self._left_seen.update(left)
         return row
+
+    def _new_left(self, left) -> dict[tuple, tuple | None]:
+        """Log rows for results left alone that aren't logged yet, at most
+        LEFT_PER_REQUEST. None for text that can't be hashed (lone surrogates)."""
+        if len(self._left_seen) > LEFT_REMEMBERED:
+            self._left_seen.clear()  # logged again at worst, which changes nothing
+        new: dict[tuple, tuple | None] = {}
+        for item in left:
+            key = item.key()
+            if key not in self._left_seen and key not in new:
+                try:
+                    new[key] = item.row()
+                except UnicodeEncodeError:
+                    new[key] = None
+                if len(new) >= LEFT_PER_REQUEST:
+                    break
+        return new
+
+    def discover(self, since: float = 0.0, project: str | None = None) -> dict:
+        """Where tokens still go: results left alone, or compressed poorly, by tool and reason.
+
+        Every distinct output counts once however often it was resent, at the size
+        it was sent. `setting` is the config key that would help, or None.
+        """
+        from siftctx.discover import advice  # imports the pipeline, which imports this module
+
+        where, args = "", ()
+        if project:
+            where, args = " AND project = ?", (project,)
+        with self._rlock:
+            began = self._read.execute("SELECT MIN(ts) FROM left_log").fetchone()[0]
+            # A result that was compressed later (once old enough) isn't left alone. A
+            # repeated read is: its first copy is still sent in full.
+            rows = self._read.execute(
+                "SELECT tool, reason, kind, COUNT(*), SUM(tokens), MAX(tokens) FROM left_log"
+                f" WHERE ts >= ?{where} AND (ref, tool) NOT IN"
+                " (SELECT ref, COALESCE(tool,'') FROM item_log"
+                "  WHERE ref IS NOT NULL AND kind != 'repeat_read')"
+                " GROUP BY 1, 2, 3",
+                (since, *args),
+            ).fetchall()
+            if not project:  # item_log has no project
+                rows += self._read.execute(
+                    "SELECT tool, 'compressed_little', kind, COUNT(*), SUM(after), MAX(after) FROM"
+                    # SQLite takes the other columns from the row with the latest ts.
+                    " (SELECT COALESCE(tool,'') AS tool, kind, tokens_before AS before,"
+                    "  tokens_after AS after, MAX(ts) FROM item_log"
+                    "  WHERE ts >= ? AND ref IS NOT NULL AND kind != 'repeat_read'"
+                    "  GROUP BY ref, tool)"
+                    " WHERE after > before * ? GROUP BY 1, 2, 3",
+                    (since, POOR_SHARE),
+                ).fetchall()
+        total = sum(r[4] for r in rows)
+        found = [
+            {
+                "tool": tool or "(unknown)",
+                "reason": reason,
+                "kind": kind,
+                "outputs": count,
+                "tokens": tokens,
+                "largest": largest,
+                "percent": round(100 * tokens / total, 1) if total else 0.0,
+                **advice(tool, reason, kind),
+            }
+            for tool, reason, kind, count, tokens, largest in rows
+        ]
+        found.sort(key=lambda r: (-r["tokens"], r["tool"], r["reason"], r["kind"]))
+        return {"since": since, "tracking_since": began, "tokens": total, "rows": found}
 
     def set_usage(self, row: int, usage: dict) -> None:
         """The provider's token counts for a logged request (input, cache, output)."""
