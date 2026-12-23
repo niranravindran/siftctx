@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-23)
 
 ### Changes you'll notice
 
@@ -55,7 +55,6 @@
 - Session notes could miss a message you typed right after an agent sent a
   background request, such as a suggested next prompt.
 - Learned corrections could include text inside `<private>` tags. New ones never do.
-
 - A new large screenshot no longer holds up a request for as long:
   PNGs are saved without the slow extra pass (4–6 times
   faster on sample screenshots, files a few percent larger).
