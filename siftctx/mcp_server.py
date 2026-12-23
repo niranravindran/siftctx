@@ -99,18 +99,32 @@ def memory_search(query: str = "", limit: int = 10) -> str:
     )
 
 
-def sessions_tool(query: str = "", session_id: str = "", limit: int = 5) -> str:
-    if session_id.strip():
-        row = sessions.get(session_id)
-        return sessions.render(row) if row else f"[siftctx_sessions] No session {session_id!r}."
+def sessions_tool(
+    query: str = "",
+    session_id: str = "",
+    limit: int = 5,
+    file: str = "",
+    error: str = "",
+    index: bool = False,
+) -> str:
+    ids = [i for i in session_id.replace(",", " ").split() if i]
+    if ids:
+        found = [(i, sessions.get(i)) for i in ids]
+        return "\n\n".join(
+            sessions.render(row) if row else f"[siftctx_sessions] No session {i!r}."
+            for i, row in found
+        )
     project = memory.current_project()
-    rows = (
-        sessions.search(query, project, limit) if query.strip() else sessions.recent(project, limit)
-    )
+    rows = sessions.find(query, file, error, project, limit)
     if not rows:
         return (
             "[siftctx_sessions] No recorded sessions match. Recording is off unless "
             "[sessions] record = true is set (dashboard Settings)."
+        )
+    if index or file.strip() or error.strip():
+        return (
+            "[siftctx_sessions] Matching sessions. For details, call again with session_id "
+            "(several: separate with commas).\n" + sessions.index_lines(rows)
         )
     return "\n\n".join(sessions.render(r) for r in rows)
 
@@ -165,13 +179,24 @@ def run() -> None:
         return memory_search(query, limit)
 
     @server.tool()
-    def siftctx_sessions(query: str = "", session_id: str = "", limit: int = 5) -> str:
+    def siftctx_sessions(
+        query: str = "",
+        session_id: str = "",
+        limit: int = 5,
+        file: str = "",
+        error: str = "",
+        index: bool = False,
+    ) -> str:
         """Notes on earlier coding sessions in this project, recorded by Siftctx.
 
         Each note lists what was asked, files read and edited, commands run, error
         lines seen and the last answer. With session_id, returns that session.
         With a query, searches all notes. With neither, returns the latest ones.
+
+        To look further back cheaply, set index=true (one line per session, id
+        first), then ask for the ids you want (separate several with commas).
+        file and error find sessions by part of a path or error line, as an index.
         """
-        return sessions_tool(query, session_id, limit)
+        return sessions_tool(query, session_id, limit, file, error, index)
 
     server.run()

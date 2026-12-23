@@ -39,6 +39,13 @@ EDITABLE = [
         "Show agents earlier sessions in the project when a new one starts "
         "(sent to that agent's model provider)",
     ),
+    (
+        "sessions",
+        "after_compaction",
+        bool,
+        "Remind agents of instructions, edits and open errors after they compact a "
+        "conversation (sent to that agent's model provider)",
+    ),
     ("compression", "images", bool, "Downscale oversized images"),
     (
         "compression",
@@ -104,6 +111,9 @@ HELP = {
     "only in ~/.siftctx/store.db. Text inside <private> tags is never stored.",
     "inject": "When a new session starts, adds a short list of recent sessions in the same "
     "project. The list is sent to that agent's model provider.",
+    "after_compaction": "When Claude Code or Codex compacts a conversation, adds one note of up "
+    "to about 500 tokens from what was recorded before it. Needs session notes to be on. The "
+    "note is sent to that agent's model provider.",
     "images": "Shrinks screenshots and images that are larger than the model can use.",
     "aggressive": "Also compresses older tool results and older file reads; the latest 8 stay "
     "untouched. Saves more, but agents may fetch details back with siftctx_retrieve more often.",
@@ -273,8 +283,15 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
     async def get_sessions(request: Request) -> Response:
         if not _host_ok(request):
             return _forbidden()
-        q = request.query_params.get("q", "")
-        rows = sessions.search(q, None, 100) if q.strip() else sessions.recent(None, 100)
+        params = request.query_params
+        rows = await run_in_threadpool(
+            sessions.find,
+            params.get("q", ""),
+            params.get("file", ""),
+            params.get("error", ""),
+            None,
+            100,
+        )
         out = [
             {
                 "id": r["id"],
@@ -286,6 +303,7 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
                 "turns": r["note"]["turns"],
                 "edited": len(r["note"]["edited"]),
                 "errors": len(r["note"]["errors"]),
+                "matches": [{"kind": k, "text": t} for k, t in r["matches"]],
                 "text": sessions.render(r),
             }
             for r in rows
@@ -307,23 +325,29 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
     async def get_corrections(request: Request) -> Response:
         if not _host_ok(request):
             return _forbidden()
-        return JSONResponse({"corrections": learn.pending(None)})
+        shown = learn.patterns(None)
+        everything = len(learn.pending(None, noise=True))
+        return JSONResponse(
+            {"corrections": shown, "hidden": everything - sum(len(g["ids"]) for g in shown)}
+        )
 
     async def act_correction(request: Request) -> Response:
         if not _write_ok(request):
             return _forbidden()
         cid = int(request.path_params["cid"])
         action = (await request.json()).get("action")
-        rows = [r for r in learn.pending(None) if r["id"] == cid]
+        rows = [r for r in learn.pending(None, noise=True) if r["id"] == cid]
         if not rows:
             return JSONResponse({"error": "not found"}, status_code=404)
+        # A listed correction stands for its near-duplicates: settle them together.
+        ids = next((g["ids"] for g in learn.patterns(None) if cid in g["ids"]), [cid])
         if action == "memory":
             memory.add(
                 rows[0]["text"], project=rows[0]["project"], kind="preference", agent="learn"
             )
-            learn.set_status([cid], "applied")
+            learn.set_status(ids, "applied")
         elif action == "dismiss":
-            learn.set_status([cid], "dismissed")
+            learn.set_status(ids, "dismissed")
         else:
             return JSONResponse({"error": "action must be memory or dismiss"}, status_code=400)
         return JSONResponse({"ok": True})

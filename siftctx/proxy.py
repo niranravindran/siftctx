@@ -131,6 +131,14 @@ def agent_for(upstream: str, headers) -> str:
     return "other"
 
 
+def subagent_of(headers) -> str:
+    """Which sub-agent sent a request (Claude Code, Codex), or "" for the main conversation."""
+    for name in ("x-claude-code-agent-id", "x-codex-parent-thread-id", "x-openai-subagent"):
+        if headers.get(name):
+            return headers[name][:128]
+    return ""
+
+
 def _profile_name(value: str) -> str:
     """The profile a wrapped agent tagged its request with; anything malformed is ignored."""
     value = value.strip()
@@ -225,6 +233,7 @@ def build_app(
                     project=request.headers.get(PROJECT_HEADER, ""),
                     profile=_profile_name(request.headers.get(PROFILE_HEADER, "")),
                     meta=meta,
+                    subagent=subagent_of(request.headers),
                 )
                 if new is not plain or encoding:
                     body = new
@@ -549,6 +558,7 @@ def process_request(
     project: str = "",
     profile: str = "",
     meta: dict | None = None,
+    subagent: str = "",
 ) -> bytes:
     """Compress a request body. `meta` gets the request's log row ("row")."""
     started = time.perf_counter()
@@ -600,14 +610,15 @@ def process_request(
                 inject=bool(cfg.get("sessions", "inject", False)),
                 has_tools=bool(payload.get("tools") or container.get("tools")),
                 client_id=sessions.client_conversation_id(payload),
+                after_compaction=bool(cfg.get("sessions", "after_compaction", False)),
+                subagent=subagent,
             )
     except Exception:
         log.exception("session notes failed; continuing")
     try:
-        if cfg.get("learning", "detect_corrections", True):
-            text = _latest_user_text(container[key], key)
-            if text:
-                learn.record(text, project=project, agent=agent, store=store)
+        # A sub-agent's instructions come from the agent that started it, not the person.
+        if cfg.get("learning", "detect_corrections", True) and not subagent:
+            _learn(payload, original, key, project, agent, store)
         changed |= _steer(payload, container, key, cfg, project, store, upstream, session_context)
     except Exception:
         log.exception("learning/steering failed; continuing")
@@ -688,29 +699,20 @@ def _overhead(payload: dict, container: dict, key: str = "") -> tuple[int, int]:
     return count_messages(system) if system else 0, count_messages(tools) if tools else 0
 
 
-def _latest_user_text(conv: list, key: str) -> str:
-    """Text the person typed, if the conversation ends with a fresh user turn."""
-    if not conv or not isinstance(conv[-1], dict):
-        return ""
-    last = conv[-1]
-    if last.get("role") != "user":
-        return ""
-    if key == "contents":
-        parts = last.get("parts") or []
-        texts = [p.get("text", "") for p in parts if isinstance(p, dict) and "text" in p]
-    else:
-        content = last.get("content")
-        if isinstance(content, str):
-            texts = [content]
-        elif isinstance(content, list):
-            texts = [
-                p.get("text", "")
-                for p in content
-                if isinstance(p, dict) and p.get("type") in ("text", "input_text")
-            ]
-        else:
-            texts = []
-    return "\n".join(t for t in texts if t and not t.lstrip().startswith("<"))
+def _learn(payload: dict, conv: list, key: str, project: str, agent: str, store) -> None:
+    """Record corrections from the latest turn the agent has replied to, once per turn."""
+    if payload.get("previous_response_id"):
+        # Only new items are sent, so an answered turn is never seen again: use it now.
+        learn.record(sessions.last_typed(conv, key), project=project, agent=agent, store=store)
+        return
+    text, nth = sessions.settled_turn(conv, key)
+    if text:
+        chat = sessions.client_conversation_id(payload) or sessions.session_key(
+            conv, key, agent, project
+        )
+        learn.record(
+            text, project=project, agent=agent, store=store, turn=f"{agent}\0{chat}\0{nth}\0{text}"
+        )
 
 
 def _steer(

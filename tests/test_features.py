@@ -330,9 +330,11 @@ def test_project_header_recorded_and_not_forwarded():
     assert default_store().execute("SELECT project FROM request_log")[0][0] == "shop"
 
 
-def test_corrections_detected_from_latest_user_turn():
+def test_corrections_detected_from_answered_user_turn():
     client, _ = client_for()
     msgs = [{"role": "user", "content": "Don't use mocks in the integration tests. Fix the bug."}]
+    msgs.append({"role": "assistant", "content": "Fixed."})
+    msgs.append({"role": "user", "content": "thanks"})
     client.post(
         "/v1/messages",
         json={"model": "c", "messages": msgs},

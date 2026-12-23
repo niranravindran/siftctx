@@ -86,6 +86,10 @@ _MIGRATIONS = [
     # What filled the request, and the provider's own usage figures for it.
     ("request_log", "system_tokens", "INTEGER"),
     ("request_log", "tools_tokens", "INTEGER"),
+    # Which agent conversation a session belongs to (a hash), and the note it was
+    # given if it began with a compaction.
+    ("sessions", "client", "TEXT"),
+    ("sessions", "compacted", "TEXT"),
     ("request_log", "input_tokens", "INTEGER"),
     ("request_log", "cache_read", "INTEGER"),
     ("request_log", "cache_write", "INTEGER"),

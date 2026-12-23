@@ -534,6 +534,14 @@ siftctx learn --apply CLAUDE.md    # add them to an instructions file
 siftctx learn --to-memory          # or save them as shared memories
 ```
 
+Near-duplicates are listed once and settled together. A turn counts once the
+agent has replied to it, so prompts agents send themselves in the background
+aren't recorded; nor are sub-agents' instructions, or a chat with one message
+and no follow-up. Sentences that don't look typed by you, such as those from a
+message with more than three (usually a pasted document), are kept but hidden:
+`siftctx learn --show-hidden` lists them. Text inside `<private>…</private>` is
+never stored.
+
 ### Shorter replies
 
 Output tokens cost several times as much as input tokens (five times on
@@ -579,6 +587,7 @@ siftctx sessions on --no-inject  # record only
 siftctx sessions list            # this project (--all for every project)
 siftctx sessions show <id>
 siftctx sessions search "refund"
+siftctx sessions search --file refunds.py --error timeout   # one line each, id first
 siftctx sessions delete <id>     # or: clear
 siftctx sessions off
 ```
@@ -590,6 +599,16 @@ recorded again. Each conversation is identified by the first thing you typed
 in it, plus the conversation id the agent sends where there is one (Claude
 Code and Codex include one). If an agent compacts or restarts a conversation,
 it starts a new note.
+
+**After compaction** (off by default): `siftctx sessions on --after-compaction`,
+or `after_compaction = true` under `[sessions]`. When Claude Code or Codex
+compacts a conversation, the shorter one gets one note of up to about 500 tokens
+in its system prompt: your first request, instructions you gave, files edited,
+and errors from commands that haven't run without errors since. It is built from
+the session note, with no model call, and **is sent to that agent's model
+provider**. It is written once and stays the same until the next compaction, so
+prompt caching keeps working. Session notes must have been on before the
+compaction. Gemini CLI, Copilot and other agents aren't covered.
 
 ## Use it as a library
 
