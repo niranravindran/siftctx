@@ -156,6 +156,8 @@ class Limits:
     json_max_matches: int = 10
     json_list_threshold: int = 12
     max_string_chars: int = 2000
+    diff_lines: int = 120  # changed lines kept of a diff, shared over its files
+    lint_examples: int = 3  # different messages shown in full per lint rule
 
 
 # ---------------------------------------------------------------- detection
@@ -277,12 +279,22 @@ def templates(lines: list[str]) -> list[str]:
 # ---------------------------------------------------------------- line text
 
 
-def compress_lines(text: str, terms: frozenset[str], limits: Limits = Limits()) -> str:
-    """Keep head, tail, and important/relevant lines with context; summarise the rest."""
+def compress_lines(
+    text: str,
+    terms: frozenset[str],
+    limits: Limits = Limits(),
+    always: frozenset[int] = frozenset(),
+    drop: frozenset[int] = frozenset(),
+) -> str:
+    """Keep head, tail, and important/relevant lines with context; summarise the rest.
+
+    `always` and `drop` are line indexes picked by the user's rules.
+    """
     lines = text.split("\n")  # same line boundaries as matching_lines()
     n = len(lines)
-    keep: set[int] = set(range(min(limits.head_lines, n)))
-    keep.update(range(max(0, n - limits.tail_lines), n))
+    rest = [i for i in range(n) if i not in drop] if drop else range(n)
+    keep: set[int] = set(rest[: limits.head_lines])
+    keep.update(rest[max(0, len(rest) - limits.tail_lines) :])
 
     # Important lines, but don't let one repeated error template flood the output.
     # Error lines claim the budget first: a question word can match every line
@@ -301,6 +313,9 @@ def compress_lines(text: str, terms: frozenset[str], limits: Limits = Limits()) 
         important += 1
         lo, hi = max(0, i - limits.context_lines), min(n, i + limits.context_lines + 1)
         keep.update(range(lo, hi))
+    if drop:
+        keep -= drop
+    keep |= always
 
     out: list[str] = []
     i = 0
@@ -312,7 +327,11 @@ def compress_lines(text: str, terms: frozenset[str], limits: Limits = Limits()) 
         start = i
         while i < n and i not in keep:
             i += 1
-        out.append(_gap_summary(lines[start:i]))
+        gap = [lines[j] for j in range(start, i) if j not in drop] if drop else lines[start:i]
+        if gap:
+            out.append(_gap_summary(gap))
+        if len(gap) < i - start:
+            out.append(_dropped_note(i - start - len(gap)))
 
     repeats = {t: c for t, c in seen_templates.items() if c > 2}
     if repeats:
@@ -323,6 +342,10 @@ def compress_lines(text: str, terms: frozenset[str], limits: Limits = Limits()) 
             + "]"
         )
     return "\n".join(out)
+
+
+def _dropped_note(count: int) -> str:
+    return f"[... {count} line{'s' if count > 1 else ''} dropped by your rules ...]"
 
 
 def _gap_summary(gap: list[str]) -> str:
@@ -341,27 +364,30 @@ def _gap_summary(gap: list[str]) -> str:
 # ---------------------------------------------------------------- JSON
 
 
-def compress_json(text: str, terms: frozenset[str], limits: Limits = Limits()) -> str | None:
+def compress_json(
+    text: str, terms: frozenset[str], limits: Limits = Limits(), rules=None
+) -> str | None:
     try:
         data = json.loads(text)
     except ValueError:
         return None
-    return json.dumps(_shrink(data, terms, limits), ensure_ascii=False, separators=(",", ":"))
+    small = _shrink(data, terms, limits, rules)
+    return json.dumps(small, ensure_ascii=False, separators=(",", ":"))
 
 
-def _shrink(value, terms, limits):
+def _shrink(value, terms, limits, rules=None):
     if isinstance(value, dict):
-        return {k: _shrink(v, terms, limits) for k, v in value.items()}
+        return {k: _shrink(v, terms, limits, rules) for k, v in value.items()}
     if isinstance(value, str) and len(value) > limits.max_string_chars:
         if value.count("\n") >= 40:  # e.g. {"output": "<command output>", ...}
-            return compress_lines(value, terms, limits)
+            return _compress_output(value, terms, limits, rules)[0]
         half = limits.max_string_chars // 2
         return value[:half] + f" [... {len(value) - 2 * half} chars omitted ...] " + value[-half:]
     if not isinstance(value, list):
         return value
     n = len(value)
     if n <= limits.json_list_threshold:
-        return [_shrink(v, terms, limits) for v in value]
+        return [_shrink(v, terms, limits, rules) for v in value]
 
     keep = set(range(limits.json_keep_head)) | set(range(n - limits.json_keep_tail, n))
     # Pick the items to keep in order: errors, then items matching the question,
@@ -402,7 +428,7 @@ def _shrink(value, terms, limits):
             if omitted:
                 out.append(f"[siftctx: {omitted} items omitted]")
                 omitted = 0
-            out.append(_shrink(item, terms, limits))
+            out.append(_shrink(item, terms, limits, rules))
         else:
             omitted += 1
     if omitted:
@@ -477,27 +503,64 @@ def truncate_middle(text: str, limits: Limits = Limits()) -> str:
 # ---------------------------------------------------------------- dispatcher
 
 
+def _compress_output(text: str, terms, limits, rules=None, fallback=None) -> tuple[str, str]:
+    """(compressed, kind) of command output: a known format, `fallback`'s choice, or lines.
+
+    `rules` (siftctx.rules.LineRules) pick lines to keep and drop. Line output
+    handles them in place; other kinds get the lines removed first, a count of
+    them at the end, and any kept line they left out added back.
+    """
+    from siftctx.formats import compress_format
+
+    always, drop = rules.select(text, terms) if rules else (frozenset(), frozenset())
+    rest = text
+    if drop:
+        rest = "\n".join(ln for i, ln in enumerate(text.split("\n")) if i not in drop)
+    found = compress_format(rest, terms, limits)
+    if not found and fallback:
+        found = fallback(rest)
+    if not found:
+        return compress_lines(text, terms, limits, always, drop), "lines"
+    out, kind = found
+    if always:
+        lines, shown = text.split("\n"), set(out.split("\n"))
+        missing = [lines[i] for i in sorted(always) if lines[i] not in shown]
+        if missing:
+            out += "\n[siftctx: more lines kept by your rules]\n"
+            out += "\n".join(dict.fromkeys(missing))
+    if drop:
+        out += "\n" + _dropped_note(len(drop))
+    return out, kind
+
+
 def compress_text(
-    text: str, terms: frozenset[str], limits: Limits = Limits(), prose_model: str = ""
+    text: str,
+    terms: frozenset[str],
+    limits: Limits = Limits(),
+    prose_model: str = "",
+    rules=None,
 ) -> tuple[str, str]:
-    """Return (compressed_text, kind). The caller decides whether the saving is worth it."""
+    """Return (compressed_text, kind). The caller decides whether the saving is worth it.
+
+    In JSON, `rules` apply to the lines of long strings (command output in a
+    wrapper), not to the JSON itself.
+    """
     from siftctx.code import compress_code
     from siftctx.prose import compress_prose
 
-    kind = kind_of(text)
-    if kind == "json":
-        result = compress_json(text, terms, limits)
+    if text.lstrip()[:1] in ("{", "["):
+        result = compress_json(text, terms, limits, rules)
         if result is not None:
-            return result, kind
-        kind = "lines"
-    if kind == "code":
-        folded = compress_code(text, terms)
-        if folded != text:
-            return folded, kind
-        return compress_lines(text, terms, limits), kind
-    if kind == "lines":
-        return compress_lines(text, terms, limits), kind
-    result = compress_prose(text, terms, model=prose_model)
-    if result == text:
-        result = truncate_middle(text, limits)
-    return result, kind
+            return result, "json"
+
+    def by_kind(rest: str) -> tuple[str, str] | None:
+        kind = kind_of(rest)
+        if kind == "code":
+            folded = compress_code(rest, terms)
+            return (folded if folded != rest else compress_lines(rest, terms, limits)), kind
+        if kind == "prose":
+            result = compress_prose(rest, terms, model=prose_model)
+            return (result if result != rest else truncate_middle(rest, limits)), kind
+        return None  # lines (JSON was handled above)
+
+    return _compress_output(text, terms, limits, rules, by_kind)

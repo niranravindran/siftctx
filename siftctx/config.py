@@ -34,6 +34,12 @@ Every key is optional. Example:
     [learning]
     detect_corrections = true # notice "don't do X" style corrections for `siftctx learn`
 
+    [[rules]]                 # your own keep/drop rules; repeat for more
+    tool = "Bash"             # optional; * and ? allowed
+    command = "terraform *"   # optional
+    keep = ["^Plan:"]         # regular expressions, matched per line; keep wins
+    drop = ["Refreshing state"]
+
     [upstreams]               # extra providers, reached at /u/<name>/...
     openrouter = "https://openrouter.ai/api"
     local = "http://127.0.0.1:11434"
@@ -75,6 +81,7 @@ class Config:
     notifications: dict[str, Any] = field(default_factory=dict)
     upstreams: dict[str, str] = field(default_factory=dict)
     pricing: dict[str, Any] = field(default_factory=dict)
+    rules: Any = field(default_factory=list)  # [[rules]] as written; see siftctx/rules.py
     path: Path | None = None
 
     @property
@@ -95,7 +102,7 @@ def load(path: Path | None = None) -> Config:
         return Config(path=path)
     with open(path, "rb") as fh:
         data = tomllib.load(fh)
-    known = set(SECTIONS)
+    known = {*SECTIONS, "rules"}
     unknown = set(data) - known
     if unknown:
         print(
@@ -112,6 +119,7 @@ def load(path: Path | None = None) -> Config:
         notifications=dict(data.get("notifications", {})),
         upstreams={k: str(v).rstrip("/") for k, v in data.get("upstreams", {}).items()},
         pricing=dict(data.get("pricing", {})),
+        rules=data.get("rules", []),
         path=path,
     )
 
@@ -128,6 +136,8 @@ def _toml_value(v: Any) -> str:
         return repr(v)
     if isinstance(v, (list, tuple)):
         return "[" + ", ".join(_toml_value(x) for x in v) + "]"
+    if isinstance(v, dict):
+        return "{" + ", ".join(f"{_toml_key(k)} = {_toml_value(x)}" for k, x in v.items()) + "}"
     out = []
     for ch in str(v):
         if ch in ('"', "\\"):
@@ -151,6 +161,14 @@ def dumps(data: dict[str, dict[str, Any]]) -> str:
             continue
         lines.append(f"[{section}]")
         lines.extend(f"{_toml_key(k)} = {_toml_value(v)}" for k, v in values.items())
+        lines.append("")
+    rules = data.get("rules") or []
+    tables = [("[rules]", rules)] if isinstance(rules, dict) else [("[[rules]]", r) for r in rules]
+    for title, rule in tables:
+        if not isinstance(rule, dict):
+            continue  # e.g. rules = ["x"]: never valid
+        lines.append(title)
+        lines.extend(f"{_toml_key(k)} = {_toml_value(v)}" for k, v in rule.items())
         lines.append("")
     return "\n".join(lines)
 
