@@ -566,7 +566,8 @@ reason and evidence. These are rules of thumb, not measurements.
 
 No model is called and nothing leaves your machine. Only `--apply` writes, and it
 never overwrites existing text. Read a draft before you use it: skills, agents and
-hooks change what your agent does. The dashboard's Project tab shows the same list,
+hooks change what your agent does. The dashboard's Project tab shows the same list for
+projects it finds from Claude Code, Codex and Gemini CLI, or a folder you browse to,
 and agents can ask for it with the `siftctx_advise` tool.
 
 ### Shorter replies

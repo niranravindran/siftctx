@@ -15,7 +15,6 @@ import re
 import secrets
 from collections.abc import Callable
 from dataclasses import asdict
-from pathlib import Path
 from urllib.parse import urlparse
 
 from starlette.concurrency import run_in_threadpool
@@ -613,7 +612,7 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
         # even though nothing is written.
         if not _write_ok(request):
             return _forbidden()
-        from siftctx import advise
+        from siftctx import advise, projects
         from siftctx.store import default_store
 
         try:
@@ -624,12 +623,7 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
         if not isinstance(path, str) or not path.strip():
             return JSONResponse({"error": "expected path"}, status_code=400)
         try:
-            folder = Path(path.strip()).expanduser()
-        except RuntimeError:  # ~someone who doesn't exist
-            return JSONResponse({"error": "No such user folder."}, status_code=400)
-        if not folder.is_absolute():
-            return JSONResponse({"error": "Enter the full path of the folder."}, status_code=400)
-        try:
+            folder = await run_in_threadpool(projects.resolve, path)
             result = await run_in_threadpool(advise.advise, folder, store)
         except (ValueError, OSError) as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
@@ -637,6 +631,31 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
             result
             | {"savings": (store or default_store()).project_totals(result["project"]["name"])}
         )
+
+    async def get_projects(request: Request) -> Response:
+        if not page_ok(request):
+            return _forbidden()
+        from siftctx import projects
+
+        return JSONResponse({"projects": await run_in_threadpool(projects.known)})
+
+    async def browse_folders(request: Request) -> Response:
+        # Lists folders of the caller's choice, so it needs the page's token.
+        if not _write_ok(request):
+            return _forbidden()
+        from siftctx import projects
+
+        try:
+            data = await request.json()
+        except ValueError:
+            data = None
+        path = data.get("path", "") if isinstance(data, dict) else None
+        if not isinstance(path, str):
+            return JSONResponse({"error": "expected path"}, status_code=400)
+        try:
+            return JSONResponse(await run_in_threadpool(projects.browse, path))
+        except (ValueError, OSError, RuntimeError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
 
     async def get_editors(request: Request) -> Response:
         if not _host_ok(request):
@@ -672,6 +691,8 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
         Route("/siftctx/api/request-items", get_request_items, methods=["GET"]),
         Route("/siftctx/api/originals/{ref}/preview", preview_original, methods=["GET"]),
         Route("/siftctx/api/advise", get_advice, methods=["POST"]),
+        Route("/siftctx/api/projects", get_projects, methods=["GET"]),
+        Route("/siftctx/api/folders", browse_folders, methods=["POST"]),
         Route("/siftctx/api/editors", get_editors, methods=["GET"]),
         Route("/siftctx/api/originals", search_originals, methods=["GET"]),
         Route("/siftctx/api/originals/{ref}", get_original, methods=["GET"]),
