@@ -180,6 +180,7 @@ def test_api_needs_the_page_token(root):
     data = client.post(url, json=body, headers=head).json()
     assert data["project"]["name"] == "shop" and data["savings"]["requests"] == 0
     assert client.post(url, json={"path": "relative"}, headers=head).status_code == 400
+    assert client.post(url, json={"path": "~nobody-here/x"}, headers=head).status_code == 400
     assert client.post(url, json={"path": str(root / "gone")}, headers=head).status_code == 400
 
 
@@ -187,13 +188,88 @@ def test_api_needs_the_page_token(root):
     ("command", "steps"),
     [
         ("cd x && uv run pytest tests -q", ["uv run pytest"]),
-        ("pytest -q | tail", ["pytest"]),
+        ("uv run --extra dev pytest -q", ["uv run pytest"]),
+        ("python -m pytest -q", ["python -m pytest"]),
+        ("pytest -q 2>&1 | tail", ["pytest"]),
         ("A=1 npm run build; ls", ["npm run build"]),
         ("gh pr create --fill", ["gh pr create"]),
+        ("docker compose up -d", ["docker compose up"]),
         ("git status && git commit -m 'x'", ["git commit"]),
+        ('git commit -m "docs: explain; npm publish now" && git push', ["git commit", "git push"]),
+        (
+            'uv run pytest && git commit -m "cut off here; npm publish',
+            ["uv run pytest", "git commit"],
+        ),
+        ("cat > x <<EOF npm publish EOF", []),
+        ("uv run --index-url=https://bob:hunter2@pypi.corp/simple pytest", []),
+        ("uv run --index-url https://bob:hunter2@pypi.corp/simple pytest", []),
+        ("uv run --token hunter2 pytest", []),
+        ("npm run --//registry.npmjs.org/:_authToken=npm_abc build", []),
+        ("docker compose -f a.yml up", []),
+        ("mycli hunter2", []),
+        ("uv run mycli hunter2", []),
         ("mysql Passw0rd", []),
         ("./script.sh now", []),
     ],
 )
 def test_steps(command, steps):
     assert advise._steps(command) == steps
+
+
+@pytest.mark.parametrize(
+    ("steps", "guarded"),
+    [
+        (["uv run ruff check", "uv run pytest", "git commit"], False),
+        (["npm run lint", "npm run test:unit", "npm run build"], False),
+        (["uv run pytest", "git commit", "gh pr merge"], True),
+        (["uv run pytest", "git commit", "terraform plan"], True),
+        (["npm run lint", "npm run test", "npm run ship-it"], True),
+    ],
+)
+def test_only_known_local_workflows_can_be_started_by_the_agent(root, store, steps, guarded):
+    record(store, "shop", steps, n=3)
+    (s,) = [x for x in advise.advise(root, store)["suggestions"] if x["kind"] == "skill"]
+    front = s["draft"]["content"].split("---\n")[1]
+    fields = dict(line.split(": ", 1) for line in front.splitlines())
+    assert (fields.get("disable-model-invocation") == "true") is guarded
+    # An unquoted ": " made the YAML invalid, and Claude Code then ignored every field.
+    assert json.loads(fields["description"]).endswith(", ".join(steps) + ".")
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        ({"pyproject.toml": "[tool.black]\n[tool.ruff]\n", "uv.lock": ""}, 'uv run black -q "$f"'),
+        ({"pyproject.toml": "[tool.ruff]\n"}, 'ruff format --force-exclude "$f"'),
+        ({"Cargo.toml": '[package]\nedition = "2021"\n'}, 'rustfmt --edition 2021 "$f"'),
+        ({"Cargo.toml": "[workspace]\n"}, None),
+    ],
+)
+def test_format_hook_matches_the_project(tmp_path, store, files, expected):
+    folder = tmp_path / "p"
+    folder.mkdir()
+    for name, text in files.items():
+        (folder / name).write_text(text)
+    hooks = [s for s in advise.advise(folder, store)["suggestions"] if s["id"] == "hook-format"]
+    assert bool(hooks) is (expected is not None)
+    if expected:
+        shell = json.loads(hooks[0]["draft"]["content"])["hooks"]["PostToolUse"][0]["hooks"][0]
+        assert f") {expected};;" in shell["command"]
+
+
+@pytest.mark.parametrize(
+    ("path", "text"),
+    [
+        ("src/lib.rs", "#[cfg(test)]\nmod tests {}\n"),
+        ("Shop.Tests/Cart.cs", ""),
+        ("Tests/ShopTests/Cart.swift", ""),
+        ("app/CartTest.php", ""),
+    ],
+)
+def test_tests_are_found_in_other_languages(tmp_path, store, path, text):
+    folder = tmp_path / "p"
+    (folder / path).parent.mkdir(parents=True)
+    (folder / path).write_text(text)
+    for i in range(5):
+        (folder / f"m{i}{(folder / path).suffix}").write_text("")
+    assert "add-tests" not in ids(advise.advise(folder, store))

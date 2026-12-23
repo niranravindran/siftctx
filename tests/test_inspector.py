@@ -78,3 +78,14 @@ def test_request_items_and_preview():
     assert got["found"] and not got["same"]
     assert "ERROR: boom" in got["text"] and len(got["text"]) < len(text)
     assert store.stats()["requests"] == 1  # a preview isn't a request
+
+
+def test_run_out_time_already_past_is_not_shown():
+    window = {
+        "anthropic-ratelimit-unified-status": "allowed",
+        "anthropic-ratelimit-unified-5h-utilization": "0.8",
+        "anthropic-ratelimit-unified-5h-reset": str(5 * HOUR),
+    }
+    limits.record("claude", window, now=1.5 * HOUR)
+    assert limits.latest("claude", now=1.6 * HOUR)["windows"][0]["runs_out"]
+    assert limits.latest("claude", now=4.5 * HOUR)["windows"][0]["runs_out"] is None

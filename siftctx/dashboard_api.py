@@ -596,7 +596,10 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
         path = data.get("path") if isinstance(data, dict) else None
         if not isinstance(path, str) or not path.strip():
             return JSONResponse({"error": "expected path"}, status_code=400)
-        folder = Path(path.strip()).expanduser()
+        try:
+            folder = Path(path.strip()).expanduser()
+        except RuntimeError:  # ~someone who doesn't exist
+            return JSONResponse({"error": "No such user folder."}, status_code=400)
         if not folder.is_absolute():
             return JSONResponse({"error": "Enter the full path of the folder."}, status_code=400)
         try:

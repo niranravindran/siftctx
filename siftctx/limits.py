@@ -146,7 +146,8 @@ def latest(label: str, now: float | None = None) -> dict | None:
             w.update(used=0.0, status="allowed", reset=None, expired=True)
             expired.add(w["key"])
         else:
-            w["runs_out"] = runs_out(w, item.get("seen") or now)
+            end = runs_out(w, item.get("seen") or now)
+            w["runs_out"] = end if end and end > now else None  # old figures can be overtaken
     claim = {"five_hour": "5h", "seven_day": "7d"}.get(item.get("claim", ""))
     if item.get("status") == "rejected" and claim and claim in expired:
         item["status"] = "allowed"

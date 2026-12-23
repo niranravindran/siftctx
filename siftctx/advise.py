@@ -15,6 +15,7 @@ import itertools
 import json
 import os
 import re
+import shlex
 import subprocess
 from collections import Counter
 from pathlib import Path
@@ -42,30 +43,57 @@ _SKIP_DIRS = {
     "__pycache__", ".next", "coverage", ".tox", ".mypy_cache", ".ruff_cache", ".pytest_cache",
 }  # fmt: skip
 _GENERATED = re.compile(r"\.min\.|\.generated\.|_pb2\.|\.pb\.|\.d\.ts$")
-_TEST_PATH = re.compile(r"(^|/)(tests?|__tests__|spec)/|(^|/)test_|[._-](test|spec)\.|_test\.")
+_TEST_PATH = re.compile(
+    r"(^|/)([\w.-]+\.)?([Tt]ests?|__tests__|[Ss]pec)/|(^|/)test_|[._-](test|spec)\.|_test\."
+    r"|[a-z0-9]Tests?\.(java|kt|cs|swift|php)$"
+)
+_RUST_TEST = re.compile(r"#\[(cfg\(test\)|(\w+::)?test)\]")
 INSTRUCTIONS = ("CLAUDE.md", ".claude/CLAUDE.md", "AGENTS.md", "GEMINI.md")
 CONFIDENCE = {"high": 3, "medium": 2, "low": 1}
 
-# Shell steps too common to say anything about how a project is worked on.
-_TRIVIAL = frozenset(
-    "ls cat cd pwd echo printf head tail sed awk grep rg find wc sort uniq mkdir touch cp mv rm "
-    "which export source true false sleep test read set for while if do done then fi curl "
-    "python python3 node bash sh zsh kill ps time xargs tee cut tr jq open chmod".split()
+# Only tools listed here become workflow steps, and only their name and action
+# words are kept: arguments and options can hold passwords and tokens.
+# Tools whose name says it all:
+_WHOLE = frozenset(
+    "pytest mypy pyright black eslint prettier tsc jest vitest rustfmt gofmt tox nox".split()
 )
-_TRIVIAL_GIT = frozenset(
+# Tools followed by an action, and how many words it takes (`gh pr create`: 2):
+_ACTIONS = {
+    **dict.fromkeys(
+        "git cargo go make just npm pnpm yarn bun uv poetry ruff pre-commit gradle mvn dotnet "
+        "rake terraform helm kubectl docker twine vercel fly wrangler netlify firebase "
+        "alembic siftctx".split(),
+        1,
+    ),
+    **dict.fromkeys("gh aws gcloud az".split(), 2),
+}
+# Prefixes that start another command, with the options that take a value.
+# Any other option there drops the step: its value could be taken for a name.
+_RUNNERS = {
+    ("uv", "run"): ("--extra", "--group", "--with", "--python", "-p", "--package"),
+    ("poetry", "run"): (),
+    ("npx",): (),
+    ("pnpm", "exec"): (),
+    ("python", "-m"): (),
+    ("python3", "-m"): (),
+}
+_SCRIPTS = {("npm", "run"), ("pnpm", "run"), ("yarn", "run"), ("bun", "run"), ("docker", "compose")}
+_QUIET_GIT = frozenset(
     "status diff log show add branch switch checkout stash fetch rev-parse ls-files".split()
 )
-_RUNNERS = {
-    "uv": ("run",), "npm": ("run",), "pnpm": ("run", "exec"), "yarn": ("run",), "npx": (),
-    "poetry": ("run",), "bun": ("run",), "docker": ("compose",),
-}  # fmt: skip
-_OUTWARD = re.compile(r"\b(push|publish|deploy|release|apply|upload|delete|destroy)\b")
-# Tools whose arguments are only options and files: the name says it all.
-_WHOLE = frozenset(
-    "pytest mypy pyright black eslint prettier tsc jest vitest rustfmt gofmt".split()
+_NAME = re.compile(r"[a-z][a-z0-9:_-]{1,24}")
+# Steps that only touch this machine. A workflow with any other step can only be
+# started by the user.
+_CHECK = (
+    r"(test|tests|lint|format|fmt|check|typecheck|type-check|build|clippy|vet)"
+    r"([:_-][a-z0-9:_-]+)?"
 )
-_ACTION = re.compile(r"[a-z][a-z0-9:_-]{1,24}")
-_WORD = re.compile(r"[A-Za-z0-9][\w.:@-]*")
+_LOCAL = re.compile(
+    r"((uv run|poetry run|npx|pnpm exec|python3? -m) )?"
+    rf"({'|'.join(sorted(_WHOLE))}|ruff (check|format))"
+    rf"|(cargo|go|make|just|gradle|(npm|pnpm|yarn|bun)( run)?) {_CHECK}"
+    r"|git commit|uv (sync|lock|build)|pre-commit run"
+)
 
 
 # ---------------------------------------------------------------- project files
@@ -144,11 +172,11 @@ def _commands(root: Path, files: set[str]) -> dict[str, str]:
         run = "uv run " if "uv.lock" in files else ""
         if "pytest" in pyproject:
             found.setdefault("test", f"{run}pytest")
+        if re.search(r"\bblack\b", pyproject):  # Black projects often lint with Ruff
+            found.setdefault("format", f"{run}black .")
         if re.search(r"\bruff\b", pyproject):
             found.setdefault("lint", f"{run}ruff check .")
             found.setdefault("format", f"{run}ruff format .")
-        elif re.search(r"\bblack\b", pyproject):
-            found.setdefault("format", f"{run}black .")
     if "Cargo.toml" in files:
         found.setdefault("test", "cargo test")
         found.setdefault("lint", "cargo clippy")
@@ -171,8 +199,12 @@ def scan(root: Path) -> dict:
     source = [f for f in listed if Path(f).suffix in LANGUAGES and not _GENERATED.search(f)]
     languages = Counter(LANGUAGES[Path(f).suffix] for f in source)
     large = []
+    tests = 0
     for f in source:
-        lines = _read(root / f).count("\n")
+        text = _read(root / f)
+        lines = text.count("\n")
+        # Rust keeps unit tests next to the code.
+        tests += bool(_TEST_PATH.search(f) or (f.endswith(".rs") and _RUST_TEST.search(text)))
         if lines > LARGE_FILE:
             large.append({"path": f, "lines": lines})
     large.sort(key=lambda x: (-x["lines"], x["path"]))
@@ -185,7 +217,7 @@ def scan(root: Path) -> dict:
         "files": len(listed),
         "source_files": len(source),
         "languages": dict(sorted(languages.items(), key=lambda kv: (-kv[1], kv[0]))),
-        "tests": sum(1 for f in source if _TEST_PATH.search(f)),
+        "tests": tests,
         "ci": sorted(
             f
             for f in listed
@@ -216,31 +248,61 @@ def scan(root: Path) -> dict:
 # ---------------------------------------------------------------- usage evidence
 
 
+def _words(command: str) -> list[list[str]]:
+    """The simple commands in a shell line, as words. Quoted text stays one word;
+    only the first command of a pipeline is returned."""
+    lexer = shlex.shlex(command, posix=True, punctuation_chars="();<>|&\n")
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    out: list[list[str]] = [[]]
+    taking = True
+    try:
+        for word in lexer:
+            if word.startswith("<<"):
+                break  # the rest is a document, not commands
+            if set(word) <= set("();<>|&\n"):
+                if word == "|" or set(word) & set("<>"):
+                    taking = False  # a later stage, or a file name
+                else:
+                    out.append([])
+                    taking = True
+            elif taking:
+                out[-1].append(word)
+    except ValueError:
+        pass  # notes cut long commands off, often inside a quote: keep what came before
+    return [w for w in out if w]
+
+
 def _steps(command: str) -> list[str]:
     """The meaningful steps of a shell command: `cd x && uv run pytest -q` -> `uv run pytest`."""
     out = []
-    for part in re.split(r"&&|\|\||;|\n", command):
-        words = part.split("|")[0].split()
-        while words and re.fullmatch(r"\w+=\S*", words[0]):
+    for words in _words(command):
+        while words and re.fullmatch(r"\w+=.*", words[0], re.DOTALL):
             words.pop(0)
-        if not words or not _WORD.fullmatch(words[0]) or words[0] in _TRIVIAL:
+        step: list[str] = []
+        runner = next((r for r in _RUNNERS if tuple(words[: len(r)]) == r), None)
+        if runner:
+            step, words = list(runner), words[len(runner) :]
+            while len(words) > 1 and words[0] in _RUNNERS[runner]:
+                words = words[2:]
+        if not words or not _NAME.fullmatch(words[0]):
             continue
-        if words[0] == "git" and (len(words) < 2 or words[1] in _TRIVIAL_GIT):
-            continue
-        step = [words.pop(0)]
-        while words and words[0] in _RUNNERS.get(step[0], ()):
-            step.append(words.pop(0))
-        tool = words[0] if len(step) > 1 and words else step[0]
-        if len(step) > 1 and words:
-            step.append(words.pop(0))
-        # The next words name the action (`gh pr create` needs two). Only plain
-        # lower-case words count, so paths, options and values stay out.
-        depth = 0 if tool in _WHOLE else 2 if tool in ("gh", "docker", "kubectl", "aws") else 1
-        for _ in range(depth):
-            if words and _ACTION.fullmatch(words[0]):
-                step.append(words.pop(0))
-        if len(step) > 1 or tool in _WHOLE:
+        tool = words.pop(0)
+        step.append(tool)
+        if tool in _WHOLE:
             out.append(" ".join(step))
+            continue
+        depth = _ACTIONS.get(tool)
+        if depth is None:
+            continue
+        if (tool, *words[:1]) in _SCRIPTS:
+            depth = 2
+        action = words[:depth]
+        if len(action) < depth or not all(_NAME.fullmatch(w) for w in action):
+            continue
+        if tool == "git" and action[0] in _QUIET_GIT:
+            continue
+        out.append(" ".join(step + action))
     return out
 
 
@@ -443,16 +505,16 @@ def _skills(p: dict, u: dict, root: Path) -> list[dict]:
         text = _read(md)
         if sum(s in text for s in flow["steps"]) * 3 >= len(flow["steps"]) * 2:
             return []  # already written down
-    outward = any(_OUTWARD.search(s) for s in flow["steps"])
+    outward = not all(_LOCAL.fullmatch(s) for s in flow["steps"])
     name = "ship-change" if outward else "check-change"
     if name in p["skills"]:
         return []
     listed = "\n".join(f"{i}. Run `{s}`." for i, s in enumerate(flow["steps"], 1))
+    description = f"The steps usually run together in {p['name']}: {', '.join(flow['steps'])}."
     content = (
         "---\n"
         f"name: {name}\n"
-        f"description: The steps usually run together in {p['name']}: "
-        f"{', '.join(flow['steps'])}.\n"
+        f"description: {json.dumps(description, ensure_ascii=False)}\n"  # quoted: valid YAML
         + ("disable-model-invocation: true\n" if outward else "")
         + "---\n\n"
         f"{listed}\n\nStop and report the output if a step fails.\n"
@@ -530,23 +592,31 @@ def _agents(p: dict, u: dict) -> list[dict]:
     return out
 
 
-_FORMAT_HOOKS = (
-    ("ruff format", "*.py", 'uv run ruff format "$f"', "ruff format"),
-    ("black", "*.py", 'black -q "$f"', "black"),
-    ("cargo fmt", "*.rs", 'rustfmt "$f"', "rustfmt"),
-    ("gofmt", "*.go", 'gofmt -w "$f"', "gofmt"),
-)
+def _format_hook(fmt: str, root: Path) -> tuple[str, str, str] | None:
+    """(formatter, file pattern, command for "$f") for a project's format command."""
+    run = "uv run " if fmt.startswith("uv run ") else ""
+    if "ruff format" in fmt:
+        return "ruff format", "*.py", f'{run}ruff format --force-exclude "$f"'
+    if "black" in fmt:
+        return "black", "*.py", f'{run}black -q "$f"'
+    if "gofmt" in fmt:
+        return "gofmt", "*.go", 'gofmt -w "$f"'
+    if "cargo fmt" in fmt:
+        # On its own rustfmt assumes the 2015 edition, which can't parse newer code.
+        edition = re.search(r'^edition\s*=\s*"(\d{4})"', _read(root / "Cargo.toml"), re.MULTILINE)
+        if edition:
+            return "rustfmt", "*.rs", f'rustfmt --edition {edition[1]} "$f"'
+    return None
 
 
 def _hooks(p: dict, root: Path) -> list[dict]:
     out = []
     fmt = p["commands"].get("format", "")
-    hook = next((h for h in _FORMAT_HOOKS if h[0] in fmt), None)
+    hook = _format_hook(fmt, root)
     if hook and "PostToolUse" not in p["hooks"]:
-        run = hook[2] if fmt.startswith("uv ") else hook[2].removeprefix("uv run ")
         shell = (
             "jq -r '.tool_input.file_path // empty' | "
-            f'{{ read -r f; case "$f" in {hook[1]}) {run};; esac; }}'
+            f'{{ read -r f; case "$f" in {hook[1]}) {hook[2]};; esac; }}'
         )
         data = {
             "hooks": {
@@ -561,7 +631,7 @@ def _hooks(p: dict, root: Path) -> list[dict]:
         out.append(
             _settings_suggestion(
                 "hook-format",
-                f"Format files after each edit with {hook[3]}",
+                f"Format files after each edit with {hook[0]}",
                 "A hook runs every time; an instruction is only usually followed.",
                 [f"`{fmt}` is set up here and no hook runs after edits"],
                 "No separate formatting step. Runs a command on your machine after each edit;"
@@ -662,7 +732,7 @@ def _structure(p: dict) -> list[dict]:
                 "Without tests an agent can't tell whether its change works.",
                 [f"{p['source_files']} source files and no test files found"],
                 "Agents can check their own work.",
-                "high",
+                "medium" if "test" in p["commands"] else "high",
                 steps="Start with one test for the most used code, and a single command to run it.",
             )
         )

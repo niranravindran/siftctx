@@ -830,7 +830,7 @@ const INFO = {
   "money-today": ["Today", "Saved since midnight, the same figure the status line shows and the menu bar's menu lists."],
   "money-list": ["List-price value", "Every saved token priced at the full input price, ignoring prompt-cache discounts. Useful for comparing with tools that count this way, but an upper bound, not money taken off your bill."],
   "tool": ["Less tool output", "How much smaller the tool results Siftctx compressed got: command output, file reads, search results, JSON. This is the part Siftctx works on."],
-  "saved": ["Tokens saved", "Tokens removed from requests in this range, and their share of everything your agents sent. Most of a request is the system prompt and your conversation, which Siftctx leaves alone."],
+  "saved": ["Less sent overall", "The share of everything your agents sent in this range that Siftctx removed, with the token count below it. Most of a request is the system prompt and your conversation, which Siftctx leaves alone."],
   "requests": ["Requests", "Requests your agents sent to providers through Siftctx in this range."],
   "results": ["Results compressed", "Tool results that were big enough to compress. Their originals are stored so agents can fetch them back."],
   "context": ["Where your tokens go", "What an average request carried: the agent's own system prompt and tool definitions (sent with every request, and the same each time; anything Siftctx adds is counted under conversation), your conversation as it was sent after compression, and what Siftctx removed. Counted by Siftctx before forwarding; new requests only."],
@@ -1247,13 +1247,15 @@ function render() {
     : emptyNote(shortened ? `None of ${full(shortened)} shortened outputs were fetched back ${word}.`
         : `Nothing to show ${word}. Counting starts with this version.`));
 
+  const focused = document.activeElement && document.activeElement.dataset.request;
   const recent = document.querySelector("#recent .chart-body");
   recent.replaceChildren(d.recent.length
     ? table([["Time"], ["Agent"], ["Model"], ["Before", 1], ["After", 1], ["Saved", 1], ["Saved ($)", 1], ["Results", 1], [""]],
         d.recent.map((r) => [new Date(r.ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }),
           agentName(r.agent), r.model || "–", full(r.before), full(r.after), full(r.before - r.after), r.usd == null ? "–" : usd(r.usd), full(r.items),
-          r.items ? button("Open", "", () => openRequest(r)) : ""]))
+          r.items ? openButton(r) : ""]))
     : noData());
+  if (focused) focusRequest(focused);  // the table was rebuilt under the keyboard focus
 }
 
 // ---------------------------------------------------------------- onboarding
@@ -2042,6 +2044,17 @@ async function originalView(ref) {
     + (full_.end < full_.total ? ` Showing the first ${full(full_.end)} of ${full(full_.total)} characters.` : "")));
   return wrap;
 }
+let openedRequest = "";
+function openButton(r) {
+  const b = button("Open", "", () => { openedRequest = b.dataset.request; openRequest(r); });
+  b.dataset.request = `${r.ts}|${r.log_agent}`;
+  return b;
+}
+function focusRequest(key) {
+  const b = [...document.querySelectorAll("#recent [data-request]")].find((x) => x.dataset.request === key);
+  if (b) b.focus();
+}
+inspector.addEventListener("close", () => { if (openedRequest) focusRequest(openedRequest); openedRequest = ""; });
 async function openRequest(r) {
   openSheet("Shortened in this request", el("p", { class: "meta" }, "Loading…"));
   try {
@@ -2114,13 +2127,17 @@ function openPalette() {
   if (!palette.open) palette.showModal();
   palQ.focus();
 }
-palQ.addEventListener("input", () => { clearTimeout(palTimer); palTimer = setTimeout(palSearch, 150); });
+palQ.addEventListener("input", () => { clearTimeout(palTimer); palTimer = setTimeout(() => { palTimer = 0; palSearch(); }, 150); });
 palQ.addEventListener("keydown", (e) => {
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
     e.preventDefault();
     if (palItems.length) palAt = (palAt + (e.key === "ArrowDown" ? 1 : palItems.length - 1)) % palItems.length;
     palDraw();
-  } else if (e.key === "Enter") { e.preventDefault(); palPick(palAt); }
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    if (palTimer) { clearTimeout(palTimer); palTimer = 0; palSearch(); }  // match what is typed, not the last list
+    palPick(palAt);
+  }
 });
 document.getElementById("search-btn").addEventListener("click", openPalette);
 document.addEventListener("keydown", (e) => {
