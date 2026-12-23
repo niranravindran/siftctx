@@ -636,3 +636,12 @@ def test_older_database_without_deleted_column_still_records(tmp_path):
     store = Store(path)
     assert [r["id"] for r in sessions.recent("app", store=store)] == ["old1"]
     assert store.execute("SELECT deleted FROM sessions") == [(0,)]
+
+
+def test_injected_tags_with_attributes_are_not_typed_text():
+    reminder = '<system-reminder id="ab4d">\nbackground\n</system-reminder>'
+    assert sessions.typed_text(reminder + "\nfix the login bug") == "fix the login bug"
+    assert sessions.typed_text(reminder) == ""
+    assert sessions.typed_text('<task-note kind="x">done</task-note>') == ""
+    # Markup someone typed as part of a request stays.
+    assert sessions.typed_text('why is <a href="/x">this</a> broken') != ""
