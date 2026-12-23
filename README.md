@@ -625,7 +625,7 @@ runs in Docker: `docker compose up` (it's published on `127.0.0.1:8787` only).
 | `siftctx update [--check]` | Update Siftctx the way you installed it |
 | `siftctx doctor` | Check Python, optional extras, the proxy and installed agents |
 | `siftctx perf` | Time Siftctx adds per request (median, p90, p99) |
-| `siftctx bench` | Compression on built-in sample outputs |
+| `siftctx bench` | Compression on built-in sample outputs (`--quality` checks that errors and asked-for facts survive) |
 | `siftctx stats` | Totals as JSON, including estimated dollars saved |
 | `siftctx statusline` | One-line savings summary for status bars |
 | `siftctx search <text>` | Search every stored original |

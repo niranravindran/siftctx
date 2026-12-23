@@ -225,6 +225,47 @@ _CLIENT_SESSION = re.compile(
 )
 
 
+# The folder an agent says it runs in: Claude Code's environment notes, Codex's
+# <environment_context>.
+_WORKDIR = re.compile(
+    r"(?:^|\n)[ \t]*(?:- )?(?:Primary w|W)orking directory: ([^\n]+)|<cwd>([^<\n]+)</cwd>"
+)
+# In a user turn only blocks the agent adds count: a pasted log can hold the same line.
+_SETUP_BLOCK = re.compile(
+    r"<(environment_context|env|system-reminder)>(.*?)</\1>", re.IGNORECASE | re.DOTALL
+)
+
+
+def project_from_request(payload: dict, conv: list) -> str:
+    """The project (folder name) an agent's own setup text names, or "".
+
+    Used when no project header is sent, e.g. IDE extensions. Reads the system
+    prompt and what comes before the agent's first reply or tool call. That part
+    is complete on the first request, so the answer (and anything added to the
+    prompt because of it) stays the same as the conversation grows.
+    """
+    sources = [(payload.get("system"), True), (payload.get("instructions"), True)]
+    for item in conv:
+        role = item.get("role") if isinstance(item, dict) else None
+        if role not in ("user", "system", "developer"):
+            break  # a reply, tool call, tool result or reasoning
+        sources.append((item.get("content"), role != "user"))
+    for source, trusted in sources:
+        if isinstance(source, list):
+            source = "\n".join(
+                p["text"] for p in source if isinstance(p, dict) and isinstance(p.get("text"), str)
+            )
+        if not isinstance(source, str):
+            continue
+        if not trusted:
+            source = "\n".join(m.group(2) for m in _SETUP_BLOCK.finditer(source))
+        m = _WORKDIR.search(source)
+        if m:
+            path = (m.group(1) or m.group(2)).strip()
+            return path.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1]
+    return ""
+
+
 def client_conversation_id(payload: dict) -> str:
     """The conversation id an agent puts in its request, if any.
 

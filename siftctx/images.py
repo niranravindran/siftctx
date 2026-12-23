@@ -61,7 +61,9 @@ def shrink(b64: str, media_type: str, max_edge: int = 1568) -> ImageResult | Non
 
     candidates: list[tuple[bytes, str]] = []
     buf = io.BytesIO()
-    resized.save(buf, format="PNG", optimize=True)
+    # Not optimize=True: it takes 4-6x longer (over half a second for a large
+    # screenshot, while the request waits) for a file only a few percent smaller.
+    resized.save(buf, format="PNG")
     candidates.append((buf.getvalue(), "image/png"))
     if not _has_alpha(resized):
         buf = io.BytesIO()

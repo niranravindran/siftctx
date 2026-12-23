@@ -71,6 +71,7 @@ _STOPWORDS = {
 }
 
 
+@functools.lru_cache(maxsize=256)  # asked again for every tool result in the history
 def query_terms(query: str) -> frozenset[str]:
     words = re.findall(r"[A-Za-z_][A-Za-z0-9_\-]{3,}", query or "")
     return frozenset(w.lower() for w in words if w.lower() not in _STOPWORDS)

@@ -81,6 +81,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="simulate a 30-turn session and compare standard and aggressive mode",
     )
+    bn.add_argument(
+        "--quality",
+        action="store_true",
+        help="check that errors and asked-for facts survive compression",
+    )
 
     dr = sub.add_parser("doctor", help="check your setup")
     dr.add_argument("--port", type=int, default=8787)
@@ -382,6 +387,19 @@ def _cmd_perf(args) -> int:
 def _cmd_bench(args) -> int:
     from siftctx import bench
 
+    if args.quality:
+        quality = bench.run_quality()
+        if args.json:
+            print(json.dumps(quality, indent=2))
+        else:
+            bench.print_quality(quality)
+        lost = any(
+            r["errors_kept"] < r["samples"]
+            or r["asked_kept"] < r["samples"]
+            or r["recoverable"] < r["compressed"]
+            for r in quality
+        )
+        return 1 if lost else 0
     if args.session:
         session = bench.run_session()
         if args.json:

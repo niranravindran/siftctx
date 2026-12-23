@@ -518,6 +518,11 @@
     <div class="chart-body"></div>
   </section>
 
+  <section class="card full" id="fetched">
+    <div class="card-head"><div><h2>Fetched back</h2><p>How often agents asked for more of an output Siftctx shortened. A high share means too much was removed.</p></div></div>
+    <div class="chart-body"></div>
+  </section>
+
   <section class="card full" id="recent">
     <div class="card-head"><div><h2>Recent requests</h2><p>The last 25 requests in this range</p></div></div>
     <div class="chart-body table-wrap"></div>
@@ -1174,6 +1179,14 @@ function render() {
   renderChart("c-agent", (c) => (d.by_agent.length ? barChart(c, d.by_agent, (g) => agentName(g.name)) : null), noData);
   renderChart("c-kind", (c) => (d.by_kind.length ? barChart(c, d.by_kind, (g) => KIND_NAMES[g.name] || g.name) : null), noTool);
   renderChart("c-tool", (c) => (d.by_tool.length ? barChart(c, d.by_tool) : null), noTool);
+
+  const fetched = (d.retrievals || []).filter((r) => r.fetched);
+  const shortened = (d.retrievals || []).reduce((n, r) => n + r.outputs, 0);
+  document.querySelector("#fetched .chart-body").replaceChildren(fetched.length
+    ? table([["Tool"], ["Outputs shortened", 1], ["Fetched back", 1], ["Share", 1]],
+        fetched.slice(0, 10).map((r) => [r.name, full(r.outputs), full(r.fetched), r.percent + "%"]))
+    : emptyNote(shortened ? `None of ${full(shortened)} shortened outputs were fetched back ${word}.`
+        : `Nothing to show ${word}. Counting starts with this version.`));
 
   const recent = document.querySelector("#recent .chart-body");
   recent.replaceChildren(d.recent.length

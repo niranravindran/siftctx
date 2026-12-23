@@ -28,11 +28,17 @@ def _use_embeddings() -> bool:
         return bool(config.current().get("retrieval", "embeddings", False))
 
 
-def retrieve(ref: str, query: str = "", offset: int = 0, store=None) -> str:
-    """Return the original for `ref` (paged by char offset), or only the parts matching `query`."""
-    original = (store or default_store()).get(ref)
+def retrieve(ref: str, query: str = "", offset: int = 0, store=None, by_agent: bool = False) -> str:
+    """Return the original for `ref` (paged by char offset), or only the parts matching `query`.
+
+    `by_agent` counts it in the "Fetched back" statistic (not lookups from the CLI).
+    """
+    store = store or default_store()
+    original = store.get(ref)
     if original is None:
         return f"[siftctx_retrieve] No stored original for ref={ref!r}."
+    if by_agent and offset <= 0:  # later pages of the same original aren't new requests
+        store.log_retrieval(ref.strip())
     if not query.strip():
         offset = max(0, offset)
         chunk = original[offset : offset + MAX_CHARS]
@@ -130,7 +136,7 @@ def run() -> None:
         only the best-matching parts - prefer this. With no query, returns the
         original in pages of 60,000 chars; use offset for later pages.
         """
-        return retrieve(ref, query, offset)
+        return retrieve(ref, query, offset, by_agent=True)
 
     @server.tool()
     def siftctx_search(query: str, limit: int = 5) -> str:

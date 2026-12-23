@@ -6,7 +6,8 @@ import os
 import sys
 
 
-def _color_enabled(stream=sys.stdout) -> bool:
+def _color_enabled(stream=None) -> bool:
+    stream = stream or sys.stdout  # looked up now: stdout can be replaced after import
     if os.environ.get("NO_COLOR") or os.environ.get("TERM") == "dumb":
         return False
     return hasattr(stream, "isatty") and stream.isatty()

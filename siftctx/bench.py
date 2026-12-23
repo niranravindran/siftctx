@@ -629,6 +629,97 @@ def run_session(turns: int = 30) -> list[dict]:
     return out
 
 
+def run_quality(seeds: int = 20) -> list[dict]:
+    """Hide facts at random places in noisy output and check what survives.
+
+    Each output holds an error line and a line about something the user asked,
+    both unique to the seed. "Recoverable" means the full original comes back
+    from the store unchanged. No model is called: this measures what the model
+    is shown, not how well it answers.
+    """
+    import tempfile
+    from pathlib import Path
+
+    from siftctx.store import Store
+
+    makers = {
+        "log": lambda r, i: (
+            f"2026-01-01T00:00:{i % 60:02d}Z INFO worker-{r.randint(1, 9)} ok id={i}"
+        ),
+        "listing": lambda r, i: f"src/pkg{r.randint(1, 40)}/module_{i}.py",
+        "build": lambda r, i: f"[{i}/600] Compiling unit_{r.randint(1, 999)} v1.{i % 9}.0",
+    }
+    out = []
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        store = Store(Path(tmp) / "quality.db")
+        for mode, aggressive in (("standard", False), ("aggressive", True)):
+            for kind, make in makers.items():
+                errors = asked = recovered = compressed = 0
+                for seed in range(seeds):
+                    r = random.Random(f"{kind}-{seed}")
+                    lines = [make(r, i) for i in range(600)]
+                    code = r.randint(10000, 99999)
+                    error = f"ERROR: checksum mismatch in block {code}"
+                    fact = f"quota_limit resolved to {code + 1}"
+                    lines.insert(r.randrange(len(lines)), error)
+                    lines.insert(r.randrange(len(lines)), fact)
+                    text = "\n".join(lines)
+                    msgs = [
+                        {"role": "user", "content": "What is quota_limit set to?"},
+                        {
+                            "role": "assistant",
+                            "content": [
+                                {"type": "tool_use", "id": "t", "name": "Bash", "input": {}}
+                            ],
+                        },
+                        {
+                            "role": "user",
+                            "content": [
+                                {"type": "tool_result", "tool_use_id": "t", "content": text}
+                            ],
+                        },
+                    ]
+                    res = compress(msgs, Settings(aggressive=aggressive), store)
+                    shown = json.dumps(res.messages[2], ensure_ascii=False)
+                    errors += error in shown
+                    asked += fact in shown
+                    if res.items:
+                        compressed += 1
+                        recovered += store.get(res.items[0].ref) == text
+                out.append(
+                    {
+                        "mode": mode,
+                        "output": kind,
+                        "samples": seeds,
+                        "compressed": compressed,
+                        "errors_kept": errors,
+                        "asked_kept": asked,
+                        "recoverable": recovered,
+                    }
+                )
+        for conn in (store._conn, store._read):  # Windows can't delete open files
+            conn.close()
+    return out
+
+
+def print_quality(results: list[dict]) -> None:
+    head = (
+        f"{'Mode':11} {'Output':8} {'Errors kept':>12} {'Asked-for kept':>15} {'Recoverable':>12}"
+    )
+    print(head)
+    print("-" * len(head))
+    for r in results:
+        n = r["samples"]
+        print(
+            f"{r['mode']:11} {r['output']:8} {r['errors_kept']:>9}/{n} {r['asked_kept']:>12}/{n}"
+            f" {r['recoverable']:>9}/{r['compressed']}"
+        )
+    print(
+        "\nSynthetic outputs with one error and one asked-for fact at random places.\n"
+        "Shows what the model is given, not how well it answers."
+    )
+
+
 def print_session(results: list[dict]) -> None:
     n = results[0]["requests"]
     print(f"Synthetic {n}-turn coding session; the whole conversation is resent every turn.\n")

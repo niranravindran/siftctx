@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+### Changes you'll notice
+
+- **See what agents fetch back.** A "Fetched back" card on the dashboard shows,
+  per tool, how often agents asked for more of an output Siftctx shortened.
+  Only the output's id and the time are stored, on your machine.
+- **`siftctx bench --quality`** hides an error and an asked-for fact at random
+  places in synthetic output and checks that both survive, and that the original
+  can be recovered. It needs no API key and doesn't measure how well a model answers.
+- **Projects are recorded for more Claude Code and Codex sessions,** including ones
+  not started with `siftctx wrap`: Siftctx reads the working folder's name from the
+  agent's own setup text. If you've turned on automatic memories or earlier-session
+  lists, those sessions now get the ones for their project.
+
+### Fixes
+
+- A new large screenshot no longer holds up a request for as long:
+  PNGs are saved without the slow extra pass (4–6 times
+  faster on sample screenshots, files a few percent larger).
+- `siftctx setup` could fail if the terminal output had been replaced.
+
 ## 0.7.2 (2026-12-22)
 
 ### Changes you'll notice
