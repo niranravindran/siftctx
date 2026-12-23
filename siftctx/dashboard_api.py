@@ -13,6 +13,7 @@ import os
 import re
 import secrets
 from collections.abc import Callable
+from pathlib import Path
 from urllib.parse import urlparse
 
 from starlette.concurrency import run_in_threadpool
@@ -38,6 +39,13 @@ EDITABLE = [
         bool,
         "Show agents earlier sessions in the project when a new one starts "
         "(sent to that agent's model provider)",
+    ),
+    (
+        "sessions",
+        "after_compaction",
+        bool,
+        "Remind agents of instructions, edits and open errors after they compact a "
+        "conversation (sent to that agent's model provider)",
     ),
     ("compression", "images", bool, "Downscale oversized images"),
     (
@@ -104,6 +112,9 @@ HELP = {
     "only in ~/.siftctx/store.db. Text inside <private> tags is never stored.",
     "inject": "When a new session starts, adds a short list of recent sessions in the same "
     "project. The list is sent to that agent's model provider.",
+    "after_compaction": "When Claude Code or Codex compacts a conversation, adds one note of up "
+    "to about 500 tokens from what was recorded before it. Needs session notes to be on. The "
+    "note is sent to that agent's model provider.",
     "images": "Shrinks screenshots and images that are larger than the model can use.",
     "aggressive": "Also compresses older tool results and older file reads; the latest 8 stay "
     "untouched. Saves more, but agents may fetch details back with siftctx_retrieve more often.",
@@ -273,8 +284,15 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
     async def get_sessions(request: Request) -> Response:
         if not _host_ok(request):
             return _forbidden()
-        q = request.query_params.get("q", "")
-        rows = sessions.search(q, None, 100) if q.strip() else sessions.recent(None, 100)
+        params = request.query_params
+        rows = await run_in_threadpool(
+            sessions.find,
+            params.get("q", ""),
+            params.get("file", ""),
+            params.get("error", ""),
+            None,
+            100,
+        )
         out = [
             {
                 "id": r["id"],
@@ -286,6 +304,7 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
                 "turns": r["note"]["turns"],
                 "edited": len(r["note"]["edited"]),
                 "errors": len(r["note"]["errors"]),
+                "matches": [{"kind": k, "text": t} for k, t in r["matches"]],
                 "text": sessions.render(r),
             }
             for r in rows
@@ -307,23 +326,29 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
     async def get_corrections(request: Request) -> Response:
         if not _host_ok(request):
             return _forbidden()
-        return JSONResponse({"corrections": learn.pending(None)})
+        shown = learn.patterns(None)
+        everything = len(learn.pending(None, noise=True))
+        return JSONResponse(
+            {"corrections": shown, "hidden": everything - sum(len(g["ids"]) for g in shown)}
+        )
 
     async def act_correction(request: Request) -> Response:
         if not _write_ok(request):
             return _forbidden()
         cid = int(request.path_params["cid"])
         action = (await request.json()).get("action")
-        rows = [r for r in learn.pending(None) if r["id"] == cid]
+        rows = [r for r in learn.pending(None, noise=True) if r["id"] == cid]
         if not rows:
             return JSONResponse({"error": "not found"}, status_code=404)
+        # A listed correction stands for its near-duplicates: settle them together.
+        ids = next((g["ids"] for g in learn.patterns(None) if cid in g["ids"]), [cid])
         if action == "memory":
             memory.add(
                 rows[0]["text"], project=rows[0]["project"], kind="preference", agent="learn"
             )
-            learn.set_status([cid], "applied")
+            learn.set_status(ids, "applied")
         elif action == "dismiss":
-            learn.set_status([cid], "dismissed")
+            learn.set_status(ids, "dismissed")
         else:
             return JSONResponse({"error": "action must be memory or dismiss"}, status_code=400)
         return JSONResponse({"ok": True})
@@ -517,6 +542,75 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
             }
         )
 
+    async def get_request_items(request: Request) -> Response:
+        if not _host_ok(request):
+            return _forbidden()
+        from siftctx.store import default_store
+
+        try:
+            ts = float(request.query_params.get("ts", ""))
+        except ValueError:
+            return JSONResponse({"error": "expected ts"}, status_code=400)
+        agent = request.query_params.get("agent", "")
+        items = await run_in_threadpool((store or default_store()).request_items, ts, agent)
+        return JSONResponse({"items": items})
+
+    async def preview_original(request: Request) -> Response:
+        """What today's settings make of a stored original (tool output, so it needs
+        the page token). The version an agent saw also depended on its question."""
+        if not _write_ok(request):
+            return _forbidden()
+        from siftctx.store import default_store
+
+        ref = request.path_params["ref"]
+        if not REF.fullmatch(ref):
+            return JSONResponse({"error": "not a ref"}, status_code=400)
+        original = await run_in_threadpool((store or default_store()).get, ref)
+        if original is None:
+            return JSONResponse({"found": False, "text": ""})
+
+        def shorten() -> str:
+            from dataclasses import replace
+
+            from siftctx.pipeline import compress
+
+            settings = replace(Settings.from_config(config.current()), reversible=False)
+            msgs = [{"role": "tool", "tool_call_id": "p", "content": original}]
+            return compress(msgs, settings).messages[0]["content"]
+
+        text = await run_in_threadpool(shorten)
+        return JSONResponse({"found": True, "text": text[:PAGE_CHARS], "same": text == original})
+
+    async def get_advice(request: Request) -> Response:
+        # Reads a folder of the caller's choice, so it needs the page's token
+        # even though nothing is written.
+        if not _write_ok(request):
+            return _forbidden()
+        from siftctx import advise
+        from siftctx.store import default_store
+
+        try:
+            data = await request.json()
+        except ValueError:
+            data = None
+        path = data.get("path") if isinstance(data, dict) else None
+        if not isinstance(path, str) or not path.strip():
+            return JSONResponse({"error": "expected path"}, status_code=400)
+        try:
+            folder = Path(path.strip()).expanduser()
+        except RuntimeError:  # ~someone who doesn't exist
+            return JSONResponse({"error": "No such user folder."}, status_code=400)
+        if not folder.is_absolute():
+            return JSONResponse({"error": "Enter the full path of the folder."}, status_code=400)
+        try:
+            result = await run_in_threadpool(advise.advise, folder, store)
+        except (ValueError, OSError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse(
+            result
+            | {"savings": (store or default_store()).project_totals(result["project"]["name"])}
+        )
+
     async def get_editors(request: Request) -> Response:
         if not _host_ok(request):
             return _forbidden()
@@ -548,6 +642,9 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
 
     return [
         Route("/siftctx/api/doctor", get_doctor, methods=["GET"]),
+        Route("/siftctx/api/request-items", get_request_items, methods=["GET"]),
+        Route("/siftctx/api/originals/{ref}/preview", preview_original, methods=["GET"]),
+        Route("/siftctx/api/advise", get_advice, methods=["POST"]),
         Route("/siftctx/api/editors", get_editors, methods=["GET"]),
         Route("/siftctx/api/originals", search_originals, methods=["GET"]),
         Route("/siftctx/api/originals/{ref}", get_original, methods=["GET"]),

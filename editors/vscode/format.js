@@ -93,9 +93,11 @@ function alertLine(a) {
   if (!a) return "";
   const win = String(a.window || "").trim();
   const name = win ? win.charAt(0).toUpperCase() + win.slice(1).toLowerCase() : "Usage";
-  return a.level === "limit"
-    ? `${name} limit reached`
-    : `${name} limit ${Math.round((a.used || 0) * 100)}% used`;
+  if (a.level === "limit") return `${name} limit reached`;
+  const end = a.runs_out
+    ? `, runs out about ${new Date(a.runs_out * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}`
+    : "";
+  return `${name} limit ${Math.round((a.used || 0) * 100)}% used${end}`;
 }
 
 // Muted text: VS Code keeps a <span> with a theme colour variable in hovers.

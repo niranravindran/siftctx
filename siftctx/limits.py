@@ -18,6 +18,7 @@ import time
 
 PREFIX = "anthropic-ratelimit-unified-"
 WINDOWS = (("5h", "5-hour"), ("7d", "Weekly"))
+_LENGTH = {"5h": 5 * 3600, "7d": 7 * 86400}  # seconds
 
 _lock = threading.Lock()
 _latest: dict[str, dict] | None = None
@@ -113,6 +114,20 @@ def _save(data: dict) -> None:
         pass  # only a cache for the dashboard
 
 
+def runs_out(window: dict, seen: float) -> float | None:
+    """When a limit would be used up at the window's average pace so far, or None
+    if that is after it resets, or too early in the window to say."""
+    used, reset = float(window.get("used") or 0), window.get("reset")
+    length = _LENGTH.get(window.get("key", ""))
+    if not reset or not length or not 0.1 <= used < 1:
+        return None
+    elapsed = seen - (reset - length)
+    if elapsed < length * 0.05:
+        return None
+    end = seen + (1 - used) * elapsed / used
+    return end if end < reset else None
+
+
 def latest(label: str, now: float | None = None) -> dict | None:
     """The last limits seen for an account; windows past their reset read as unused.
 
@@ -130,6 +145,9 @@ def latest(label: str, now: float | None = None) -> dict | None:
         if w.get("reset") and w["reset"] <= now:
             w.update(used=0.0, status="allowed", reset=None, expired=True)
             expired.add(w["key"])
+        else:
+            end = runs_out(w, item.get("seen") or now)
+            w["runs_out"] = end if end and end > now else None  # old figures can be overtaken
     claim = {"five_hour": "5h", "seven_day": "7d"}.get(item.get("claim", ""))
     if item.get("status") == "rejected" and claim and claim in expired:
         item["status"] = "allowed"
@@ -183,6 +201,7 @@ def alerts(now: float | None = None) -> list[dict]:
                     "window": w.get("label", w.get("key", "")),
                     "used": round(used, 3),
                     "reset": w.get("reset"),
+                    "runs_out": w.get("runs_out"),
                     "level": level,
                     "key": f"{label}|{w.get('key')}|{int(w.get('reset') or 0)}|{level}",
                 }
@@ -202,5 +221,8 @@ def alert_text(a: dict) -> tuple[str, str]:
         body = f"Switch to another account from the Siftctx dashboard.{when}"
     else:
         title = f"{a['account']}: {pct}% of the {a['window'].lower()} limit used"
+        if a.get("runs_out"):
+            at = time.strftime("%a %H:%M", time.localtime(a["runs_out"]))
+            when = f" At this pace it runs out {at}.{when}"
         body = f"You can switch accounts from the Siftctx dashboard.{when}"
     return title, body

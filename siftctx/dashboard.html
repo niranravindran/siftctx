@@ -309,6 +309,30 @@
   .cmd button:hover { background: var(--accent); color: #fff; }
 
   /* ---- help drawer ---- */
+  .icon-btn { white-space: nowrap; flex-shrink: 0; }
+  #advise-form #advise-path { flex: 1 1 260px; min-width: 0; }
+  details.more { margin-top: 14px; }
+  details.more > summary { cursor: pointer; font-weight: 600; padding: 12px 4px; }
+  details.more > summary span { color: var(--ink-3); font-weight: 400; font-size: 13px; margin-left: 6px; }
+  dialog.sheet { width: min(760px, calc(100vw - 32px)); max-height: 84vh; padding: 0; border: 1px solid var(--border);
+    border-radius: 16px; background: var(--surface); color: var(--ink); overflow: auto; }
+  dialog.sheet::backdrop { background: rgba(8, 10, 14, .45); }
+  dialog.sheet > header { position: sticky; top: 0; background: var(--surface); display: flex; gap: 12px; align-items: center;
+    justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+  dialog.sheet > header h2 { font-size: 15px; margin: 0; }
+  dialog.sheet .sheet-body { padding: 8px 20px 20px; }
+  dialog.sheet .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  dialog.sheet .cols > div { min-width: 0; }
+  dialog.sheet .cols pre { max-height: 46vh; overflow: auto; }
+  @media (max-width: 700px) { dialog.sheet .cols { grid-template-columns: 1fr; } }
+  #palette { margin-top: 12vh; width: min(560px, calc(100vw - 32px)); }
+  #palette input { width: 100%; box-sizing: border-box; border: 0; border-bottom: 1px solid var(--border); background: transparent;
+    color: var(--ink); font: inherit; font-size: 15px; padding: 16px 20px; }
+  #palette [role="option"] { padding: 9px 20px; cursor: pointer; display: flex; justify-content: space-between; gap: 12px; }
+  #palette [role="option"] span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #palette [role="option"] span:last-child { color: var(--ink-3); font-size: 12px; flex-shrink: 0; }
+  #palette [aria-selected="true"] { background: var(--accent-wash); }
+  #palette .meta { padding: 10px 20px; color: var(--ink-3); font-size: 12px; }
   #scrim { position: fixed; inset: 0; background: rgba(8, 10, 14, .35); z-index: 40; opacity: 0; pointer-events: none; transition: opacity .2s; }
   #scrim.open { opacity: 1; pointer-events: auto; }
   #help { position: fixed; top: 0; right: 0; bottom: 0; width: min(460px, 100vw); z-index: 45; background: var(--surface);
@@ -345,6 +369,7 @@
   .brand svg { width: 28px; height: 28px; border-radius: 8px; box-shadow: 0 4px 12px -4px rgba(79, 70, 229, .55); }
   nav.tabs { border-radius: 999px; padding: 3px; }
   nav.tabs a { border-radius: 999px; padding: 6px 14px; }
+  @media (min-width: 900px) and (max-width: 1240px) { nav.tabs a { padding: 6px 9px; } }
   nav.tabs a[aria-current="page"] { color: #fff; background: linear-gradient(180deg, #6366f1, #4f46e5);
     box-shadow: 0 4px 12px -6px rgba(79, 70, 229, .7); }
   nav.tabs a[aria-current="page"] .count { background: #fff; color: #4f46e5; }
@@ -383,6 +408,7 @@
     </div>
     <nav class="tabs" aria-label="Sections">
       <a href="#savings" data-nav="savings">Savings</a>
+      <a href="#project" data-nav="project">Project</a>
       <a href="#sessions" data-nav="sessions">Sessions</a>
       <a href="#memory" data-nav="memory">Memory</a>
       <a href="#learned" data-nav="learned">Learned<span class="count" id="learned-count" hidden></span></a>
@@ -391,6 +417,7 @@
     </nav>
     <div class="top-right">
       <span class="status" title="Siftctx proxy status"><span class="dot" id="dot"></span><span id="status">Connecting…</span></span>
+      <button class="icon-btn" id="search-btn" type="button" aria-haspopup="dialog" title="Search (⌘K or Ctrl K)" aria-label="Search"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2 17 17"/></svg></button>
       <button class="icon-btn" id="help-btn" type="button" aria-haspopup="dialog" aria-controls="help" title="Help and guide (?)">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M7.8 7.8a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .8-1 1.5v.4" stroke-linecap="round"/><circle cx="10" cy="14.2" r=".6" fill="currentColor"/></svg>
         <span>Guide</span>
@@ -456,7 +483,7 @@
   <section class="tiles">
     <div class="card tile accent"><div class="label">Less tool output <button class="info" type="button" data-info="tool">i</button></div>
       <div class="value" id="tool-pct">–</div><div class="hint" id="tool-sub">&nbsp;</div></div>
-    <div class="card tile"><div class="label">Tokens saved <button class="info" type="button" data-info="saved">i</button></div>
+    <div class="card tile"><div class="label">Less sent overall <button class="info" type="button" data-info="saved">i</button></div>
       <div class="value" id="saved">–</div><div class="hint" id="saved-sub">&nbsp;</div></div>
     <div class="card tile"><div class="label">Requests <button class="info" type="button" data-info="requests">i</button></div>
       <div class="value" id="requests">–</div><div class="hint" id="after">&nbsp;</div></div>
@@ -464,6 +491,14 @@
       <div class="value" id="results">–</div><div class="hint" id="originals">&nbsp;</div></div>
     <div class="card tile"><div class="label">Time added <button class="info" type="button" data-info="latency">i</button></div>
       <div class="value" id="latency">–</div><div class="hint">median per request</div></div>
+  </section>
+
+  <section class="card full chart" id="c-time">
+    <div class="card-head">
+      <div><h2>Tokens saved over time</h2><p id="time-sub">&nbsp;</p></div>
+      <button class="toggle" data-table="c-time">Show table</button>
+    </div>
+    <div class="chart-body"></div>
   </section>
 
   <section class="card full" id="ctx-card">
@@ -485,14 +520,8 @@
     </div>
   </section>
 
-  <section class="card full chart" id="c-time">
-    <div class="card-head">
-      <div><h2>Tokens saved over time</h2><p id="time-sub">&nbsp;</p></div>
-      <button class="toggle" data-table="c-time">Show table</button>
-    </div>
-    <div class="chart-body"></div>
-  </section>
-
+  <details class="more" id="breakdowns">
+    <summary>Breakdowns <span>by agent, content type and tool, and what was fetched back</span></summary>
   <div class="grid2">
     <section class="card chart" id="c-agent">
       <div class="card-head">
@@ -522,14 +551,27 @@
     <div class="card-head"><div><h2>Fetched back</h2><p>How often agents asked for more of an output Siftctx shortened. A high share means too much was removed.</p></div></div>
     <div class="chart-body"></div>
   </section>
+  </details>
 
   <section class="card full" id="recent">
-    <div class="card-head"><div><h2>Recent requests</h2><p>The last 25 requests in this range</p></div></div>
+    <div class="card-head"><div><h2>Recent requests</h2><p>The last 25 requests in this range. Open one to see what was shortened.</p></div></div>
     <div class="chart-body table-wrap"></div>
   </section>
 </div>
 
 <!-- ================================================================ Sessions -->
+<div data-tab="project" hidden>
+  <section class="card full">
+    <div class="card-head"><div><h2>Project advisor</h2><p>Suggests skills, agents, hooks and fixes from a project's files and your recorded sessions in it. It runs on this machine, calls no model and changes nothing.</p></div></div>
+    <form class="form-row" id="advise-form">
+      <input type="text" id="advise-path" list="advise-paths" aria-label="Project folder" placeholder="Full path of a project folder" autocomplete="off" spellcheck="false" required>
+      <datalist id="advise-paths"></datalist>
+      <button class="btn" type="submit" id="advise-go">Check project</button>
+    </form>
+    <p class="meta" id="advise-status" role="status"></p>
+  </section>
+  <div id="advise-out"></div>
+</div>
 <div data-tab="sessions" hidden>
   <div class="callout">
     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 9v5M10 6.2v.1" stroke-linecap="round"/></svg>
@@ -551,7 +593,11 @@
   <section class="card">
     <div class="card-head">
       <div><h2>Sessions</h2><p id="ses-sub">&nbsp;</p></div>
-      <input type="search" id="ses-search" placeholder="Search sessions" aria-label="Search sessions">
+      <div class="form-row">
+        <input type="search" id="ses-search" placeholder="Search sessions" aria-label="Search sessions">
+        <input type="search" id="ses-file" placeholder="File" aria-label="Filter by file">
+        <input type="search" id="ses-error" placeholder="Error text" aria-label="Filter by error text">
+      </div>
     </div>
     <div class="list" id="ses-list"></div>
   </section>
@@ -597,7 +643,7 @@
       Keep the ones that should always apply and every agent will follow them. To add them to a project's
       instructions file instead, run <span class="cmd" data-cmd="siftctx learn --apply CLAUDE.md"></span></p></div>
   </div>
-  <section class="card"><div class="list" id="learned-list"></div></section>
+  <section class="card"><div class="list" id="learned-list"></div><p class="hint" id="learned-hidden"></p></section>
 </div>
 
 <!-- ================================================================ Accounts -->
@@ -754,10 +800,19 @@
       restarts the background proxy and tray.</p>
 
     <h3>Keyboard</h3>
-    <dd><kbd>?</kbd> guide · <kbd>1</kbd>–<kbd>6</kbd> switch tabs · <kbd>Esc</kbd> close</dd>
+    <dd><kbd>⌘K</kbd> or <kbd>Ctrl K</kbd> search · <kbd>?</kbd> guide · <kbd>1</kbd>–<kbd>7</kbd> switch tabs · <kbd>Esc</kbd> close</dd>
   </div>
 </aside>
 
+<dialog class="sheet" id="inspector" aria-labelledby="inspector-title">
+  <header><h2 id="inspector-title">Request</h2><button class="btn small" type="button" id="inspector-close">Close</button></header>
+  <div class="sheet-body" id="inspector-body"></div>
+</dialog>
+<dialog class="sheet" id="palette" aria-label="Search the dashboard">
+  <input type="text" id="palette-q" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-label="Search tabs, settings, sessions and stored outputs" placeholder="Search tabs, settings, sessions and stored outputs" autocomplete="off" spellcheck="false">
+  <div id="palette-list" role="listbox" aria-label="Results"></div>
+  <div class="meta" id="palette-note" role="status"></div>
+</dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="tip" role="tooltip"></div>
 
@@ -766,7 +821,7 @@
 const SVG = "http://www.w3.org/2000/svg";
 const state = { range: "today", data: null, tables: new Set(), everUsed: null, settings: null };
 const TOKEN = "__SIFTCTX_TOKEN__";
-const TABS = ["savings", "sessions", "memory", "learned", "accounts", "settings"];
+const TABS = ["savings", "project", "sessions", "memory", "learned", "accounts", "settings"];
 
 // Explanations for every figure; shown by the (i) buttons and in the guide.
 const INFO = {
@@ -775,7 +830,7 @@ const INFO = {
   "money-today": ["Today", "Saved since midnight, the same figure the status line shows and the menu bar's menu lists."],
   "money-list": ["List-price value", "Every saved token priced at the full input price, ignoring prompt-cache discounts. Useful for comparing with tools that count this way, but an upper bound, not money taken off your bill."],
   "tool": ["Less tool output", "How much smaller the tool results Siftctx compressed got: command output, file reads, search results, JSON. This is the part Siftctx works on."],
-  "saved": ["Tokens saved", "Tokens removed from requests in this range, and their share of everything your agents sent. Most of a request is the system prompt and your conversation, which Siftctx leaves alone."],
+  "saved": ["Less sent overall", "The share of everything your agents sent in this range that Siftctx removed, with the token count below it. Most of a request is the system prompt and your conversation, which Siftctx leaves alone."],
   "requests": ["Requests", "Requests your agents sent to providers through Siftctx in this range."],
   "results": ["Results compressed", "Tool results that were big enough to compress. Their originals are stored so agents can fetch them back."],
   "context": ["Where your tokens go", "What an average request carried: the agent's own system prompt and tool definitions (sent with every request, and the same each time; anything Siftctx adds is counted under conversation), your conversation as it was sent after compression, and what Siftctx removed. Counted by Siftctx before forwarding; new requests only."],
@@ -954,7 +1009,11 @@ function table(headers, rows) {
   const tb = el("tbody");
   rows.forEach((r) => {
     const tr = el("tr");
-    r.forEach((c, i) => tr.append(el("td", headers[i][1] ? { class: "num" } : {}, c)));
+    r.forEach((c, i) => {
+      const td = el("td", headers[i][1] ? { class: "num" } : {});
+      td.append(c);  // text, or a button
+      tr.append(td);
+    });
     tb.append(tr);
   });
   t.append(tb);
@@ -1103,7 +1162,7 @@ function renderAlerts(alerts) {
     { weekday: "short", hour: "2-digit", minute: "2-digit" }) + ". " : "";
   const more = alerts.length > 1 ? ` ${alerts.length - 1} more in Accounts.` : "";
   document.getElementById("limit-alert-sub").textContent =
-    reset + "Switch to another account to keep working." + more;
+    (a.level === "limit" ? "" : runsOutText(a.runs_out)) + reset + "Switch to another account to keep working." + more;
 }
 
 const CTX_PARTS = [
@@ -1159,9 +1218,9 @@ function render() {
   document.getElementById("tool-pct").textContent = s.tool_tokens_before ? Math.round(s.tool_percent_saved) + "%" : "–";
   document.getElementById("tool-sub").textContent = s.tool_tokens_before
     ? `${compact(s.tool_tokens_before)} → ${compact(s.tool_tokens_after)} tokens` : `nothing compressed ${word}`;
-  document.getElementById("saved").textContent = compact(s.tokens_saved);
+  document.getElementById("saved").textContent = s.tokens_before ? s.percent_saved + "%" : "–";
   document.getElementById("saved-sub").textContent = s.tokens_before
-    ? `${s.percent_saved}% of ${compact(s.tokens_before)} sent` : `no requests ${word}`;
+    ? `${compact(s.tokens_saved)} of ${compact(s.tokens_before)} tokens` : `no requests ${word}`;
   document.getElementById("requests").textContent = compact(s.requests);
   document.getElementById("after").textContent = s.requests ? `${compact(s.tokens_after)} tokens sent` : " ";
   document.getElementById("results").textContent = compact(s.results_compressed);
@@ -1188,12 +1247,15 @@ function render() {
     : emptyNote(shortened ? `None of ${full(shortened)} shortened outputs were fetched back ${word}.`
         : `Nothing to show ${word}. Counting starts with this version.`));
 
+  const focused = document.activeElement && document.activeElement.dataset.request;
   const recent = document.querySelector("#recent .chart-body");
   recent.replaceChildren(d.recent.length
-    ? table([["Time"], ["Agent"], ["Model"], ["Before", 1], ["After", 1], ["Saved", 1], ["Saved ($)", 1], ["Results", 1]],
+    ? table([["Time"], ["Agent"], ["Model"], ["Before", 1], ["After", 1], ["Saved", 1], ["Saved ($)", 1], ["Results", 1], [""]],
         d.recent.map((r) => [new Date(r.ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" }),
-          agentName(r.agent), r.model || "–", full(r.before), full(r.after), full(r.before - r.after), r.usd == null ? "–" : usd(r.usd), full(r.items)]))
+          agentName(r.agent), r.model || "–", full(r.before), full(r.after), full(r.before - r.after), r.usd == null ? "–" : usd(r.usd), full(r.items),
+          r.items ? openButton(r) : ""]))
     : noData());
+  if (focused) focusRequest(focused);  // the table was rebuilt under the keyboard focus
 }
 
 // ---------------------------------------------------------------- onboarding
@@ -1332,9 +1394,9 @@ scrim.addEventListener("click", closeHelp);
 document.getElementById("help-terms").append(...Object.values(INFO).flatMap(([t, x]) => [el("dt", {}, t), el("dd", {}, x)]));
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { if (help.classList.contains("open")) closeHelp(); hideTip(); return; }
-  if (e.target.closest("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest("input, textarea, select, dialog") || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "?") { e.preventDefault(); help.classList.contains("open") ? closeHelp() : openHelp(); }
-  else if (/^[1-6]$/.test(e.key) && !help.classList.contains("open")) location.hash = "#" + TABS[Number(e.key) - 1];
+  else if (/^[1-7]$/.test(e.key) && !help.classList.contains("open")) location.hash = "#" + TABS[Number(e.key) - 1];
 });
 
 // ---------------------------------------------------------------- management tabs
@@ -1404,7 +1466,9 @@ document.getElementById("mem-form").addEventListener("submit", async (e) => {
 async function loadLearned() {
   const list = document.getElementById("learned-list");
   try {
-    const { corrections } = await api("/siftctx/api/corrections");
+    const { corrections, hidden } = await api("/siftctx/api/corrections");
+    document.getElementById("learned-hidden").textContent = hidden
+      ? `${full(hidden)} more don't look typed by you and are hidden. See them with: siftctx learn --show-hidden` : "";
     const count = document.getElementById("learned-count");
     count.hidden = !corrections.length;
     count.textContent = corrections.length;
@@ -1418,6 +1482,8 @@ async function loadLearned() {
       body.append(el("div", { class: "text" }, c.text));
       body.append(el("div", { class: "meta" },
         `${c.count > 1 ? `Said ${c.count} times · ` : ""}${c.project || "no project"} · ${c.agent || "agent"} · ${ago(c.last_seen)}`));
+      const others = (c.variants || []).filter((v) => v !== c.text);
+      if (others.length) body.append(el("div", { class: "meta" }, "Also said as: " + others.slice(0, 3).join(" · ")));
       const actions = el("div", { class: "actions" });
       const act = (action, msg) => async () => {
         await api(`/siftctx/api/corrections/${c.id}`, { method: "POST", body: JSON.stringify({ action }) });
@@ -1480,6 +1546,9 @@ function resetText(ts) {
   const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   return d - Date.now() < 86400000 ? `resets ${time}` : `resets ${d.toLocaleDateString([], { weekday: "short" })} ${time}`;
 }
+function runsOutText(ts) {
+  return ts ? "At this pace it runs out about " + new Date(ts * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) + ". " : "";
+}
 function limitsBlock(lim, agent) {
   if (agent !== "claude") return null;
   if (!lim || !lim.windows || !lim.windows.length)
@@ -1496,6 +1565,7 @@ function limitsBlock(lim, agent) {
     fill.style.width = Math.max(pct, 2) + "%";
     bar.append(fill);
     cell.append(head, bar, el("div", { class: "meta" }, `${pct}% used${w.reset ? " · " + resetText(w.reset) : ""}`));
+    if (w.runs_out) cell.append(el("div", { class: "meta" }, runsOutText(w.runs_out).trim()));
     grid.append(cell);
   }
   const note = el("div", { class: "meta" }, `Limits as of ${ago(lim.seen)}, from Claude's own replies.`);
@@ -1795,10 +1865,15 @@ document.getElementById("set-advanced").checked = localStorage.getItem("siftctx-
 // Sessions
 let sesTimer;
 async function loadSessions() {
-  const q = document.getElementById("ses-search").value.trim();
+  const filters = new URLSearchParams();
+  for (const [key, id] of [["q", "ses-search"], ["file", "ses-file"], ["error", "ses-error"]]) {
+    const v = document.getElementById(id).value.trim();
+    if (v) filters.set(key, v);
+  }
+  const q = filters.toString();
   const list = document.getElementById("ses-list");
   try {
-    const d = await api(`/siftctx/api/sessions${q ? "?q=" + encodeURIComponent(q) : ""}`);
+    const d = await api(`/siftctx/api/sessions${q ? "?" + q : ""}`);
     document.getElementById("ses-off").hidden = d.recording;
     document.getElementById("ses-sub").textContent = d.sessions.length
       ? `${d.sessions.length} ${q ? "matching" : "recorded"}${d.recording && !d.injecting ? " · not shown to agents automatically" : ""}`
@@ -1817,6 +1892,7 @@ async function loadSessions() {
       if (s.errors) bits.push(`${s.errors} error line${s.errors === 1 ? "" : "s"}`);
       bits.push(ago(s.updated));
       body.append(el("div", { class: "meta" }, bits.join(" · ")));
+      for (const m of (s.matches || []).slice(0, 3)) body.append(el("div", { class: "meta" }, `Matched ${m.kind}: ${m.text}`));
       const note = el("pre", { class: "note-text", hidden: "" }, s.text);
       body.append(note);
       const actions = el("div", { class: "actions" });
@@ -1835,7 +1911,7 @@ async function loadSessions() {
     }));
   } catch (e) { list.replaceChildren(emptyNote("Couldn't load sessions: " + e.message)); }
 }
-document.getElementById("ses-search").addEventListener("input", () => {
+for (const id of ["ses-search", "ses-file", "ses-error"]) document.getElementById(id).addEventListener("input", () => {
   clearTimeout(sesTimer); sesTimer = setTimeout(loadSessions, 200);
 });
 document.getElementById("ses-enable").addEventListener("click", async () => {
@@ -1947,7 +2023,221 @@ document.getElementById("health-run").addEventListener("click", async (e) => {
 });
 
 // Tabs
-const LOADERS = { memory: loadMemories, sessions: loadSessions, learned: loadLearned, accounts: loadAccounts, settings: loadSettings };
+const LOADERS = { project: renderProject, memory: loadMemories, sessions: loadSessions, learned: loadLearned, accounts: loadAccounts, settings: loadSettings };
+// ---------------------------------------------------------------- request inspector
+const inspector = document.getElementById("inspector"), inspectorBody = document.getElementById("inspector-body");
+document.getElementById("inspector-close").addEventListener("click", () => inspector.close());
+function openSheet(title, ...nodes) {
+  document.getElementById("inspector-title").textContent = title;
+  inspectorBody.replaceChildren(...nodes);
+  if (!inspector.open) inspector.showModal();
+}
+async function originalView(ref) {
+  const [full_, short] = await Promise.all([
+    api(`/siftctx/api/originals/${ref}`), api(`/siftctx/api/originals/${ref}/preview`)]);
+  if (!full_.found) return emptyNote("The original is no longer stored.");
+  const wrap = el("div");
+  const cols = el("div", { class: "cols" });
+  const pane = (title, text) => { const d = el("div"); d.append(el("h3", {}, title), el("pre", { class: "note-text", tabindex: "0" }, text)); return d; };
+  cols.append(pane("Original", full_.text), pane("Shortened (today's settings)", short.same ? "Left as it is." : short.text));
+  wrap.append(cols, el("p", { class: "meta" }, "The version the agent saw may differ: lines matching its question are kept too."
+    + (full_.end < full_.total ? ` Showing the first ${full(full_.end)} of ${full(full_.total)} characters.` : "")));
+  return wrap;
+}
+let openedRequest = "";
+function openButton(r) {
+  const b = button("Open", "", () => { openedRequest = b.dataset.request; openRequest(r); });
+  b.dataset.request = `${r.ts}|${r.log_agent}`;
+  return b;
+}
+function focusRequest(key) {
+  const b = [...document.querySelectorAll("#recent [data-request]")].find((x) => x.dataset.request === key);
+  if (b) b.focus();
+}
+inspector.addEventListener("close", () => { if (openedRequest) focusRequest(openedRequest); openedRequest = ""; });
+async function openRequest(r) {
+  openSheet("Shortened in this request", el("p", { class: "meta" }, "Loading…"));
+  try {
+    const { items } = await api(`/siftctx/api/request-items?ts=${encodeURIComponent(r.ts)}&agent=${encodeURIComponent(r.log_agent || "")}`);
+    const rows = items.map((it) => {
+      const row = el("div", { class: "item" }), body = el("div", { class: "body" }), slot = el("div");
+      body.append(el("div", { class: "text" }, it.tool), el("div", { class: "meta" },
+        `${KIND_NAMES[it.kind] || it.kind} · ${full(it.before)} → ${full(it.after)} tokens`), slot);
+      row.append(body);
+      if (it.ref) {
+        const actions = el("div", { class: "actions" });
+        const b = button("Compare", "", async () => {
+          if (slot.firstChild) { slot.replaceChildren(); b.textContent = "Compare"; return; }
+          b.disabled = true;
+          try { slot.replaceChildren(await originalView(it.ref)); b.textContent = "Hide"; } catch (e) { slot.replaceChildren(emptyNote(e.message)); }
+          b.disabled = false;
+        });
+        actions.append(b); row.append(actions);
+      }
+      return row;
+    });
+    openSheet("Shortened in this request", el("p", { class: "meta" },
+      `${full(items.length)} results, including ones from earlier turns that are sent again with every request.`),
+      ...(rows.length ? rows : [emptyNote("No details were recorded for this request.")]));
+  } catch (e) { openSheet("Shortened in this request", emptyNote(e.message)); }
+}
+
+// ---------------------------------------------------------------- search palette
+const palette = document.getElementById("palette"), palQ = document.getElementById("palette-q");
+const palList = document.getElementById("palette-list"), palNote = document.getElementById("palette-note");
+let palItems = [], palAt = 0, palTimer, palRun = 0;
+function palDraw() {
+  palList.replaceChildren(...palItems.map((it, i) => {
+    const o = el("div", { role: "option", id: "pal-" + i, "aria-selected": String(i === palAt) });
+    o.append(el("span", {}, it.name), el("span", {}, it.type));
+    o.addEventListener("click", () => palPick(i));
+    return o;
+  }));
+  if (palItems.length) palQ.setAttribute("aria-activedescendant", "pal-" + palAt); else palQ.removeAttribute("aria-activedescendant");
+  const on = document.getElementById("pal-" + palAt);
+  if (on) on.scrollIntoView({ block: "nearest" });
+}
+function palPick(i) { const it = palItems[i]; if (it) { palette.close(); it.go(); } }
+function goSearch(tab, inputId, text) {
+  document.getElementById(inputId).value = text;
+  if (tab === "sessions") for (const id of ["ses-file", "ses-error"]) document.getElementById(id).value = "";
+  if (location.hash === "#" + tab) showTab(); else location.hash = "#" + tab;
+}
+async function palSearch() {
+  const q = palQ.value.trim(), low = q.toLowerCase(), run = ++palRun;
+  palItems = TABS.filter((t) => t.includes(low)).map((t) => ({ name: t[0].toUpperCase() + t.slice(1), type: "Tab", go: () => { location.hash = "#" + t; } }));
+  palAt = 0;
+  if (q) palItems.push(...((state.settings && state.settings.settings) || []).filter((s) => `${s.label} ${s.key}`.toLowerCase().includes(low)).slice(0, 5)
+    .map((s) => ({ name: s.label, type: "Setting", go: () => goSearch("settings", "set-search", s.label) })));
+  palDraw();
+  palNote.textContent = q.length < 3 ? "Type three letters or more to search sessions and stored outputs too." : "Searching…";
+  if (q.length < 3) return;
+  const [ses, orig] = await Promise.allSettled([api("/siftctx/api/sessions?q=" + encodeURIComponent(q)), api("/siftctx/api/originals?q=" + encodeURIComponent(q))]);
+  if (run !== palRun) return;
+  if (ses.status === "fulfilled") palItems.push(...ses.value.sessions.slice(0, 5).map((s) => ({ name: s.title || "Session", type: "Session", go: () => goSearch("sessions", "ses-search", q) })));
+  if (orig.status === "fulfilled") palItems.push(...orig.value.hits.slice(0, 8).map((h) => ({ name: h.snippet.replace(/>>|<</g, "").replace(/\s+/g, " "), type: "Stored output",
+    go: async () => { openSheet("Stored output", el("p", { class: "meta" }, "Loading…")); try { openSheet("Stored output", await originalView(h.ref)); } catch (e) { openSheet("Stored output", emptyNote(e.message)); } } })));
+  palDraw();
+  palNote.textContent = palItems.length ? "" : "Nothing found.";
+}
+function openPalette() {
+  if (help.classList.contains("open")) closeHelp();
+  if (inspector.open) inspector.close();
+  palQ.value = ""; palSearch();
+  if (!palette.open) palette.showModal();
+  palQ.focus();
+}
+palQ.addEventListener("input", () => { clearTimeout(palTimer); palTimer = setTimeout(() => { palTimer = 0; palSearch(); }, 150); });
+palQ.addEventListener("keydown", (e) => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (palItems.length) palAt = (palAt + (e.key === "ArrowDown" ? 1 : palItems.length - 1)) % palItems.length;
+    palDraw();
+  } else if (e.key === "Enter") {
+    e.preventDefault();
+    if (palTimer) { clearTimeout(palTimer); palTimer = 0; palSearch(); }  // match what is typed, not the last list
+    palPick(palAt);
+  }
+});
+document.getElementById("search-btn").addEventListener("click", openPalette);
+document.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") { e.preventDefault(); palette.open ? palette.close() : openPalette(); }
+});
+for (const d of [inspector, palette]) d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
+
+const breakdowns = document.getElementById("breakdowns");
+breakdowns.open = localStorage.getItem("siftctx-breakdowns") === "1";
+breakdowns.addEventListener("toggle", () => {
+  localStorage.setItem("siftctx-breakdowns", breakdowns.open ? "1" : "0");
+  if (breakdowns.open) render();  // charts measure their width, which is 0 while closed
+});
+
+// ---------------------------------------------------------------- project advisor
+const ADVISE_KEY = "siftctx-projects";
+const KIND_WORD = { skill: "Skill", agent: "Agent", hook: "Hook", instructions: "Instructions", structure: "Structure" };
+function savedProjects() {
+  try { const v = JSON.parse(localStorage.getItem(ADVISE_KEY) || "[]"); return Array.isArray(v) ? v.filter((p) => typeof p === "string") : []; } catch { return []; }
+}
+function renderProject() {
+  const paths = savedProjects();
+  document.getElementById("advise-paths").replaceChildren(...paths.map((p) => el("option", { value: p })));
+  const input = document.getElementById("advise-path");
+  if (!input.value && paths[0]) input.value = paths[0];
+}
+function adviceRow(s, root) {
+  const row = el("div", { class: "item" });
+  const body = el("div", { class: "body" });
+  body.append(el("div", { class: "text" }, s.title), el("div", { class: "meta" }, `${KIND_WORD[s.kind] || s.kind} · ${s.confidence} confidence`));
+  body.append(el("p", {}, s.why));
+  const list = el("ul");
+  s.evidence.forEach((e) => list.append(el("li", {}, e)));
+  body.append(list, el("p", { class: "meta" }, s.effect));
+  if (s.steps) body.append(el("pre", { class: "note-text" }, s.steps));
+  row.append(body);
+  if (s.draft) {
+    const where = s.draft.mode === "append" ? `Added to the end of ${s.draft.path}` : `New file ${s.draft.path}`;
+    const draft = el("div", { hidden: "" });
+    const quoted = /[^\w@%+=:,./-]/.test(root) ? `'${root.replace(/'/g, `'\\''`)}'` : root;
+    draft.append(el("p", { class: "meta" }, `${where}. To write it, run:`), cmdChip(`siftctx advise ${quoted} --apply ${s.id}`), el("pre", { class: "note-text" }, s.draft.content));
+    body.append(draft);
+    const toggle = button("Show draft", "", () => {
+      draft.hidden = !draft.hidden;
+      toggle.textContent = draft.hidden ? "Show draft" : "Hide draft";
+      toggle.setAttribute("aria-expanded", String(!draft.hidden));
+    });
+    toggle.setAttribute("aria-expanded", "false");
+    const actions = el("div", { class: "actions" });
+    actions.append(toggle);
+    row.append(actions);
+  }
+  return row;
+}
+function renderAdvice(d) {
+  const p = d.project, u = d.usage, all = d.suggestions;
+  const facts = el("section", { class: "card full" });
+  facts.append(el("h2", {}, p.name));
+  facts.append(table([["Setup"], ["Found"]], [
+    ["Source files", `${full(p.source_files)} (${Object.keys(p.languages).slice(0, 3).join(", ") || "none"})`],
+    ["Test files", full(p.tests)],
+    ["Instructions", p.instructions.join(", ") || "none"],
+    ["Skills", p.skills.join(", ") || "none"],
+    ["Agents", p.agents.join(", ") || "none"],
+    ["Hooks", p.hooks.join(", ") || "none"],
+    ["MCP servers", p.mcp_servers.join(", ") || "none"],
+    ["Recorded sessions used", u.sessions ? full(u.sessions) : "none (turn on session notes in Settings)"],
+    ["Tokens saved here, all time", d.savings.requests ? `${full(d.savings.tokens_saved)} (${d.savings.percent_saved}% of all tokens sent)` : "no requests recorded for this project"],
+  ]));
+  const card = el("section", { class: "card full" });
+  card.append(el("h2", {}, all.length ? "Suggestions" : "No suggestions"));
+  const list = el("div");
+  const show = (n) => list.replaceChildren(...all.slice(0, n).map((s) => adviceRow(s, p.root)));
+  show(5);
+  card.append(list);
+  if (all.length > 5) {
+    const more = button(`Show ${all.length - 5} more`, "", () => { show(all.length); more.remove(); });
+    card.append(more);
+  }
+  document.getElementById("advise-out").replaceChildren(card, facts);
+}
+document.getElementById("advise-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const status = document.getElementById("advise-status"), go = document.getElementById("advise-go");
+  const path = document.getElementById("advise-path").value.trim();
+  status.textContent = "Checking…";
+  go.disabled = true;
+  try {
+    const d = await api("/siftctx/api/advise", { method: "POST", body: JSON.stringify({ path }) });
+    renderAdvice(d);
+    status.textContent = "";
+    try { localStorage.setItem(ADVISE_KEY, JSON.stringify([d.project.root, ...savedProjects().filter((x) => x !== d.project.root)].slice(0, 8))); } catch {}
+    renderProject();
+  } catch (err) {
+    document.getElementById("advise-out").replaceChildren();
+    status.textContent = err.message;
+  }
+  go.disabled = false;
+});
+
 function showTab() {
   const name = (location.hash || "#savings").slice(1);
   const tab = TABS.includes(name) ? name : "savings";

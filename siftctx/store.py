@@ -86,6 +86,10 @@ _MIGRATIONS = [
     # What filled the request, and the provider's own usage figures for it.
     ("request_log", "system_tokens", "INTEGER"),
     ("request_log", "tools_tokens", "INTEGER"),
+    # Which agent conversation a session belongs to (a hash), and the note it was
+    # given if it began with a compaction.
+    ("sessions", "client", "TEXT"),
+    ("sessions", "compacted", "TEXT"),
     ("request_log", "input_tokens", "INTEGER"),
     ("request_log", "cache_read", "INTEGER"),
     ("request_log", "cache_write", "INTEGER"),
@@ -405,6 +409,37 @@ class Store:
         with self._rlock:
             return self._read.execute("SELECT MIN(ts) FROM request_log").fetchone()[0]
 
+    def request_items(self, ts: float, agent: str) -> list[dict]:
+        """The results compressed in one request, biggest saving first.
+
+        `ts` is the request's exact time, as `dashboard` returns it.
+        """
+        with self._rlock:
+            rows = self._read.execute(
+                "SELECT tool, kind, tokens_before, tokens_after, ref FROM item_log"
+                " WHERE ts = ? AND agent = ? ORDER BY tokens_before - tokens_after DESC, rowid",
+                (ts, agent),
+            ).fetchall()
+        return [
+            {"tool": t or "(unknown)", "kind": k, "before": b, "after": a, "ref": r}
+            for t, k, b, a, r in rows
+        ]
+
+    def project_totals(self, project: str) -> dict:
+        """All-time totals for one project (requests that named it)."""
+        with self._rlock:
+            n, before, after = self._read.execute(
+                "SELECT COUNT(*), COALESCE(SUM(tokens_before),0), COALESCE(SUM(tokens_after),0)"
+                " FROM request_log WHERE project = ?",
+                (project,),
+            ).fetchone()
+        return {
+            "requests": n,
+            "tokens_before": before,
+            "tokens_saved": before - after,
+            "percent_saved": round(100 * (before - after) / before, 1) if before else 0.0,
+        }
+
     def perf(self, since: float = 0.0) -> dict:
         """Compression latency (time Siftctx adds before forwarding a request)."""
         with self._rlock:
@@ -460,7 +495,8 @@ class Store:
                 (since,),
             ).fetchall()
             recent = q(
-                f"SELECT ts, {_AGENT_LABEL}, model, tokens_before, tokens_after, items, usd_saved"
+                f"SELECT ts, {_AGENT_LABEL}, model, tokens_before, tokens_after, items,"
+                " usd_saved, agent"
                 " FROM request_log WHERE ts >= ? ORDER BY ts DESC LIMIT 25",
                 (since,),
             ).fetchall()
@@ -501,6 +537,7 @@ class Store:
                     "after": r[4],
                     "items": r[5],
                     "usd": r[6],
+                    "log_agent": r[7],
                 }
                 for r in recent
             ],

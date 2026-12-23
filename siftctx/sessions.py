@@ -13,6 +13,10 @@ short index of earlier sessions in the same project. That text is stored with
 the session and reused on every later request, so the prompt cache keeps
 hitting. Agents read details with the `siftctx_sessions` MCP tool.
 
+With `[sessions] after_compaction = true`, a conversation the agent has just
+compacted gets one short note built from what was recorded before: instructions,
+files edited and errors still open. It is stored and reused the same way.
+
 Text inside <private>...</private> is never stored.
 """
 
@@ -27,7 +31,9 @@ import time
 from collections import OrderedDict
 from typing import Any
 
+from siftctx import learn, tokens
 from siftctx.compressors import IMPORTANT
+from siftctx.learn import PRIVATE as _PRIVATE
 from siftctx.store import Store, default_store, fts_query
 
 EDIT_TOOLS = frozenset(
@@ -52,8 +58,6 @@ SHELL_TOOLS = frozenset(
 )
 PATH_KEYS = ("file_path", "path", "filePath", "notebook_path", "absolute_path", "file")
 
-# An unclosed <private> runs to the end of the text.
-_PRIVATE = re.compile(r"<private>.*?(?:</private>|\Z)", re.IGNORECASE | re.DOTALL)
 # Blocks agents inject into user turns (reminders, AGENTS.md, environment), not typed text.
 _INJECTED = re.compile(
     r"<(system-reminder|user_instructions|environment_context|user-prompt-submit-hook|"
@@ -69,6 +73,9 @@ MAX_ASKS = 10
 MAX_FILES = 25
 MAX_COMMANDS = 15
 MAX_ERRORS = 8
+MAX_INSTRUCTIONS = 12
+MAX_OPEN = 6  # commands whose errors are still open
+COMPACTED_TOKENS = 500
 INDEX_SESSIONS = 5
 
 
@@ -195,14 +202,144 @@ def _item_events(item: dict, key: str, out: list[tuple]) -> None:
         out.append((role, "\n".join(texts)))
 
 
+# How agents start a conversation they have compacted (checked against the requests
+# Claude Code 2.1.357 and Codex 0.172.0 send).
+_CLAUDE_COMPACTED = re.compile(
+    r"^(?:<[\w-]+/>\s*)?This session is being continued from a previous conversation "
+    r"that ran out of context\."
+)
+_CODEX_COMPACTED = (
+    "Another language model started to solve this problem and produced a summary of its "
+    "thinking process."
+)
+
+
+def _is_agent_item(item: Any) -> bool:
+    """The agent's side of a conversation: replies, tool calls, reasoning."""
+    if not isinstance(item, dict):
+        return False
+    if "role" in item:
+        return item["role"] in ("assistant", "model")
+    kind = str(item.get("type") or "")
+    return bool(kind) and not kind.endswith("_output") and "compaction" not in kind
+
+
+def _codex_marker(item: Any) -> str:
+    """The summary Codex puts in a compacted conversation, or "".
+
+    A user message with a fixed opening, or, when the provider does the
+    compacting, a `compaction` item with encrypted content.
+    """
+    if not isinstance(item, dict):
+        return ""
+    if item.get("type") in ("compaction", "context_compaction"):
+        sealed = item.get("encrypted_content")
+        return sealed if isinstance(sealed, str) else ""
+    if item.get("role") == "user":
+        text = _text_of(item.get("content")).lstrip()
+        if text.startswith(_CODEX_COMPACTED):
+            return text
+    return ""
+
+
+def compaction_marker(conv: list, key: str) -> str:
+    """Text that identifies the compaction a conversation starts from, or "".
+
+    Agents send it unchanged with every later request, until they compact again.
+    """
+    if key == "input":
+        for item in reversed(conv):  # Codex keeps earlier user messages before it
+            marker = _codex_marker(item)
+            if marker:
+                return marker
+        return ""
+    if key != "messages":
+        return ""
+    for item in conv:  # Claude Code: the first thing in the first user message
+        if isinstance(item, dict) and item.get("role") == "user":
+            text = typed_text(_text_of(item.get("content")))
+            return text if _CLAUDE_COMPACTED.match(text) else ""
+    return ""
+
+
+def _typed_in(item: dict, key: str) -> str:
+    """What the person typed in one user item, leaving out everything agents add to it."""
+    content = item.get("parts") if key == "contents" else item.get("content")
+    blocks = content if isinstance(content, list) else [{"type": "text", "text": content}]
+    texts = []
+    for b in blocks:
+        if not isinstance(b, dict):
+            continue
+        if b.get("type") == "tool_result" or "functionResponse" in b:
+            return ""  # text next to a tool result comes from the agent (a loaded skill...)
+        text = b.get("text")
+        if isinstance(text, str) and b.get("type", "text") in ("text", "input_text"):
+            texts.append(text)
+    joined = "\n".join(texts)
+    if "<command-name>" in joined and "<local-command-" not in joined:
+        return ""  # a slash command: the rest is the command's own prompt
+    kept = []
+    for text in texts:
+        start = text.lstrip()
+        if start.startswith("<") and not start.lower().startswith("<private>"):
+            continue
+        if start.startswith(("[Request interrupted", "# AGENTS.md instructions")):
+            continue
+        if not _CLAUDE_COMPACTED.match(start) and not start.startswith(_CODEX_COMPACTED):
+            kept.append(typed_text(text))
+    return "\n".join(t for t in kept if t)
+
+
+def settled_turn(conv: list, key: str) -> tuple[str, int]:
+    """(text, n): what the person typed in the latest turn the agent has replied to.
+
+    `n` is how many earlier turns had the same text. Agents also send prompts of
+    their own as a last user message: to compact, to suggest a next prompt, to
+    title the chat. Those are dropped again, so they never have a reply after
+    them; waiting for the reply tells them apart without knowing their wording.
+    """
+    end = len(conv)
+    while end and not _is_agent_item(conv[end - 1]):
+        end -= 1
+    while end and _is_agent_item(conv[end - 1]):
+        end -= 1
+    start = end
+    while start and not _is_agent_item(conv[start - 1]):
+        if _codex_marker(conv[start - 1]):
+            break  # what comes before was kept from the old conversation
+        start -= 1
+
+    def typed(items: list) -> list[str]:
+        users = (i for i in items if isinstance(i, dict) and i.get("role") == "user")
+        return [t for t in (_typed_in(i, key) for i in users) if t]
+
+    text = "\n".join(typed(conv[start:end]))
+    if not text or not learn.detect_corrections(text):
+        return "", 0
+    return text, sum(t == text for t in typed(conv[:start]))
+
+
+def last_typed(conv: list, key: str) -> str:
+    """What the person typed in the last item, replied to or not."""
+    last = conv[-1] if conv else None
+    if not isinstance(last, dict) or last.get("role") != "user":
+        return ""
+    return _typed_in(last, key)
+
+
 def session_key(conv: list, key: str, agent: str, project: str, client_id: str = "") -> str | None:
     """Stable id for a conversation.
 
     Hashes the first thing the person typed (not markers like `cache_control`
     that move between turns, or reminders and setup text every session starts
     with), plus the conversation id the agent sends when there is one, so two
-    sessions that both start with the same slash command stay apart.
+    sessions that both start with the same slash command stay apart. Codex keeps
+    the first message when it compacts, so there the summary is used instead.
     """
+    marker = compaction_marker(conv, key) if key == "input" else ""
+    if marker:
+        raw = f"{agent}\0{project}\0{client_id}\0compacted\0{marker}"
+        return hashlib.sha256(raw.encode()).hexdigest()[:16]
     for item in conv:
         evs: list[tuple] = []
         if isinstance(item, dict):
@@ -281,6 +418,15 @@ def client_conversation_id(payload: dict) -> str:
     return key if isinstance(key, str) else ""
 
 
+# Commands that print other text: an "error" in what they show isn't their own.
+_SHOWS_TEXT = re.compile(
+    r"^(?:bash -l?c )?[\"']?(?:cd [^&;]+(?:&&|;)\s*)?"
+    r"(?:rg|grep|cat|sed|awk|head|tail|less|ls|find|jq|git (?:log|diff|show|grep|status|blame))\b"
+)
+_NONE_FAILED = re.compile(r"\b(?:0|no) (?:errors?|failed|failures?|failing|warnings?)\b", re.I)
+_JUST_WARNING = re.compile(r"\bwarn(?:ing)?s?\b", re.IGNORECASE)
+
+
 class _Summary:
     """Builds a note from events. Fed incrementally: agents only append to a conversation."""
 
@@ -292,6 +438,9 @@ class _Summary:
         self.command_count = 0
         self.errors: list[str] = []
         self.calls: dict[Any, str] = {}
+        self.instructions: list[str] = []
+        self.open: dict[str, list[str]] = {}  # command -> errors it printed when last run
+        self.cmds: dict[Any, str] = {}
         self.last_answer = ""
         self.tool_calls = 0
 
@@ -306,6 +455,10 @@ class _Summary:
             cleaned = _clean(typed_text(ev[1]), 300)
             if cleaned and cleaned != "[private]":
                 self.asks.append(cleaned)
+            typed = typed_text(ev[1])
+            if not _CLAUDE_COMPACTED.match(typed) and not typed.startswith(_CODEX_COMPACTED):
+                for s in learn.instructions(_PRIVATE.sub("[private]", typed)):
+                    self._add(self.instructions, _clean(s, 300), MAX_INSTRUCTIONS)
         elif ev[0] == "assistant":
             if ev[1] and ev[1].strip():
                 self.last_answer = _clean(ev[1], 500)
@@ -313,9 +466,22 @@ class _Summary:
             self._call(ev[1], _short(ev[2]), ev[3])
         elif ev[0] == "result" and self.calls.get(ev[1]) in SHELL_TOOLS:
             # Remove private spans before splitting, so multi-line ones go too.
+            failed: list[str] = []
             for line in _PRIVATE.sub("[private]", ev[2]).splitlines():
                 if line.strip() and IMPORTANT.search(line):
-                    self._add(self.errors, _clean(line.strip(), 200), MAX_ERRORS)
+                    cleaned = _clean(line.strip(), 200)
+                    self._add(self.errors, cleaned, MAX_ERRORS)
+                    if len(failed) < 3 and IMPORTANT.search(
+                        _JUST_WARNING.sub("", _NONE_FAILED.sub("", line))
+                    ):
+                        failed.append(cleaned)
+            cmd = self.cmds.pop(ev[1], "")
+            if cmd and not _SHOWS_TEXT.match(cmd):
+                self.open.pop(cmd, None)  # the same command ran again: only its last result counts
+                if failed:
+                    self.open[cmd] = failed
+                    while len(self.open) > MAX_OPEN:
+                        del self.open[next(iter(self.open))]
 
     def _call(self, cid: Any, short: str, args: dict) -> None:
         self.tool_calls += 1
@@ -340,6 +506,7 @@ class _Summary:
         if isinstance(cmd, str) and cmd.strip():
             self.command_count += 1
             self.commands.append(_clean(cmd, 160))
+            self.cmds[cid] = self.commands[-1]
             del self.commands[:-MAX_COMMANDS]
 
     def note(self) -> dict:
@@ -351,6 +518,8 @@ class _Summary:
             "commands": list(self.commands),
             "command_count": self.command_count,
             "errors": list(self.errors),
+            "instructions": list(self.instructions),
+            "open": [{"command": c, "lines": list(e)} for c, e in self.open.items()],
             "tool_calls": self.tool_calls,
             "turns": len(self.asks),
             "last_answer": self.last_answer,
@@ -385,6 +554,9 @@ def render(row: dict) -> str:
     if n["asks"]:
         lines.append("Asked:")
         lines += [f"- {a}" for a in n["asks"]]
+    if n.get("instructions"):
+        lines.append("Instructions you gave:")
+        lines += [f"- {i}" for i in n["instructions"]]
     if n["edited"]:
         lines.append("Edited: " + ", ".join(n["edited"]))
     if n["read"]:
@@ -427,6 +599,8 @@ def observe(
     inject: bool = False,
     has_tools: bool = True,
     client_id: str = "",
+    after_compaction: bool = False,
+    subagent: str = "",
 ) -> str:
     """Record or update the session for this request, and return the context to inject.
 
@@ -435,35 +609,56 @@ def observe(
     title generation, and sessions already under way when recording was turned on,
     get none. Every later request returns the same stored text. A deleted session
     keeps its context but is never recorded again.
+
+    With `after_compaction`, a conversation that starts from a compaction also gets
+    a note on what came before (see `compacted_text`), decided once in the same way.
+    `subagent` keeps sub-agents, which share the client's conversation id, apart.
     """
     store = store or default_store()
-    sid = session_key(conv, key, agent, project, client_id)
+    own_id = f"{client_id}\0{subagent}" if subagent else client_id
+    sid = session_key(conv, key, agent, project, own_id)
     if not sid:
         return ""
     if not has_tools:  # a helper call (title, topic...): never records or claims a session
-        rows = store.execute("SELECT context FROM sessions WHERE id = ?", (sid,))
-        return rows[0][0] if rows and inject else ""
+        rows = store.execute("SELECT context, compacted FROM sessions WHERE id = ?", (sid,))
+        return _added(*rows[0], inject, after_compaction) if rows else ""
+    client = _client_key(agent, client_id, subagent)
     note = _progress(sid, conv, key)
     note_json = json.dumps(note, ensure_ascii=False)
     now = time.time()
     fresh = note["turns"] <= 1 and note["tool_calls"] == 0
     first_context = index_text(project, exclude=sid, store=store) if inject and fresh else ""
-    # Insert-or-keep, then read back: concurrent first requests all get the stored context.
-    store.execute(
-        "INSERT INTO sessions (id, project, agent, started, updated, title, note, useful, context)"
-        " VALUES (?, ?, ?, ?, ?, '', '{}', 0, ?) ON CONFLICT(id) DO NOTHING",
-        (sid, project, agent, now, now, first_context),
-    )
-    context, deleted, stored_note, started = store.execute(
-        "SELECT context, deleted, note, started FROM sessions WHERE id = ?", (sid,)
+    row = store.execute("SELECT 1 FROM sessions WHERE id = ?", (sid,))
+    if not row:
+        compacted = ""
+        if client and compaction_marker(conv, key):
+            earlier = _earlier(client, sid, store)
+            if after_compaction:
+                compacted = compacted_text(earlier)
+            if earlier:
+                project = project or earlier[-1]["project"]
+                if inject:  # keep the list it already had, so the system prompt stays the same
+                    first_context = store.execute(
+                        "SELECT context FROM sessions WHERE id = ?", (earlier[-1]["id"],)
+                    )[0][0]
+        # Insert-or-keep, then read back: concurrent first requests all get the stored text.
+        store.execute(
+            "INSERT INTO sessions (id, project, agent, started, updated, title, note, useful,"
+            " context, client, compacted) VALUES (?, ?, ?, ?, ?, '', '{}', 0, ?, ?, ?)"
+            " ON CONFLICT(id) DO NOTHING",
+            (sid, project, agent, now, now, first_context, client, compacted),
+        )
+    context, compacted, deleted, stored_note, started = store.execute(
+        "SELECT context, compacted, deleted, note, started FROM sessions WHERE id = ?", (sid,)
     )[0]
     if started == now:
         _prune(now, store)
     if not deleted and stored_note != note_json:
         useful = 1 if _useful(note) else 0
         store.execute(
-            "UPDATE sessions SET updated = ?, title = ?, note = ?, useful = ? WHERE id = ?",
-            (now, _clean(note["first_ask"], 100), note_json, useful, sid),
+            "UPDATE sessions SET updated = ?, title = ?, note = ?, useful = ?, client = ?"
+            " WHERE id = ?",
+            (now, _clean(note["first_ask"], 100), note_json, useful, client, sid),
         )
         store.execute("DELETE FROM sessions_fts WHERE id = ?", (sid,))
         if useful:
@@ -471,7 +666,90 @@ def observe(
                 "INSERT INTO sessions_fts (id, text) VALUES (?, ?)",
                 (sid, render(get(sid, store=store))),
             )
-    return context if inject else ""
+    return _added(context, compacted, inject, after_compaction)
+
+
+def _added(context: str, compacted: str | None, inject: bool, after_compaction: bool) -> str:
+    parts = [context if inject else "", (compacted or "") if after_compaction else ""]
+    return "\n\n".join(p for p in parts if p)
+
+
+def _client_key(agent: str, client_id: str, subagent: str) -> str:
+    """Links the notes of one agent conversation across compactions; "" if it has no id."""
+    if not client_id:
+        return ""
+    return hashlib.sha256(f"{agent}\0{client_id}\0{subagent}".encode()).hexdigest()[:16]
+
+
+def _earlier(client: str, sid: str, store: Store) -> list[dict]:
+    rows = store.execute(
+        f"SELECT {_COLS} FROM sessions WHERE client = ? AND id != ? AND useful = 1"
+        " AND deleted = 0 ORDER BY started, id",
+        (client, sid),
+    )
+    return [_row(r) for r in rows]
+
+
+def _is_summary(ask: str) -> bool:
+    return bool(_CLAUDE_COMPACTED.match(ask)) or ask.startswith(_CODEX_COMPACTED)
+
+
+def compacted_text(rows: list[dict], limit: int = COMPACTED_TOKENS) -> str:
+    """What was recorded before a compaction, oldest note first, in at most `limit` tokens."""
+    asks: list[str] = []
+    told: list[str] = []
+    edited: list[str] = []
+    still_open: dict[str, list[str]] = {}
+    for r in rows:
+        n = r["note"]
+        own = [n["first_ask"], *n["asks"]] if n["turns"] > len(n["asks"]) else list(n["asks"])
+        if n.get("unanswered"):  # most likely the agent's own request for a summary
+            own = own[: -n["unanswered"]]
+        asks += [a for a in own if not _is_summary(a)]
+        for seq, new in ((told, n.get("instructions", [])), (edited, n["edited"])):
+            for value in new:
+                if value in seq:
+                    seq.remove(value)
+                seq.append(value)
+        # An earlier error is only still open if its command hasn't run since.
+        if n["command_count"] > len(n["commands"]):
+            still_open.clear()
+        for cmd in n["commands"]:
+            still_open.pop(cmd, None)
+        still_open.update({o["command"]: o["lines"] for o in n.get("open", [])})
+    if not (told or edited or still_open):
+        return ""  # nothing the agent's own summary is likely to have missed
+
+    head = (
+        "Notes from before this conversation was compacted, recorded by Siftctx. "
+        f'For more, call the siftctx_sessions tool with session_id="{rows[-1]["id"]}".'
+    )
+    sections = [
+        ("First request:", asks[:1], 1),
+        ("Instructions the user gave (latest first):", told[::-1], 8),
+        (
+            "Errors from commands that haven't run without errors since:",
+            [f"{c}: {' / '.join(e)}" for c, e in reversed(still_open.items())],
+            5,
+        ),
+        ("Files edited (latest first):", edited[::-1], MAX_FILES),
+    ]
+    out = [head]
+    used = tokens.count_text(head)
+    for title, values, most in sections:
+        lines: list[str] = []
+        for v in values[:most]:
+            line = "- " + _clean(v, 240)
+            cost = tokens.count_text(line) + 1 + (0 if lines else tokens.count_text(title) + 1)
+            if used + cost > limit - 12:  # room for the last "not listed" line
+                break
+            used += cost
+            lines.append(line)
+        if lines:
+            left = len(values) - len(lines)
+            out += [title, *lines] + ([f"- ({left} more not listed)"] if left else [])
+            used += 8 if left else 0
+    return "\n".join(out)
 
 
 PRUNE_EMPTY_AFTER = 2 * 86400  # rows that never became a real session
@@ -494,21 +772,39 @@ _PROGRESS_MAX = 256
 
 
 def _progress(sid: str, conv: list, key: str) -> dict:
-    """The note for this request, parsing only items added since the last one."""
+    """The note for this request, parsing only items added since the last one.
+
+    Progress is kept up to the agent's latest reply. What follows may be a prompt
+    the agent sends in the background and then drops, so it's read again next time.
+    """
+    settled = len(conv)
+    while settled and not _is_agent_item(conv[settled - 1]):
+        settled -= 1
     with _PROGRESS_LOCK:
         seen, acc = _PROGRESS.get(sid, (0, None))
-    if acc is None or seen > len(conv):  # new, or the conversation was rewritten
+    if acc is None or seen > settled:  # new, or the conversation was rewritten
         seen, acc = 0, _Summary()
     else:
         acc = copy.deepcopy(acc)
-    for ev in events(conv[seen:], key):
+    for ev in events(conv[seen:settled], key):
         acc.feed(ev)
     with _PROGRESS_LOCK:
-        _PROGRESS[sid] = (len(conv), acc)
+        _PROGRESS[sid] = (settled, acc)
         _PROGRESS.move_to_end(sid)
         while len(_PROGRESS) > _PROGRESS_MAX:
             _PROGRESS.popitem(last=False)
-    return acc.note()
+    if settled == len(conv):
+        return acc.note()
+    told = list(acc.instructions)
+    answered = len(acc.asks)
+    acc = copy.deepcopy(acc)
+    for ev in events(conv[settled:], key):
+        acc.feed(ev)
+    note = acc.note()
+    if answered and len(acc.asks) > answered:
+        note["instructions"] = told
+        note["unanswered"] = len(acc.asks) - answered
+    return note
 
 
 def index_text(project: str, exclude: str = "", store: Store | None = None) -> str:
@@ -570,6 +866,65 @@ def search(
     return [_row(r) for r in store.execute(sql, params)]
 
 
+FIND_SCAN = 5000  # most recent sessions looked through for a file or error
+
+
+def find(
+    query: str = "",
+    file: str = "",
+    error: str = "",
+    project: str | None = None,
+    limit: int = 20,
+    store: Store | None = None,
+) -> list[dict]:
+    """Sessions matching every filter given, each with `matches`: (kind, text) pairs.
+
+    `query` searches whole notes by words, best match first. `file` and `error`
+    match part of a path or error line, ignoring case; without a query the latest
+    sessions come first.
+    """
+    file, error = file.strip().lower(), error.strip().lower()
+    scan = FIND_SCAN if file or error else limit
+    if query.strip():
+        rows = search(query, project, scan, store=store)
+    else:
+        rows = recent(project, scan, store=store)
+    words = set(re.findall(r"\w+", query.lower()))
+    out = []
+    for r in rows:
+        n = r["note"]
+        paths = [("edited", p) for p in n["edited"]] + [("read", p) for p in n["read"]]
+        by_file = [(k, p) for k, p in paths if file and file in p.lower()]
+        by_error = [("error", e) for e in n["errors"] if error and error in e.lower()]
+        if (file and not by_file) or (error and not by_error):
+            continue
+        texts = [("instruction", i) for i in n.get("instructions", [])]
+        texts += [("asked", a) for a in n["asks"]] + [("error", e) for e in n["errors"]]
+        texts += [("command", c) for c in n["commands"]] + paths
+        by_word = [(k, t) for k, t in texts if words & set(re.findall(r"\w+", t.lower()))]
+        out.append({**r, "matches": list(dict.fromkeys(by_file + by_error + by_word))})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def index_lines(rows: list[dict], projects: bool = False) -> str:
+    """One line per session, id first, with up to three matching lines under it."""
+    lines = []
+    for r in rows:
+        n = r["note"]
+        day = time.strftime("%Y-%m-%d %H:%M", time.localtime(r["updated"]))
+        where = f" [{r['project']}]" if projects and r["project"] else ""
+        counts = f"{_turns(n['turns'])}, {len(n['edited'])} edited, {len(n['errors'])} error lines"
+        title = r["title"] or "(no request text)"
+        lines.append(f"{r['id']}  {day}  {r['agent']}{where}  {title} ({counts})")
+        shown = r.get("matches", [])
+        lines += [f"    {kind}: {_clean(text, 120)}" for kind, text in shown[:3]]
+        if len(shown) > 3:
+            lines.append(f"    ({len(shown) - 3} more matches)")
+    return "\n".join(lines)
+
+
 def get(sid: str, store: Store | None = None) -> dict | None:
     store = store or default_store()
     rows = store.execute(f"SELECT {_COLS} FROM sessions WHERE id = ?", (sid.strip(),))
@@ -593,6 +948,12 @@ def _forget(where: str, params: tuple, store: Store) -> int:
             (_EMPTY_NOTE, time.time(), sid),
         )
         store.execute("DELETE FROM sessions_fts WHERE id = ?", (sid,))
+        # Notes given after a compaction were built from this conversation.
+        store.execute(
+            "UPDATE sessions SET compacted = '' WHERE compacted != '' AND client ="
+            " (SELECT client FROM sessions WHERE id = ?)",
+            (sid,),
+        )
         for other, context in store.execute(
             "SELECT id, context FROM sessions WHERE context LIKE ?", (f"%- {sid} ·%",)
         ):

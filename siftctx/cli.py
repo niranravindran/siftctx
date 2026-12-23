@@ -142,15 +142,34 @@ def build_parser() -> argparse.ArgumentParser:
     se_on.add_argument(
         "--no-inject", action="store_true", help="record only; don't add notes to new sessions"
     )
+    se_on.add_argument(
+        "--after-compaction",
+        action="store_true",
+        help="also give an agent a short note after it compacts a conversation",
+    )
     se_sub.add_parser("off", help="stop recording and injecting session notes")
     sl = se_sub.add_parser("list", help="latest sessions")
     sl.add_argument("--all", action="store_true", help="every project, not just this one")
     sl.add_argument("-n", type=int, default=20, help="how many")
-    se_sub.add_parser("show", help="one session's full note").add_argument("id")
-    se_sub.add_parser("search", help="search session notes").add_argument("query")
+    se_sub.add_parser("show", help="full notes by id").add_argument("id", nargs="+")
+    ss = se_sub.add_parser("search", help="search session notes")
+    ss.add_argument("query", nargs="?", default="", help="words to look for")
+    ss.add_argument("--file", default="", help="part of a path the session read or edited")
+    ss.add_argument("--error", default="", help="part of an error line it saw")
+    ss.add_argument("--index", action="store_true", help="one line per session, id first")
+    ss.add_argument("--all", action="store_true", help="every project, not just this one")
+    ss.add_argument("-n", type=int, default=10, help="how many")
     se_sub.add_parser("delete", help="delete one session's note").add_argument("id")
     sc = se_sub.add_parser("clear", help="delete session notes for this project")
     sc.add_argument("--all", action="store_true", help="every project")
+
+    ad = sub.add_parser("advise", help="suggest skills, agents, hooks and fixes for a project")
+    ad.add_argument("path", nargs="?", type=Path, default=Path("."), help="project folder")
+    ad.add_argument("--all", action="store_true", help="every suggestion, not just the top five")
+    pick = ad.add_mutually_exclusive_group()
+    pick.add_argument("--show", metavar="ID", help="one suggestion with its draft")
+    pick.add_argument("--apply", metavar="ID", help="write one suggestion's draft")
+    ad.add_argument("--json", action="store_true")
 
     le = sub.add_parser("learn", help="review corrections you've given your agents")
     le.add_argument(
@@ -163,6 +182,11 @@ def build_parser() -> argparse.ArgumentParser:
     le.add_argument("--dismiss", action="store_true", help="dismiss the chosen ones")
     le.add_argument("--ids", help="comma-separated ids to act on (default: all listed)")
     le.add_argument("--all-projects", action="store_true")
+    le.add_argument(
+        "--show-hidden",
+        action="store_true",
+        help="list every stored sentence, including ones that don't look typed by you",
+    )
 
     sv = sub.add_parser("service", help="keep the proxy running in the background")
     sv.add_argument("action", choices=["install", "uninstall", "status"])
@@ -534,10 +558,15 @@ def _cmd_sessions(args) -> int:
     cmd = args.sessions_cmd
     if cmd in ("on", "off"):
         on = cmd == "on"
-        config.save({"sessions": {"record": on, "inject": on and not args.no_inject}})
+        values = {"record": on, "inject": on and not args.no_inject}
+        if not on or args.after_compaction:
+            values["after_compaction"] = on
+        config.save({"sessions": values})
         if on:
             print("Recording session notes. Agents will see earlier sessions at the start")
             print("of new ones" + (" (off: --no-inject)." if args.no_inject else "."))
+            if args.after_compaction:
+                print("Claude Code and Codex get a short note after they compact a conversation.")
             print("Text inside <private>...</private> is never stored.")
         else:
             print("Session notes are off. Existing notes are kept (siftctx sessions clear).")
@@ -559,14 +588,22 @@ def _cmd_sessions(args) -> int:
             where = f" [{r['project']}]" if args.all and r["project"] else ""
             print(f"{r['id']}  {day}  {r['agent']:<8}{where} {r['title'] or '(no request text)'}")
     elif cmd == "show":
-        row = sessions.get(args.id)
-        if not row:
-            print(f"No session {args.id}.")
-            return 1
-        print(sessions.render(row))
+        found = [(i, sessions.get(i)) for i in args.id]
+        print("\n\n".join(sessions.render(r) if r else f"No session {i}." for i, r in found))
+        return 0 if all(r for _, r in found) else 1
     elif cmd == "search":
-        rows = sessions.search(args.query, project)
-        print("\n\n".join(sessions.render(r) for r in rows) if rows else "No sessions match.")
+        if not (args.query.strip() or args.file.strip() or args.error.strip()):
+            print("Give words to look for, --file or --error.")
+            return 2
+        where = None if args.all else project
+        rows = sessions.find(args.query, args.file, args.error, where, args.n)
+        if not rows:
+            print("No sessions match.")
+        elif args.index or args.file or args.error:
+            print(sessions.index_lines(rows, projects=args.all))
+            print("\nDetails: siftctx sessions show <id>")
+        else:
+            print("\n\n".join(sessions.render(r) for r in rows))
     elif cmd == "delete":
         print("Deleted." if sessions.delete(args.id) else f"No session {args.id}.")
     elif cmd == "clear":
@@ -583,32 +620,71 @@ def _print_memories(rows: list[dict]) -> None:
         print(f"#{r['id']:<4} [{r['kind']}, {scope}] {r['text']}")
 
 
+def _cmd_advise(args) -> int:
+    from siftctx import advise
+
+    try:
+        result = advise.advise(args.path)
+        if args.show or args.apply:
+            chosen = advise.find(result, args.show or args.apply)
+            if args.apply:
+                print(f"Wrote {advise.apply(args.path, chosen)}. Check it before you commit it.")
+            else:
+                print(json.dumps(chosen, indent=2) if args.json else advise.render_one(chosen))
+            return 0
+    except (ValueError, OSError) as exc:
+        print(f"siftctx advise: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(result, indent=2) if args.json else advise.render(result, args.all))
+    return 0
+
+
 def _cmd_learn(args) -> int:
     from siftctx import learn, memory
 
     project = None if args.all_projects else memory.current_project()
-    rows = learn.pending(project)
+    groups = learn.patterns(project)
+    everything = learn.pending(project, noise=True)
+    hidden = len(everything) - sum(len(g["ids"]) for g in groups)
+    if args.show_hidden:
+        rows = [{**r, "ids": [r["id"]], "variants": []} for r in everything]
+        hidden = 0
+    else:
+        rows = groups
     if args.ids:
         wanted = {int(i) for i in args.ids.split(",") if i.strip()}
-        rows = [r for r in rows if r["id"] in wanted]
+        grouped = {i: g["ids"] for g in groups for i in g["ids"]}
+        # The wording picked is the one kept; its near-duplicates are settled with it.
+        rows = [
+            {**r, "ids": grouped.get(r["id"], [r["id"]]), "variants": []}
+            for r in everything
+            if r["id"] in wanted
+        ]
+    note = f"{hidden} more don't look typed by you: siftctx learn --show-hidden"
     if not rows:
         print("No new corrections found. They're collected as you use wrapped agents.")
+        if hidden and not args.ids:
+            print(note)
         return 0
     if not (args.apply or args.to_memory or args.dismiss):
         print("Corrections you've given your agents (most repeated first):\n")
         for r in rows:
             times = f"{r['count']}x" if r["count"] > 1 else "1x"
             print(f"  #{r['id']:<4} {times:>4}  {r['text']}")
+            for v in r["variants"]:
+                print(f"               also: {v}")
+        if hidden and not args.ids:
+            print(f"\n{note}")
         print(
             "\nKeep some:   siftctx learn --ids 3,5 --apply CLAUDE.md   (or AGENTS.md, GEMINI.md)"
         )
         print("             siftctx learn --ids 3,5 --to-memory")
         print("Dismiss:     siftctx learn --ids 4 --dismiss")
         return 0
-    ids = [r["id"] for r in rows]
+    ids = [i for r in rows for i in r["ids"]]
     if args.dismiss:
         learn.set_status(ids, "dismissed")
-        print(f"Dismissed {len(ids)}.")
+        print(f"Dismissed {len(rows)}.")
         return 0
     if args.apply:
         added = learn.apply_to_file([r["text"] for r in rows], args.apply)

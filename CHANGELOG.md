@@ -4,6 +4,19 @@
 
 ### Changes you'll notice
 
+- **Project advisor: `siftctx advise`.** Suggests skills, agents, hooks, instruction
+  changes and structure fixes for a project, each with its reason and evidence. It
+  reads the project's files and, if session notes are on, what your sessions did
+  repeatedly. It runs on your machine and calls no model. Nothing is written until
+  you run `--apply`, which never overwrites existing text. Also in the dashboard's
+  new Project tab, and for agents as the `siftctx_advise` tool.
+- **Open a request** in the dashboard's recent list to see which results were
+  shortened, with each original next to its shortened version.
+- **Search the dashboard** with ⌘K or Ctrl K: tabs, settings, sessions and stored outputs.
+- **Usage-limit warnings say when you'd run out** if that is before the limit resets,
+  going by your average pace in the current window. It's an estimate.
+- **A shorter Savings tab:** the share of tool output removed and the share of all
+  tokens saved sit side by side, and the breakdowns fold away.
 - **See what agents fetch back.** A "Fetched back" card on the dashboard shows,
   per tool, how often agents asked for more of an output Siftctx shortened.
   Only the output's id and the time are stored, on your machine.
@@ -14,8 +27,22 @@
   not started with `siftctx wrap`: Siftctx reads the working folder's name from the
   agent's own setup text. If you've turned on automatic memories or earlier-session
   lists, those sessions now get the ones for their project.
+- **Search session notes by file or error.** `siftctx sessions search --file` and
+  `--error`, and the same options in the `siftctx_sessions` tool, list matching
+  sessions one per line with their id; then ask for the ones you want.
+- **A note after compaction** (off by default, `after_compaction` under `[sessions]`).
+  When Claude Code or Codex compacts a conversation, it gets one short note of your
+  instructions, files edited and errors still open. The note goes to the model provider.
+- **`siftctx learn` lists what you typed.** Near-duplicates are grouped, and sentences
+  that don't look like yours are hidden (`--show-hidden` lists them; nothing is deleted).
+  Prompts agents send in the background and to sub-agents are no longer recorded. A
+  correction is now noted once the agent has replied to it.
 
 ### Fixes
+
+- Session notes could miss a message you typed right after an agent sent a
+  background request, such as a suggested next prompt.
+- Learned corrections could include text inside `<private>` tags. New ones never do.
 
 - A new large screenshot no longer holds up a request for as long:
   PNGs are saved without the slow extra pass (4–6 times

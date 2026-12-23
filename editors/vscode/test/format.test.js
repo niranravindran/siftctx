@@ -185,3 +185,8 @@ test("MCP tool names are split into server and tool", () => {
   assert.deepStrictEqual(f.toolName(null), ["", "(unknown)"]);
   assert.strictEqual(f.shortTool("mcp__siftctx__siftctx_retrieve"), "siftctx · siftctx_retrieve");
 });
+
+test("a limit that runs out before it resets says when", () => {
+  const line = alertLine({ window: "Weekly", level: "warn", used: 0.8, runs_out: 1790000000 });
+  assert.match(line, /^Weekly limit 80% used, runs out about /);
+});
