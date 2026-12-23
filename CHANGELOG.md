@@ -1,17 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-23)
 
 ### Changes you'll notice
 
 - **Pick a project instead of typing its path.** The dashboard's Project tab lists the
   projects you've used with Claude Code, Codex or Gemini CLI, has a Browse button, and
   accepts a project's name.
-
-## 0.9.0 (2026-12-23)
-
-### Changes you'll notice
-
 - **Usage limits on the dashboard's Savings tab:** what is left of each Claude Code
   account's 5-hour and weekly limits, and when they reset. Before, this was only in
   the Accounts tab.
