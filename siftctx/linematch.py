@@ -24,6 +24,7 @@ from re import _parser
 
 MAX_PATTERN = 500  # characters in one pattern
 MAX_NODES = 2000
+MAX_DEPTH = 50  # groups inside groups
 MAX_STATES = 500
 MAX_WORK = 100_000  # automaton nodes visited while building; keeps loading fast
 
@@ -83,6 +84,7 @@ class _Builder:
 
     def __init__(self):
         self.nodes: list[tuple] = [("ok",)]
+        self.depth = 0
 
     def add(self, node: tuple) -> int:
         if len(self.nodes) >= MAX_NODES:
@@ -91,8 +93,12 @@ class _Builder:
         return len(self.nodes) - 1
 
     def seq(self, items, nxt: int, icase: bool) -> int:
+        self.depth += 1
+        if self.depth > MAX_DEPTH:
+            raise PatternError("nested too deeply")
         for op, arg in reversed(list(items)):
             nxt = self.one(op, arg, nxt, icase)
+        self.depth -= 1
         return nxt
 
     def one(self, op, arg, nxt: int, icase: bool) -> int:
@@ -179,11 +185,11 @@ class LineMatcher:
                 with warnings.catch_warnings():
                     warnings.simplefilter("ignore")
                     tree = _parser.parse(pattern)
+                starts.append(build.seq(tree, 0, bool(tree.state.flags & re.I)))
             except (re.error, OverflowError) as exc:
                 raise PatternError(f"not a valid regular expression: {exc}") from None
             except RecursionError:
                 raise PatternError("nested too deeply") from None
-            starts.append(build.seq(tree, 0, bool(tree.state.flags & re.I)))
         self._make_tables(build.nodes, frozenset(starts))
 
     def _make_tables(self, nodes: list[tuple], start: frozenset[int]) -> None:

@@ -203,3 +203,82 @@ def test_long_lines_stay_fast():
     for fn in (compress_diff, compress_lint, compress_table):
         fn(text, NONE)
     assert time.perf_counter() - started < 5
+
+
+def _plain_diff(name, added):
+    return [f"--- {name}", f"+++ {name}", f"@@ -0,0 +1,{len(added)} @@"] + ["+" + a for a in added]
+
+
+def test_question_words_dont_crowd_an_error_out_of_a_diff():
+    words = [f"{a}{b}" for a in "abcdefghijklmnopqr" for b in "stuvwxyzabcdefghi"]
+    added = [f"    orders_{w}_{w[::-1]} = {w}()" for w in words[:300]]
+    added[250] = "    raise FatalError  # error: refund lost"
+    out = compress_diff(
+        "\n".join(_plain_diff("a.py", added)), query_terms("what changed in orders")
+    )
+    assert "refund lost" in out
+
+
+def test_drop_rules_dont_break_plain_diffs():
+    from siftctx.rules import LineRules
+
+    lines = []
+    for n in range(4):
+        added = [f"file{n} value {i}" + (" DEBUG" if i % 50 == 7 else "") for i in range(200)]
+        lines += _plain_diff(f"src/DEBUG_{n}.py", added)
+    out, kind = compress_text("\n".join(lines), NONE, rules=LineRules((), ("DEBUG",)))
+    assert kind == "diff" and "diff of 4 files, +800 -0 lines" in out
+    assert all(f"+++ src/DEBUG_{n}.py" in out for n in range(4))
+    assert not re.search(r"value \d+ DEBUG", out)
+    shown = len(re.findall(r"^\+file", out, re.M))
+    omitted = sum(int(m[1]) for m in OMITTED.finditer(out))
+    assert shown + omitted + 16 == 800 and "16 " in out.split("\n")[-1]
+
+
+def _listing(header, row, bad, n=40):
+    return "\n".join([header] + [bad if i == n // 2 else row.format(i=i) for i in range(n)])
+
+
+def test_unhealthy_rows_without_a_status_column():
+    certs = _listing(
+        "NAME   READY   SECRET   AGE", "cert-{i}   True   s-{i}   5d", "pay   False   s   5d"
+    )
+    out = compress_table(certs, NONE)
+    assert "pay   False" in out and "True ×" in out
+    sets = _listing(
+        "NAME   DESIRED   CURRENT   READY   AGE", "ds-{i}   5   5   5   5d", "pay   5   5   0   5d"
+    )
+    out = compress_table(sets, NONE)
+    assert "pay   5   5   0" in out and "ready ×" in out
+    unknown = _listing("NAME   READY   AGE", "x-{i}   3   5d", "pay   0   5d")
+    assert compress_table(unknown, NONE) is None
+
+
+def test_many_alike_unhealthy_pods_dont_hide_another():
+    pod = "{}   {}   {}   0   5d"
+    rows = [pod.format(f"job-{i}", "0/1", "Evicted") for i in range(90)]
+    rows.append(pod.format("billing-api", "0/1", "CrashLoopBackOff"))
+    rows += [pod.format(f"web-{i}", "1/1", "Running") for i in range(10)]
+    out = compress_table("\n".join(["NAME   READY   STATUS   RESTARTS   AGE", *rows]), NONE)
+    assert "billing-api" in out and "Evicted 0/1 ×" in out
+
+
+def test_undefined_names_are_all_shown():
+    names = [a + b for a in "abcde" for b in "stuvwxyz"]
+    rows = [f"  {i + 1}:5  error  '{n}' is not defined  no-undef" for i, n in enumerate(names)]
+    out = compress_lint("\n".join(["/app/src/a.js", *rows]), NONE)
+    assert all(f"'{n}'" in out for n in names)
+    ruff = "\n".join(f"a.py:{i}:1: F821 Undefined name `{n}`" for i, n in enumerate(names))
+    assert all(f"`{n}`" in compress_lint(ruff, NONE) for n in names)
+
+
+def test_tsc_details_stay_with_their_error():
+    lines = []
+    for a in "abcde":
+        for b in "stuv":
+            lines.append(
+                f"src/{a}{b}.ts(3,5): error TS2322: Type '{a}{b}' is not assignable to type 'Y'."
+            )
+            lines += [f"  Property '{a}{b}Id' is missing.", f"    Deeper reason {a}{b}."]
+    out = compress_lint("\n".join(lines), NONE)
+    assert "\n".join(lines) in out

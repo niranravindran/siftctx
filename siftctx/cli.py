@@ -443,6 +443,7 @@ def _cmd_rules(args) -> int:
         rules=parsed,
         reversible=False,
         aggressive=False,
+        protect_recent=0,  # the sample is the only result, so it would always be recent
     )
     call = {"name": args.tool, "arguments": json.dumps({"command": args.command})}
     messages = [

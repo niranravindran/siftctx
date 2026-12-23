@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 
 from siftctx.compressors import (
+    IMPORTANT,
     Limits,
     _is_important,
     _terms_matcher,
@@ -28,12 +29,28 @@ DEFAULT_LIMITS = Limits()
 MAX_LINE = 2000  # longer lines are never parsed as a finding or a table row
 
 
-def compress_format(text: str, terms: frozenset[str], limits: Limits) -> tuple[str, str] | None:
-    """(compressed, kind) if the text is one of the formats above."""
-    for kind, fn in (("diff", compress_diff), ("lint", compress_lint), ("table", compress_table)):
+def compress_format(
+    text: str, terms: frozenset[str], limits: Limits, drop: frozenset[int] = frozenset()
+) -> tuple[str, str, int] | None:
+    """(compressed, kind, lines dropped) if the text is one of the formats above.
+
+    `drop` are line indexes the user's rules leave out. A diff needs its full text to
+    be read correctly (hunk headers count lines), and keeps its file and hunk headers.
+    """
+    if drop and "@@ -" in text:
+        marks = _parse_diff(text.split("\n"))
+        in_diff = frozenset(i for i in drop if marks[i] in "+- o")
+    else:
+        in_diff = drop
+    out = compress_diff(text, terms, limits, in_diff)
+    if out is not None:
+        return out, "diff", len(in_diff)
+    if drop:
+        text = "\n".join(ln for i, ln in enumerate(text.split("\n")) if i not in drop)
+    for kind, fn in (("lint", compress_lint), ("table", compress_table)):
         out = fn(text, terms, limits)
         if out is not None:
-            return out, kind
+            return out, kind, len(drop)
     return None
 
 
@@ -112,7 +129,12 @@ def _shares(sizes: list[int], budget: int) -> list[int]:
     return shares
 
 
-def compress_diff(text: str, terms: frozenset[str], limits: Limits = DEFAULT_LIMITS) -> str | None:
+def compress_diff(
+    text: str,
+    terms: frozenset[str],
+    limits: Limits = DEFAULT_LIMITS,
+    drop: frozenset[int] = frozenset(),
+) -> str | None:
     if "@@ -" not in text:
         return None
     lines = text.split("\n")
@@ -127,7 +149,8 @@ def compress_diff(text: str, terms: frozenset[str], limits: Limits = DEFAULT_LIM
         elif m in "+-":
             if not changed_by_file:
                 changed_by_file.append([])
-            changed_by_file[-1].append(i)
+            if i not in drop:
+                changed_by_file[-1].append(i)
     keep: set[int] = set()
     shares = _shares([len(c) for c in changed_by_file], limits.diff_lines)
     for changed, share in zip(changed_by_file, shares, strict=True):
@@ -135,7 +158,10 @@ def compress_diff(text: str, terms: frozenset[str], limits: Limits = DEFAULT_LIM
         keep.update(changed[: share - tail])
         keep.update(changed[len(changed) - tail :])
     # Errors and what the user asked about, wherever they are (also in context).
-    matched = [i for i in matching_lines(text, terms) if marks[i] in "+- "]
+    # Errors claim the budget first: a question word can match every line.
+    matched = [i for i in matching_lines(text, terms) if marks[i] in "+- " and i not in drop]
+    if terms:
+        matched.sort(key=lambda i: not IMPORTANT.search(lines[i]))  # stable: line order otherwise
     seen: dict[str, int] = {}
     added = 0
     for i, t in zip(matched, templates([lines[i] for i in matched]), strict=True):
@@ -171,13 +197,16 @@ def compress_diff(text: str, terms: frozenset[str], limits: Limits = DEFAULT_LIM
                 break
             if m == "f":
                 out.append(lines[i])
-            else:
+            elif i not in drop:
                 loose.append(lines[i])
         elif m == "x":
             if not lines[i].startswith("index "):
                 out.append(lines[i])
         elif m == "h":
             hunk, context = i, []
+        elif i in drop:  # counted in the note about the user's rules
+            if m != " ":
+                context = []
         elif i in keep:
             flush_gap()
             if hunk >= 0:
@@ -218,6 +247,8 @@ _ARROW = re.compile(r"\s*--> " + _PLACE + r":(?P<line>\d+):\d+$")
 _ESLINT = re.compile(r"\s+(?P<line>\d+):\d+\s+(?P<sev>error|warning)\s+(?P<msg>\S.*)")
 _ESLINT_RULE = re.compile(r"(?<=\s\s)@?[\w-]+(?:/[\w-]+)*$")
 _COMPILER_ERROR = re.compile(r":\d+: error: |\): error TS\d")
+# Undefined names, failed imports and the like (ruff, flake8, pylint, ESLint).
+_NAME_MATTERS = re.compile(r"F82\d|E9\d\d|(?:PL)?E[01]\d{3}|no-undef|import/no-unresolved")
 _QUOTED = re.compile(r"`[^`]*`|'[^']*'|\"[^\"]*\"")
 
 
@@ -238,8 +269,8 @@ def compress_lint(text: str, terms: frozenset[str], limits: Limits = DEFAULT_LIM
     n = len(lines)
     if n < 15:
         return None
-    # rule -> [(message pattern, line shown for it, path, line number, serious)]
-    rules: dict[str, list[tuple[str, str, str, str, bool]]] = {}
+    # rule -> [(message pattern, text shown for it, shorter text, path, line number, serious)]
+    rules: dict[str, list[tuple[str, str, str, str, str, bool]]] = {}
     rest: list[str] = []
     found = covered = i = 0
     eslint_path = ""
@@ -247,7 +278,14 @@ def compress_lint(text: str, terms: frozenset[str], limits: Limits = DEFAULT_LIM
         line = lines[i].rstrip("\r")
         step = 1
         hit = _finding(line)
-        shown = line
+        shown = brief = line
+        if hit and _TSC.match(line):  # indented lines below explain the error
+            while i + step < n and len(more := lines[i + step].rstrip()) <= MAX_LINE:
+                if not more.startswith("  "):
+                    break
+                step += 1
+            shown = brief = "\n".join(ln.rstrip("\r") for ln in lines[i : i + step])
+            hit = hit[0], "\n".join([hit[1], *shown.split("\n")[1:]]), hit[2], hit[3]
         if hit is None and len(line) <= MAX_LINE:
             arrow = _ARROW.match(lines[i + 1].rstrip("\r")[:MAX_LINE]) if i + 1 < n else None
             full = _FULL.match(line) if arrow else None
@@ -257,11 +295,12 @@ def compress_lint(text: str, terms: frozenset[str], limits: Limits = DEFAULT_LIM
                     step += 1
                 hit = full["code"], full["msg"], arrow["path"], arrow["line"]
                 shown = "\n".join(lines[i : i + step])
+                brief = "\n".join(lines[i : i + 2])
             elif row:
                 body = row["msg"].rstrip()
                 rule = _ESLINT_RULE.search(body)
                 hit = rule[0] if rule else row["sev"], body, eslint_path, row["line"]
-                shown = f"{eslint_path} {' '.join(line.split())}"
+                shown = brief = f"{eslint_path} {' '.join(line.split())}"
             elif line and not line[0].isspace() and i + 1 < n and _ESLINT.match(lines[i + 1]):
                 eslint_path = line
                 covered += 1
@@ -276,9 +315,13 @@ def compress_lint(text: str, terms: frozenset[str], limits: Limits = DEFAULT_LIM
             code, msg, path, number = hit
             # Compiler errors and syntax errors: the names in the message matter, so
             # each different message is shown. Style findings differ only in place.
-            serious = bool(_COMPILER_ERROR.search(line[:MAX_LINE])) or _is_important(msg)
+            serious = (
+                bool(_COMPILER_ERROR.search(line[:MAX_LINE]))
+                or bool(_NAME_MATTERS.fullmatch(code))
+                or _is_important(msg)
+            )
             pattern = template(msg if serious else _QUOTED.sub("'…'", msg))
-            rules.setdefault(code, []).append((pattern, shown, path, number, serious))
+            rules.setdefault(code, []).append((pattern, shown, brief, path, number, serious))
             found += 1
             covered += step
         i += step
@@ -292,15 +335,15 @@ def compress_lint(text: str, terms: frozenset[str], limits: Limits = DEFAULT_LIM
         patterns: set[str] = set()
         places: dict[str, list[str]] = {}
         shown_lines: list[str] = []
-        for pattern, shown, path, number, serious in items:
+        for pattern, shown, brief, path, number, serious in items:
             most = limits.max_important if serious else limits.lint_examples
             if len(items) <= 2 or (pattern not in patterns and len(patterns) < most):
                 # The source excerpt of ruff's long format is shown once per rule.
-                shown_lines.append(shown if not patterns else "\n".join(shown.split("\n")[:2]))
+                shown_lines.append(brief if patterns else shown)
                 patterns.add(pattern)
             elif asked and asked_left and asked.search(shown):
                 asked_left -= 1
-                shown_lines.append("\n".join(shown.split("\n")[:2]))
+                shown_lines.append(brief)
             else:
                 places.setdefault(path, []).append(number)
         out.append(f"{code} ({len(items)}):")
@@ -331,6 +374,7 @@ _HEALTHY = frozenset(
 )
 _READY = re.compile(r"(\d+)/(\d+)$")
 MANY_RESTARTS = 5
+ROWS_PER_STATUS = 3  # rows each unhealthy status gets before any status gets more
 
 
 def _header(line: str) -> list[tuple[str, int]]:
@@ -342,8 +386,13 @@ def _header(line: str) -> list[tuple[str, int]]:
 
 
 def _row_status(cells: dict[str, str]) -> tuple[str, bool]:
-    """A row's status in a word or two, and whether it looks unhealthy."""
+    """A row's status in a word or two ("" if it can't be told), and whether it looks unhealthy."""
     status = cells.get("STATUS") or cells.get("STATE") or ""
+    ready_cell, desired = cells.get("READY", ""), cells.get("DESIRED", "")
+    if ready_cell.lower() in ("true", "false", "unknown"):  # a condition: says it all
+        status = ready_cell
+    elif ready_cell.isdecimal() and desired.isdecimal():  # daemon sets, replica sets
+        ready_cell = f"{ready_cell}/{desired}"
     word = status.split(" ")[0]
     label = word
     bad = bool(word) and word.lower() not in _HEALTHY
@@ -352,14 +401,16 @@ def _row_status(cells: dict[str, str]) -> tuple[str, bool]:
         bad = "(0)" not in status
     elif "(unhealthy)" in status or "(Paused)" in status:
         label, bad = status[status.index("(") :], True
-    ready = _READY.match(cells.get("READY", ""))
+    ready = _READY.match(ready_cell)
     if ready and ready[1] != ready[2] and word not in ("Completed", "Succeeded"):
         bad = True
         label = f"{label} {ready[0]}".strip()
+    elif ready and not label:
+        label = "ready"
     restarts = cells.get("RESTARTS", "").split(" ")[0]
     if restarts.isdecimal() and int(restarts) >= MANY_RESTARTS:
         bad = True
-    return label or "(none)", bad
+    return label, bad
 
 
 def _cells(header: list[tuple[str, int]], line: str) -> dict[str, str]:
@@ -400,18 +451,31 @@ def compress_table(text: str, terms: frozenset[str], limits: Limits = DEFAULT_LI
     asked = _terms_matcher(terms) if terms else None
     keep: set[int] = set(range(len(lines)))
     notes: dict[int, str] = {}
-    room, asked_room = limits.max_important, limits.max_important // 3
+    asked_room = limits.max_important // 3
+    head, tail = max(1, limits.head_lines // 3), max(1, limits.tail_lines // 5)
+    labels: dict[int, str] = {}
+    first: list[int] = []  # a few unhealthy rows of each status, so many alike can't hide one
+    others: list[int] = []
     for _, header, indexes in sections:
-        head, tail = max(1, limits.head_lines // 3), max(1, limits.tail_lines // 5)
+        ends = set(indexes[:head]) | set(indexes[-tail:])
+        status = {i: _row_status(_cells(header, lines[i].rstrip())) for i in indexes}
+        if indexes and not any(label for label, _ in status.values()):
+            return None  # no status we can read, so unhealthy rows can't be told apart
+        per_label: dict[str, int] = {}
+        for i, (label, bad) in status.items():
+            labels[i] = label or "(none)"
+            if i not in ends and (bad or not label or i in errors):
+                per_label[label] = per_label.get(label, 0) + 1
+                (first if per_label[label] <= ROWS_PER_STATUS else others).append(i)
+    unhealthy = set((first + others)[: limits.max_important])
+    for _, _, indexes in sections:
         ends = set(indexes[:head]) | set(indexes[-tail:])
         omitted: dict[str, int] = {}
         for i in indexes:
-            label, bad = _row_status(_cells(header, lines[i].rstrip()))
-            if i in ends:
+            if i in ends or i in unhealthy:
                 continue
-            if (bad or i in errors) and room > 0:
-                room -= 1
-            elif asked and asked_room > 0 and asked.search(lines[i]):
+            label = labels[i]
+            if asked and asked_room > 0 and asked.search(lines[i]):
                 asked_room -= 1
             else:
                 keep.discard(i)

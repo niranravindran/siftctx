@@ -130,6 +130,7 @@ def test_rules_in_other_formats_and_json_wrappers(tmp_path):
         ({"drop": ["(?=a)b"]}, "lookahead and lookbehind not supported"),
         ({"drop": ["(a|b)*a(a|b){20}"]}, "too complex"),
         ({"drop": ["a{1,5000}"]}, "too complex"),
+        ({"drop": ["(|" * 124 + "a" + ")*" * 124]}, "nested too deeply"),
         ({"drop": ["a" * 501]}, "longer than 500"),
         ({"drop": [3]}, "list of regular expressions"),
         ({"tool": "Bash"}, "needs keep or drop"),
@@ -266,3 +267,13 @@ def test_rules_test_command(tmp_path, capsys):
     out = capsys.readouterr()
     assert out.out.strip() == _output() and "never compressed" in out.err
     assert main(["rules", "test", str(tmp_path / "missing")]) == 1
+
+
+def test_rules_test_command_ignores_protect_recent(tmp_path, capsys):
+    config.config_path().write_text(
+        '[compression]\nprotect_recent = 2\n[[rules]]\ndrop = ["^noise"]\n', encoding="utf-8"
+    )
+    sample = tmp_path / "out.txt"
+    sample.write_text("\n".join(f"noise {i} {i * 7919}" for i in range(400)), encoding="utf-8")
+    assert main(["rules", "test", str(sample)]) == 0
+    assert "Sent unchanged" not in capsys.readouterr().err

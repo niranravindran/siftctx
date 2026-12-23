@@ -507,8 +507,8 @@ def _compress_output(text: str, terms, limits, rules=None, fallback=None) -> tup
     """(compressed, kind) of command output: a known format, `fallback`'s choice, or lines.
 
     `rules` (siftctx.rules.LineRules) pick lines to keep and drop. Line output
-    handles them in place; other kinds get the lines removed first, a count of
-    them at the end, and any kept line they left out added back.
+    and diffs handle them in place; other kinds get the lines removed first. All but
+    lines get a count of them at the end, and any kept line they left out added back.
     """
     from siftctx.formats import compress_format
 
@@ -516,20 +516,21 @@ def _compress_output(text: str, terms, limits, rules=None, fallback=None) -> tup
     rest = text
     if drop:
         rest = "\n".join(ln for i, ln in enumerate(text.split("\n")) if i not in drop)
-    found = compress_format(rest, terms, limits)
-    if not found and fallback:
-        found = fallback(rest)
-    if not found:
+    dropped = len(drop)
+    if formatted := compress_format(text, terms, limits, drop):
+        out, kind, dropped = formatted
+    elif fallback and (found := fallback(rest)):
+        out, kind = found
+    else:
         return compress_lines(text, terms, limits, always, drop), "lines"
-    out, kind = found
     if always:
         lines, shown = text.split("\n"), set(out.split("\n"))
         missing = [lines[i] for i in sorted(always) if lines[i] not in shown]
         if missing:
             out += "\n[siftctx: more lines kept by your rules]\n"
             out += "\n".join(dict.fromkeys(missing))
-    if drop:
-        out += "\n" + _dropped_note(len(drop))
+    if dropped:
+        out += "\n" + _dropped_note(dropped)
     return out, kind
 
 
