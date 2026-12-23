@@ -10,6 +10,13 @@
   repeatedly. It runs on your machine and calls no model. Nothing is written until
   you run `--apply`, which never overwrites existing text. Also in the dashboard's
   new Project tab, and for agents as the `siftctx_advise` tool.
+- **Open a request** in the dashboard's recent list to see which results were
+  shortened, with each original next to its shortened version.
+- **Search the dashboard** with ⌘K or Ctrl K: tabs, settings, sessions and stored outputs.
+- **Usage-limit warnings say when you'd run out** if that is before the limit resets,
+  going by your average pace in the current window. It's an estimate.
+- **A shorter Savings tab:** the share of tool output removed and the share of all
+  tokens saved sit side by side, and the breakdowns fold away.
 - **See what agents fetch back.** A "Fetched back" card on the dashboard shows,
   per tool, how often agents asked for more of an output Siftctx shortened.
   Only the output's id and the time are stored, on your machine.

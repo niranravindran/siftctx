@@ -405,6 +405,22 @@ class Store:
         with self._rlock:
             return self._read.execute("SELECT MIN(ts) FROM request_log").fetchone()[0]
 
+    def request_items(self, ts: float, agent: str) -> list[dict]:
+        """The results compressed in one request, biggest saving first.
+
+        `ts` is the request's exact time, as `dashboard` returns it.
+        """
+        with self._rlock:
+            rows = self._read.execute(
+                "SELECT tool, kind, tokens_before, tokens_after, ref FROM item_log"
+                " WHERE ts = ? AND agent = ? ORDER BY tokens_before - tokens_after DESC, rowid",
+                (ts, agent),
+            ).fetchall()
+        return [
+            {"tool": t or "(unknown)", "kind": k, "before": b, "after": a, "ref": r}
+            for t, k, b, a, r in rows
+        ]
+
     def project_totals(self, project: str) -> dict:
         """All-time totals for one project (requests that named it)."""
         with self._rlock:
@@ -475,7 +491,8 @@ class Store:
                 (since,),
             ).fetchall()
             recent = q(
-                f"SELECT ts, {_AGENT_LABEL}, model, tokens_before, tokens_after, items, usd_saved"
+                f"SELECT ts, {_AGENT_LABEL}, model, tokens_before, tokens_after, items,"
+                " usd_saved, agent"
                 " FROM request_log WHERE ts >= ? ORDER BY ts DESC LIMIT 25",
                 (since,),
             ).fetchall()
@@ -516,6 +533,7 @@ class Store:
                     "after": r[4],
                     "items": r[5],
                     "usd": r[6],
+                    "log_agent": r[7],
                 }
                 for r in recent
             ],

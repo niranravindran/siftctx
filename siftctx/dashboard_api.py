@@ -518,12 +518,52 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
             }
         )
 
+    async def get_request_items(request: Request) -> Response:
+        if not _host_ok(request):
+            return _forbidden()
+        from siftctx.store import default_store
+
+        try:
+            ts = float(request.query_params.get("ts", ""))
+        except ValueError:
+            return JSONResponse({"error": "expected ts"}, status_code=400)
+        agent = request.query_params.get("agent", "")
+        items = await run_in_threadpool((store or default_store()).request_items, ts, agent)
+        return JSONResponse({"items": items})
+
+    async def preview_original(request: Request) -> Response:
+        """What today's settings make of a stored original (tool output, so it needs
+        the page token). The version an agent saw also depended on its question."""
+        if not _write_ok(request):
+            return _forbidden()
+        from siftctx.store import default_store
+
+        ref = request.path_params["ref"]
+        if not REF.fullmatch(ref):
+            return JSONResponse({"error": "not a ref"}, status_code=400)
+        original = await run_in_threadpool((store or default_store()).get, ref)
+        if original is None:
+            return JSONResponse({"found": False, "text": ""})
+
+        def shorten() -> str:
+            from dataclasses import replace
+
+            from siftctx.pipeline import compress
+
+            settings = replace(Settings.from_config(config.current()), reversible=False)
+            msgs = [{"role": "tool", "tool_call_id": "p", "content": original}]
+            return compress(msgs, settings).messages[0]["content"]
+
+        text = await run_in_threadpool(shorten)
+        return JSONResponse({"found": True, "text": text[:PAGE_CHARS], "same": text == original})
+
     async def get_advice(request: Request) -> Response:
         # Reads a folder of the caller's choice, so it needs the page's token
         # even though nothing is written.
         if not _write_ok(request):
             return _forbidden()
         from siftctx import advise
+        from siftctx.store import default_store
 
         try:
             data = await request.json()
@@ -539,7 +579,10 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
             result = await run_in_threadpool(advise.advise, folder, store)
         except (ValueError, OSError) as exc:
             return JSONResponse({"error": str(exc)}, status_code=400)
-        return JSONResponse(result | {"savings": store.project_totals(result["project"]["name"])})
+        return JSONResponse(
+            result
+            | {"savings": (store or default_store()).project_totals(result["project"]["name"])}
+        )
 
     async def get_editors(request: Request) -> Response:
         if not _host_ok(request):
@@ -572,6 +615,8 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
 
     return [
         Route("/siftctx/api/doctor", get_doctor, methods=["GET"]),
+        Route("/siftctx/api/request-items", get_request_items, methods=["GET"]),
+        Route("/siftctx/api/originals/{ref}/preview", preview_original, methods=["GET"]),
         Route("/siftctx/api/advise", get_advice, methods=["POST"]),
         Route("/siftctx/api/editors", get_editors, methods=["GET"]),
         Route("/siftctx/api/originals", search_originals, methods=["GET"]),
