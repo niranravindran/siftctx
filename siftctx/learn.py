@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import re
 import threading
-import threading
 import time
 from collections import Counter, OrderedDict
 from pathlib import Path
