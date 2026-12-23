@@ -22,14 +22,16 @@ from __future__ import annotations
 import copy
 import dataclasses
 import json
+import logging
 import re
 import threading
 from collections import OrderedDict, deque
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import Any, NamedTuple
 
 from siftctx import images
-from siftctx.compressors import Limits, compress_text, query_terms
+from siftctx import rules as line_rules
+from siftctx.compressors import Limits, compress_text, kind_of, query_terms
 from siftctx.store import Store, default_store, ref_for
 from siftctx.tokens import count_messages, count_text
 
@@ -70,6 +72,8 @@ STALE_LIMITS = Limits(
     json_max_matches=5,
     json_list_threshold=6,
     max_string_chars=500,
+    diff_lines=40,
+    lint_examples=1,
 )
 # Argument names that hold the file a read tool reads (Claude Code, Codex,
 # Copilot, OpenCode, Gemini CLI).
@@ -90,6 +94,9 @@ _CODE_MODE_NAME = re.compile(r"[A-Za-z_$][\w$-]*")
 # passed around): we can't tell what the script calls.
 _CODE_MODE_ALIAS = re.compile(r"\btools\b(?!\s*(?:\?\.|\.|\[))")
 MEMORY_TOOLS = ("siftctx_memory", "siftctx_search", "siftctx_sessions")
+# Results left alone are noted for `siftctx discover` from about 200 tokens up.
+NOTE_MIN_CHARS = 800
+log = logging.getLogger("siftctx")
 
 
 def _code_mode_names(script: str) -> list[str]:
@@ -119,6 +126,7 @@ class Settings:
     # one only; the others point to it.
     share_tool_descriptions: bool = False
     limits: Limits = field(default_factory=Limits)
+    rules: tuple[line_rules.Rule, ...] = ()  # the user's keep/drop rules
 
     @classmethod
     def from_config(cls, cfg=None) -> Settings:
@@ -127,6 +135,9 @@ class Settings:
         cfg = cfg or config.current()
         c = cfg.compression
         base = cls()
+        rules, problems = line_rules.parse(getattr(cfg, "rules", None))
+        for problem in problems:
+            log.warning("config.toml: %s", problem)
         return cls(
             min_tokens=int(c.get("min_tokens", base.min_tokens)),
             code_min_tokens=int(c.get("code_min_tokens", base.code_min_tokens)),
@@ -144,6 +155,7 @@ class Settings:
             share_tool_descriptions=bool(
                 c.get("share_tool_descriptions", base.share_tool_descriptions)
             ),
+            rules=rules,
         )
 
     def cache_key(self) -> tuple:
@@ -157,6 +169,7 @@ class Settings:
             self.dedupe_reads,
             self.dedupe_tools,
             self.share_tool_descriptions,
+            self.rules,
         )
 
     def harder(self) -> Settings:
@@ -184,12 +197,35 @@ class CompressedItem:
     repeat: bool = False  # compressed identically on an earlier turn
 
 
+class LeftAlone(NamedTuple):
+    """A tool result sent as it was, and why. Built for every such result on every
+    request, so nothing is computed until the store finds it's a new one."""
+
+    text: str
+    tool: str
+    reason: str  # protected, recent, below_threshold or saved_little
+    kind: str = ""
+
+    def key(self) -> tuple:
+        # Python caches a string's hash (token counting already asked for it), so
+        # this costs nothing. In-process only: the value differs between runs.
+        return hash(self.text), len(self.text), self.tool, self.reason
+
+    def row(self) -> tuple[str, str, str, int, str]:
+        """(ref, tool, kind, tokens, reason): never the text itself."""
+        kind = self.kind or ("file" if _is_read(self.tool) else "")
+        if not kind and self.reason == "below_threshold":
+            kind = kind_of(self.text)  # short, so quick
+        return ref_for(self.text), self.tool, kind, count_text(self.text), self.reason
+
+
 @dataclass
 class CompressResult:
     messages: list[dict[str, Any]]
     tokens_before: int
     tokens_after: int
     items: list[CompressedItem]
+    left: list[LeftAlone] = field(default_factory=list)
 
     @property
     def tokens_saved(self) -> int:
@@ -257,7 +293,7 @@ def _run(messages, method: str, settings: Settings | None, store: Store | None) 
     getattr(walker, method)(out)
 
     after = count_messages(out) if walker.items else before
-    return CompressResult(out, before, after, walker.items)
+    return CompressResult(out, before, after, walker.items, walker.left)
 
 
 _ATOMIC = (str, int, float, bool, type(None))
@@ -334,6 +370,9 @@ class _Walker:
         self.skip_from: int | None = None
         self.stale_before: int | None = None  # aggressive mode: results before this are stale
         self.items: list[CompressedItem] = []
+        self.left: list[LeftAlone] = []
+        self.commands: dict[str, str] = {}  # call id -> shell command, when there are rules
+        self.rules: line_rules.LineRules | None = None  # for the result being compressed
         self.tool_names: dict[str, str] = {}
         # Repeated file reads (found in the counting pass, applied in the real one).
         self.read_calls: dict[str, tuple[str | None, int]] = {}  # call id -> (path, edits so far)
@@ -468,6 +507,10 @@ class _Walker:
 
     def _note_call(self, call_id: str, name: str, args: Any) -> None:
         self.tool_names[call_id] = name
+        if self.s.rules and not self.counting:
+            command = line_rules.command_of(_args_obj(args))
+            if command:
+                self.commands[call_id] = command
         if not self.counting or not self.s.dedupe_reads:
             return
         parsed = _args_obj(args)
@@ -496,10 +539,7 @@ class _Walker:
         self.edit_log.append(None if edits else script)
 
     def _edits(self, name: str | None) -> bool:
-        if not name or self._old_read(name):
-            return False
-        short = name.rsplit("__", 1)[-1]
-        return short in DEFAULT_PROTECTED_TOOLS or any(w in short.lower() for w in EDIT_WORDS)
+        return is_edit(name)
 
     def _note_gemini_call(self, fc: dict[str, Any]) -> None:
         # Gemini pairs calls and responses by id when given, otherwise by name and order.
@@ -640,10 +680,19 @@ class _Walker:
         stale = (
             self.stale_before is not None and index < self.stale_before and index not in self.pinned
         )
-        if self._protected(tool) and not (stale and self._old_read(tool)):
+        protected = self._protected(tool)
+        if protected and not (stale and self._old_read(tool)):
+            # Aggressive mode compresses a read once it's old.
+            waiting = self.s.aggressive and self._old_read(tool) and index not in self.pinned
+            self._note_left(content, tool, "recent" if waiting else "protected")
             return content
-        if self.skip_from is not None and index >= self.skip_from:
+        if recent:
+            self._note_left(content, tool, "recent")
             return content
+        self.rules = None
+        if self.s.rules and not protected:
+            command = self.commands.get(call_id) if call_id is not None else None
+            self.rules = line_rules.rules_for(self.s.rules, tool, command)
         if not stale:
             return self._content(content, tool)
         # A result only becomes stale once, so it still compresses the same way
@@ -656,7 +705,18 @@ class _Walker:
 
     @staticmethod
     def _old_read(tool: str | None) -> bool:
-        return bool(tool) and (tool in READ_TOOLS or tool.rsplit("__", 1)[-1] in READ_TOOLS)
+        return _is_read(tool)
+
+    def _note_left(self, content: Any, tool: str | None, reason: str) -> None:
+        if isinstance(content, str):
+            if len(content) >= NOTE_MIN_CHARS and not content.startswith("[siftctx"):
+                self.left.append(LeftAlone(content, tool or "", reason))
+        elif isinstance(content, list):
+            for part in content:
+                self._note_left(part.get("text") if isinstance(part, dict) else part, tool, reason)
+        elif isinstance(content, dict):
+            for value in content.values():
+                self._note_left(value, tool, reason)
 
     def _content(self, content: Any, tool: str | None) -> Any:
         if isinstance(content, str):
@@ -681,6 +741,8 @@ class _Walker:
         if text.startswith("[siftctx"):
             return text  # already compressed by an earlier pass
         if len(text) < self.s.min_tokens * 2:  # cheap pre-check: far too small to bother
+            if len(text) >= NOTE_MIN_CHARS:
+                self.left.append(LeftAlone(text, tool or "", "below_threshold"))
             return text
         terms = query_terms(self.last_user_text)
         # Agents resend the whole conversation every turn. Compression is
@@ -690,25 +752,39 @@ class _Walker:
             terms,
             self.s.cache_key(),
             str(self.store.path) if self.store else None,
+            self.rules,
         )
         cached = _CACHE.get(key)
         if cached is not None:
-            result, item = cached
+            result, item, why = cached
             if item:
                 self.items.append(dataclasses.replace(item, repeat=True))
-            return result if result is not None else text
-        result = self._compress_uncached(text, tool, terms)
-        item = self.items[-1] if result is not text else None
-        _CACHE.put(key, (None if result is text else result, item))
+            if result is None:
+                self._left(text, tool, *why)
+                return text
+            return result
+        result, why = self._compress_uncached(text, tool, terms)
+        if result is None:
+            _CACHE.put(key, (None, None, why))
+            self._left(text, tool, *why)
+            return text
+        _CACHE.put(key, (result, self.items[-1], why))
         return result
 
-    def _compress_uncached(self, text: str, tool: str | None, terms: frozenset[str]) -> str:
+    def _left(self, text: str, tool: str | None, reason: str, kind: str) -> None:
+        if len(text) >= NOTE_MIN_CHARS:
+            self.left.append(LeftAlone(text, tool or "", reason, kind))
+
+    def _compress_uncached(
+        self, text: str, tool: str | None, terms: frozenset[str]
+    ) -> tuple[str | None, tuple[str, str]]:
+        """(compressed, ("", kind)), or (None, (reason, kind)) to leave the text alone."""
         before = count_text(text)
         if before < self.s.min_tokens:
-            return text
-        compressed, kind = compress_text(text, terms, self.s.limits, self.s.prose_model)
+            return None, ("below_threshold", "")
+        compressed, kind = compress_text(text, terms, self.s.limits, self.s.prose_model, self.rules)
         if kind == "code" and before < self.s.code_min_tokens:
-            return text
+            return None, ("below_threshold", kind)
         ref = ref_for(text) if self.store else None
         if ref:
             header = (
@@ -721,11 +797,11 @@ class _Walker:
         result = header + compressed
         after = count_text(result)
         if after > before * (1 - self.s.min_saving):
-            return text
+            return None, ("saved_little", kind)
         if self.store:
             self.store.put(text)
         self.items.append(CompressedItem(ref, tool, kind, before, after))
-        return result
+        return result, ("", kind)
 
     def _image(self, block: dict[str, Any]) -> dict[str, Any]:
         """Downscale an image block in any of the supported formats."""
@@ -788,6 +864,18 @@ class _Walker:
 
 
 # ---------------------------------------------------------------- repeated reads
+
+
+def _is_read(tool: str | None) -> bool:
+    return bool(tool) and (tool in READ_TOOLS or tool.rsplit("__", 1)[-1] in READ_TOOLS)
+
+
+def is_edit(tool: str | None) -> bool:
+    """A tool that changes files, going by its name."""
+    if not tool or _is_read(tool):
+        return False
+    short = tool.rsplit("__", 1)[-1]
+    return short in DEFAULT_PROTECTED_TOOLS or any(w in short.lower() for w in EDIT_WORDS)
 
 
 def _args_obj(args: Any) -> Any:

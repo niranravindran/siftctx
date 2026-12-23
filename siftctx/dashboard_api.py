@@ -9,10 +9,12 @@ it can't change anything here.
 from __future__ import annotations
 
 import ipaddress
+import math
 import os
 import re
 import secrets
 from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -581,6 +583,31 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
         text = await run_in_threadpool(shorten)
         return JSONResponse({"found": True, "text": text[:PAGE_CHARS], "same": text == original})
 
+    async def get_discover(request: Request) -> Response:
+        if not page_ok(request):
+            return _forbidden()
+        from siftctx.discover import REASONS
+        from siftctx.store import default_store
+
+        try:
+            since = float(request.query_params.get("since", "0"))
+        except ValueError:
+            since = float("nan")
+        if not math.isfinite(since):
+            return JSONResponse({"error": "since must be a number"}, status_code=400)
+        report = await run_in_threadpool((store or default_store()).discover, since)
+        for row in report["rows"]:
+            row["why"] = REASONS[row["reason"]]
+        return JSONResponse(report)
+
+    async def get_rules(request: Request) -> Response:
+        if not page_ok(request):
+            return _forbidden()
+        from siftctx import rules
+
+        parsed, problems = rules.parse(config.current().rules)
+        return JSONResponse({"rules": [asdict(r) for r in parsed], "problems": problems})
+
     async def get_advice(request: Request) -> Response:
         # Reads a folder of the caller's choice, so it needs the page's token
         # even though nothing is written.
@@ -662,6 +689,8 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
         Route("/siftctx/api/memories/{mid:int}", delete_memory, methods=["DELETE"]),
         Route("/siftctx/api/corrections", get_corrections, methods=["GET"]),
         Route("/siftctx/api/corrections/{cid:int}", act_correction, methods=["POST"]),
+        Route("/siftctx/api/discover", get_discover, methods=["GET"]),
+        Route("/siftctx/api/rules", get_rules, methods=["GET"]),
         Route("/siftctx/api/settings", get_settings, methods=["GET"]),
         Route("/siftctx/api/settings", save_settings, methods=["POST"]),
     ]

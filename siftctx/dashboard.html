@@ -238,6 +238,8 @@
   .item:first-child { border-top: 0; }
   .item .body { flex: 1; min-width: 0; }
   .item .text { white-space: pre-wrap; word-break: break-word; }
+  #rules-card { margin-bottom: 14px; }
+  #still-sent .meta, #rules-list .hint { color: var(--ink-3); font-size: 12px; margin-top: 8px; }
   .item .meta { color: var(--ink-3); font-size: 12px; margin-top: 4px; }
   .health-sum { font-weight: 600; margin: 4px 0 10px; }
   .health-sum.ok { color: var(--good); } .health-sum.warn { color: var(--warn); } .health-sum.fail { color: var(--bad); }
@@ -551,6 +553,12 @@
     <div class="card-head"><div><h2>Fetched back</h2><p>How often agents asked for more of an output Siftctx shortened. A high share means too much was removed.</p></div></div>
     <div class="chart-body"></div>
   </section>
+
+  <section class="card full" id="still-sent">
+    <div class="card-head"><div><h2>Still sent</h2><p>Tool output that was left alone or barely shortened. Each distinct output counts once, at its own size, so this isn't what you were billed. Outputs under about 200 tokens aren't recorded.</p></div></div>
+    <div class="chart-body table-wrap"></div>
+    <p class="meta">Compressing more can hide details an agent needs. The full list: <code>siftctx discover</code></p>
+  </section>
   </details>
 
   <section class="card full" id="recent">
@@ -708,6 +716,12 @@
         providers can be reached (a request to each provider's address, nothing about you).</p></div>
       <button class="btn small primary" type="button" id="health-run">Run health check</button></div>
     <div id="health-list"></div>
+  </section>
+  <section class="card" id="rules-card">
+    <div class="card-head"><div><h2>Keep and drop rules</h2>
+      <p>Your own rules for which lines of a tool's output stay or go. Errors are always kept. Edit them in
+        config.toml; try one on a saved output with <code>siftctx rules test</code>.</p></div></div>
+    <div id="rules-list"></div>
   </section>
   <form id="settings-form">
     <div id="settings-list"></div>
@@ -1258,6 +1272,29 @@ function render() {
   if (focused) focusRequest(focused);  // the table was rebuilt under the keyboard focus
 }
 
+// ---------------------------------------------------------------- still sent
+let stillAt = 0, stillRange = "", stillAsked = 0;
+async function loadStillSent() {
+  // Scans the logs, so it's read on a range change and then once a minute, not every refresh.
+  // Keyed on the loaded data's range: a late reply for the old range must not count as the new one.
+  if (!state.data || (stillRange === state.data.range && Date.now() - stillAt < 60000)) return;
+  const range = state.data.range, ask = ++stillAsked;
+  stillRange = range;
+  stillAt = Date.now();
+  const box = document.querySelector("#still-sent .chart-body");
+  try {
+    const d = await api(`/siftctx/api/discover?since=${state.data.since}`);
+    if (ask !== stillAsked) return;  // a newer range was picked meanwhile
+    box.replaceChildren(d.rows.length
+      ? table([["Tool"], ["Why"], ["Outputs", 1], ["Tokens", 1], ["Share", 1], ["Note"]],
+          d.rows.slice(0, 10).map((r) => [r.tool, r.why, full(r.outputs), full(r.tokens), r.percent + "%",
+            r.setting ? `${r.setting}: ${r.hint}` : r.hint || "–"]))
+      : emptyNote(`Nothing recorded ${RANGE_WORDS[range] || ""}. Counting starts with this version.`));
+  } catch (err) {
+    if (ask === stillAsked) box.replaceChildren(emptyNote("Couldn't load this: " + err.message));
+  }
+}
+
 // ---------------------------------------------------------------- onboarding
 function settingValue(key) {
   const st = state.settings && state.settings.settings.find((x) => x.key === key);
@@ -1334,6 +1371,7 @@ async function load(dim = false) {
     if (state.data.money) state.everUsed = !!state.data.money.since;
     lastOk = Date.now();
     render();
+    loadStillSent();
     setStatus(true);
   } catch {
     setStatus(false);
@@ -1750,6 +1788,17 @@ function renderConnections() {
   }));
 }
 
+async function loadRules() {
+  const list = document.getElementById("rules-list");
+  try {
+    const d = await api("/siftctx/api/rules");
+    const rows = d.rules.map((r) => [r.tool || "Any", r.command || "Any", r.keep.join("  ·  ") || "–", r.drop.join("  ·  ") || "–"]);
+    list.replaceChildren(
+      ...d.problems.map((p) => el("p", { class: "hint", role: "alert" }, "Problem: " + p)),
+      rows.length ? table([["Tool"], ["Command"], ["Keep lines matching"], ["Drop lines matching"]], rows)
+        : emptyNote("Add a [[rules]] section to config.toml to keep or drop lines.", "No rules in use"));
+  } catch (err) { list.replaceChildren(emptyNote("Couldn't load the rules: " + err.message)); }
+}
 function renderSettings() {
   const list = document.getElementById("settings-list");
   document.getElementById("cfg-path").textContent = settingsData.path;
@@ -2023,7 +2072,7 @@ document.getElementById("health-run").addEventListener("click", async (e) => {
 });
 
 // Tabs
-const LOADERS = { project: renderProject, memory: loadMemories, sessions: loadSessions, learned: loadLearned, accounts: loadAccounts, settings: loadSettings };
+const LOADERS = { project: renderProject, memory: loadMemories, sessions: loadSessions, learned: loadLearned, accounts: loadAccounts, settings: () => { loadSettings(); loadRules(); } };
 // ---------------------------------------------------------------- request inspector
 const inspector = document.getElementById("inspector"), inspectorBody = document.getElementById("inspector-body");
 document.getElementById("inspector-close").addEventListener("click", () => inspector.close());

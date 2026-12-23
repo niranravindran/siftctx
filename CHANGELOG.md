@@ -17,6 +17,18 @@
   going by your average pace in the current window. It's an estimate.
 - **A shorter Savings tab:** the share of tool output removed and the share of all
   tokens saved sit side by side, and the breakdowns fold away.
+- **`siftctx discover`** shows which tool output still costs tokens, why it was
+  left alone or shrank little, and the setting that would help. Siftctx now notes
+  the size, tool and reason of larger results it leaves alone, never their text.
+- **Keep and drop rules**: `[[rules]]` in config.toml says which lines of a
+  command's output to always keep or leave out. Try them with
+  `siftctx rules test`. Errors are always kept. The dashboard's Settings list them.
+- **Diffs, lint findings, `kubectl get` and `docker ps`** have their own
+  compressors. Diffs list every file and count any changed line left out, lint
+  findings are grouped by rule, and unhealthy pods and containers are shown first.
+  Large diffs shrink less than before, because more of the change is shown
+  (`siftctx bench`, synthetic samples: git diff 74.7%, ruff check 86.6%,
+  docker ps 76.9%, kubectl get pods 97.2%).
 - **See what agents fetch back.** A "Fetched back" card on the dashboard shows,
   per tool, how often agents asked for more of an output Siftctx shortened.
   Only the output's id and the time are stored, on your machine.
@@ -48,6 +60,8 @@
   PNGs are saved without the slow extra pass (4–6 times
   faster on sample screenshots, files a few percent larger).
 - `siftctx setup` could fail if the terminal output had been replaced.
+- Commands could stop with an error on Windows when their output was piped and had
+  characters the code page lacks. Those now show as `?`.
 
 ## 0.7.2 (2026-12-22)
 
