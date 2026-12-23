@@ -320,6 +320,15 @@
   /* ---- help drawer ---- */
   .icon-btn { white-space: nowrap; flex-shrink: 0; }
   #advise-form #advise-path { flex: 1 1 260px; min-width: 0; }
+  .folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin-top: 8px; }
+  .folder { font: inherit; text-align: left; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+    background: var(--surface); color: var(--ink); cursor: pointer; }
+  .folder:hover, .folder[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-wash); }
+  .folder:disabled { cursor: default; opacity: .6; }
+  .folder b, .folder span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .folder b { font-weight: 600; }
+  .folder span { color: var(--ink-3); font-size: 12px; margin-top: 2px; }
+  #browse-path { overflow-wrap: anywhere; outline: none; }
   details.more { margin-top: 14px; }
   details.more > summary { cursor: pointer; font-weight: 600; padding: 12px 4px; }
   details.more > summary span { color: var(--ink-3); font-weight: 400; font-size: 13px; margin-left: 6px; }
@@ -587,11 +596,16 @@
   <section class="card full">
     <div class="card-head"><div><h2>Project advisor</h2><p>Suggests skills, agents, hooks and fixes from a project's files and your recorded sessions in it. It runs on this machine, calls no model and changes nothing.</p></div></div>
     <form class="form-row" id="advise-form">
-      <input type="text" id="advise-path" list="advise-paths" aria-label="Project folder" placeholder="Full path of a project folder" autocomplete="off" spellcheck="false" required>
+      <input type="text" id="advise-path" list="advise-paths" aria-label="Project name or folder" placeholder="Project name or full path" autocomplete="off" spellcheck="false" required>
       <datalist id="advise-paths"></datalist>
-      <button class="btn" type="submit" id="advise-go">Check project</button>
+      <button class="btn" type="button" id="advise-browse">Browse…</button>
+      <button class="btn primary" type="submit" id="advise-go">Check project</button>
     </form>
     <p class="meta" id="advise-status" role="status"></p>
+    <div id="advise-known" hidden>
+      <p class="meta">Found from Claude Code, Codex and Gemini CLI, and folders you checked before. Pick one to check it.</p>
+      <div class="folders" id="advise-folders"></div>
+    </div>
   </section>
   <div id="advise-out"></div>
 </div>
@@ -836,6 +850,18 @@
 <dialog class="sheet" id="inspector" aria-labelledby="inspector-title">
   <header><h2 id="inspector-title">Request</h2><button class="btn small" type="button" id="inspector-close">Close</button></header>
   <div class="sheet-body" id="inspector-body"></div>
+</dialog>
+<dialog class="sheet" id="browse" aria-labelledby="browse-title">
+  <header><h2 id="browse-title">Choose a project folder</h2><button class="btn small" type="button" id="browse-close">Close</button></header>
+  <div class="sheet-body">
+    <p id="browse-path" tabindex="-1"></p>
+    <div class="form-row">
+      <button class="btn small" type="button" id="browse-up">Up one folder</button>
+      <button class="btn small primary" type="button" id="browse-use">Check this folder</button>
+    </div>
+    <p class="meta" id="browse-status" role="status"></p>
+    <div class="folders" id="browse-list"></div>
+  </div>
 </dialog>
 <dialog class="sheet" id="palette" aria-label="Search the dashboard">
   <input type="text" id="palette-q" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-label="Search tabs, settings, sessions and stored outputs" placeholder="Search tabs, settings, sessions and stored outputs" autocomplete="off" spellcheck="false">
@@ -2229,7 +2255,7 @@ async function palSearch() {
 }
 function openPalette() {
   if (help.classList.contains("open")) closeHelp();
-  if (inspector.open) inspector.close();
+  for (const d of [inspector, document.getElementById("browse")]) if (d.open) d.close();
   palQ.value = ""; palSearch();
   if (!palette.open) palette.showModal();
   palQ.focus();
@@ -2265,11 +2291,30 @@ const KIND_WORD = { skill: "Skill", agent: "Agent", hook: "Hook", instructions: 
 function savedProjects() {
   try { const v = JSON.parse(localStorage.getItem(ADVISE_KEY) || "[]"); return Array.isArray(v) ? v.filter((p) => typeof p === "string") : []; } catch { return []; }
 }
-function renderProject() {
-  const paths = savedProjects();
+let knownProjects = [], checkedProject = "", checkRun = 0;
+function folderButton(name, path, note, pick) {
+  const b = el("button", { class: "folder", type: "button", title: path });
+  b.append(el("b", {}, name), el("span", {}, note));
+  b.addEventListener("click", pick);
+  return b;
+}
+function showProjects() {
+  const paths = [...new Set([...knownProjects, ...savedProjects()])];
   document.getElementById("advise-paths").replaceChildren(...paths.map((p) => el("option", { value: p })));
-  const input = document.getElementById("advise-path");
-  if (!input.value && paths[0]) input.value = paths[0];
+  document.getElementById("advise-known").hidden = !paths.length;
+  const list = document.getElementById("advise-folders");
+  const focused = list.contains(document.activeElement) ? document.activeElement.title : null;
+  list.replaceChildren(...paths.map((p) => {
+    const b = folderButton(p.split(/[\\/]/).filter(Boolean).pop() || p, p, p, () => checkProject(p));
+    b.setAttribute("aria-pressed", String(p === checkedProject));
+    return b;
+  }));
+  if (focused) [...list.children].find((b) => b.title === focused)?.focus();
+}
+async function renderProject() {
+  showProjects();
+  try { knownProjects = (await api("/siftctx/api/projects")).projects; } catch { return; }
+  showProjects();
 }
 function adviceRow(s, root) {
   const row = el("div", { class: "item" });
@@ -2326,24 +2371,60 @@ function renderAdvice(d) {
   }
   document.getElementById("advise-out").replaceChildren(card, facts);
 }
-document.getElementById("advise-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
+async function checkProject(path) {
   const status = document.getElementById("advise-status"), go = document.getElementById("advise-go");
-  const path = document.getElementById("advise-path").value.trim();
+  const run = ++checkRun; // the last project picked wins
+  document.getElementById("advise-path").value = path;
   status.textContent = "Checking…";
   go.disabled = true;
   try {
     const d = await api("/siftctx/api/advise", { method: "POST", body: JSON.stringify({ path }) });
+    if (run !== checkRun) return;
     renderAdvice(d);
     status.textContent = "";
+    document.getElementById("advise-path").value = checkedProject = d.project.root;
     try { localStorage.setItem(ADVISE_KEY, JSON.stringify([d.project.root, ...savedProjects().filter((x) => x !== d.project.root)].slice(0, 8))); } catch {}
-    renderProject();
   } catch (err) {
+    if (run !== checkRun) return;
     document.getElementById("advise-out").replaceChildren();
+    checkedProject = "";
     status.textContent = err.message;
   }
   go.disabled = false;
+  showProjects();
+}
+document.getElementById("advise-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  checkProject(document.getElementById("advise-path").value.trim());
 });
+const browseBox = document.getElementById("browse");
+let browseAt = null, browseRun = 0;
+async function browseTo(path) {
+  const run = ++browseRun, status = document.getElementById("browse-status");
+  let d;
+  try { d = await api("/siftctx/api/folders", { method: "POST", body: JSON.stringify({ path }) }); }
+  catch (err) { if (run === browseRun) status.textContent = err.message; return; }
+  if (run !== browseRun) return; // a newer click won
+  browseAt = d;
+  document.getElementById("browse-path").textContent = d.path;
+  document.getElementById("browse-up").disabled = !d.parent;
+  document.getElementById("browse-use").disabled = false;
+  status.textContent = !d.folders.length ? "No folders in here." : d.more ? `${d.more} more folders not shown. Type the full path instead.` : "";
+  document.getElementById("browse-list").replaceChildren(...d.folders.map((f) =>
+    folderButton(f.name, f.path, f.project ? "Project" : "Folder", () => browseTo(f.path))));
+  browseBox.scrollTop = 0;
+  document.getElementById("browse-path").focus(); // the button just used is gone
+}
+document.getElementById("advise-browse").addEventListener("click", () => {
+  browseBox.showModal();
+  if (browseAt) { browseTo(browseAt.path); return; }
+  document.getElementById("browse-up").disabled = document.getElementById("browse-use").disabled = true;
+  browseTo("");
+});
+document.getElementById("browse-up").addEventListener("click", () => browseTo(browseAt.parent));
+document.getElementById("browse-use").addEventListener("click", () => { browseBox.close(); checkProject(browseAt.path); });
+document.getElementById("browse-close").addEventListener("click", () => browseBox.close());
+browseBox.addEventListener("click", (e) => { if (e.target === browseBox) browseBox.close(); });
 
 function showTab() {
   const name = (location.hash || "#savings").slice(1);

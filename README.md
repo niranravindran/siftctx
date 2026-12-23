@@ -309,13 +309,14 @@ extension; Siftctx only forwards it):
 
 | Agent | Provider setting | Base URL |
 |---|---|---|
-| Cline, Roo Code, Kilo Code | Anthropic → Use custom base URL | `http://127.0.0.1:8787` |
+| Cline, Roo Code | Anthropic → Use custom base URL | `http://127.0.0.1:8787` |
+| Kilo Code 7 | `anthropic` provider, `options.baseURL` | `http://127.0.0.1:8787/v1` |
 | Cline, Roo Code, Kilo Code | OpenAI Compatible → Base URL | `http://127.0.0.1:8787/v1` |
 | Continue (`config.yaml`) | `provider: anthropic`, `apiBase:` | `http://127.0.0.1:8787/v1/` |
 | Continue (`config.yaml`) | `provider: openai`, `apiBase:` | `http://127.0.0.1:8787/v1/` |
 
-The Anthropic SDK adds `/v1/messages` itself, so leave `/v1` off for Cline,
-Roo and Kilo; Continue adds only `messages`, so keep it there. `/v1` routes go
+The Anthropic SDK adds `/v1/messages` itself, so leave `/v1` off for Cline and
+Roo; Kilo Code 7 and Continue add only `messages`, so keep it there. `/v1` routes go
 to `api.anthropic.com` (requests with an `anthropic-version` header) or
 `api.openai.com`. For another OpenAI-compatible provider, add it under
 `[upstreams]` in the config (see [Configuration](#configuration)) and use
@@ -346,8 +347,13 @@ unchanged.
   `code --install-extension`. Its status bar, views and API calls were checked
   against a running proxy with a stand-in for the VS Code API; it hasn't been
   clicked through in an editor window yet.
-- OpenCode, Cline, Roo Code, Continue and Kilo Code haven't been run. Their
-  requests are covered by unit tests, and the proxy's `/v1/messages`,
+- Gemini CLI 0.74.0 (API key), OpenCode 1.19.6 (Anthropic), and the command-line
+  versions of Kilo Code 7.11.2 (Anthropic and OpenAI Compatible), Continue 1.5.47
+  (Anthropic) and Cline 3.0.77 (OpenAI Compatible) were run against a stand-in
+  provider, not a real model: each ran a command and its output reached the
+  provider compressed, with the error line kept.
+- Roo Code and the editor extensions of Cline, Continue and Kilo Code haven't been
+  run. Their requests are covered by unit tests, and the proxy's `/v1/messages`,
   `/v1/chat/completions` and `/v1/responses` routes were checked against the
   real APIs.
 
@@ -560,7 +566,8 @@ reason and evidence. These are rules of thumb, not measurements.
 
 No model is called and nothing leaves your machine. Only `--apply` writes, and it
 never overwrites existing text. Read a draft before you use it: skills, agents and
-hooks change what your agent does. The dashboard's Project tab shows the same list,
+hooks change what your agent does. The dashboard's Project tab shows the same list for
+projects it finds from Claude Code, Codex and Gemini CLI, or a folder you browse to,
 and agents can ask for it with the `siftctx_advise` tool.
 
 ### Shorter replies

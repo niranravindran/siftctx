@@ -1,9 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (2026-12-23)
 
 ### Changes you'll notice
 
+- **Pick a project instead of typing its path.** The dashboard's Project tab lists the
+  projects you've used with Claude Code, Codex or Gemini CLI, has a Browse button, and
+  accepts a project's name.
 - **Usage limits on the dashboard's Savings tab:** what is left of each Claude Code
   account's 5-hour and weekly limits, and when they reset. Before, this was only in
   the Accounts tab.
@@ -13,6 +16,8 @@
 - The dashboard and notifications could show 0% left or 100% used just before a
   limit was reached. They now say so only when Claude does or the limit is used up.
 - The bar of a limit that is reached was empty in the Accounts tab. It is now red.
+- The README gave the wrong Anthropic address for Kilo Code 7: it needs `/v1` at the
+  end, or every request fails.
 
 ## 0.8.0 (2026-12-23)
 
