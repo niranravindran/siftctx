@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import sys
@@ -252,6 +253,11 @@ def main(argv: list[str] | None = None) -> int:
         from siftctx import oscompat
 
         oscompat.become_background(raw[0])
+    for stream in (sys.stdout, sys.stderr):
+        # Piped output on Windows uses a code page without most characters: show "?"
+        # for those instead of stopping with an error.
+        if isinstance(stream, io.TextIOWrapper) and stream.errors == "strict":
+            stream.reconfigure(errors="replace")
     raw = _account_shortcut(raw)
     args = build_parser().parse_args(raw)
     if not args.cmd:
@@ -416,6 +422,13 @@ def _cmd_discover(args) -> int:
     return 0
 
 
+def _decode(data: bytes) -> str:
+    """Text of a saved output. PowerShell 5 writes UTF-16 for `command > out.txt`."""
+    utf16 = data.startswith((b"\xff\xfe", b"\xfe\xff"))
+    text = data.decode("utf-16" if utf16 else "utf-8-sig", errors="replace")
+    return text.replace("\r\n", "\n")
+
+
 def _cmd_rules(args) -> int:
     """Show what one saved output becomes with the rules in config.toml. Stores nothing."""
     from dataclasses import replace
@@ -432,9 +445,9 @@ def _cmd_rules(args) -> int:
         print(f"siftctx: {problem}", file=sys.stderr)
     try:
         if args.file == "-":
-            text = sys.stdin.read()
+            text = _decode(sys.stdin.buffer.read())
         else:
-            text = Path(args.file).read_text(encoding="utf-8", errors="replace")
+            text = _decode(Path(args.file).read_bytes())
     except OSError as exc:
         print(f"siftctx: can't read {args.file}: {exc.strerror}", file=sys.stderr)
         return 1

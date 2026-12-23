@@ -60,6 +60,8 @@
   PNGs are saved without the slow extra pass (4–6 times
   faster on sample screenshots, files a few percent larger).
 - `siftctx setup` could fail if the terminal output had been replaced.
+- Commands could stop with an error on Windows when their output was piped and had
+  characters the code page lacks. Those now show as `?`.
 
 ## 0.7.2 (2026-12-22)
 

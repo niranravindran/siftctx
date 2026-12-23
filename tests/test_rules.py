@@ -277,3 +277,27 @@ def test_rules_test_command_ignores_protect_recent(tmp_path, capsys):
     sample.write_text("\n".join(f"noise {i} {i * 7919}" for i in range(400)), encoding="utf-8")
     assert main(["rules", "test", str(sample)]) == 0
     assert "Sent unchanged" not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-8-sig", "utf-8"])
+@pytest.mark.parametrize("piped", [False, True])
+def test_rules_test_command_on_windows(tmp_path, encoding, piped):
+    """Files saved by PowerShell, and output piped through a Windows code page."""
+    import os
+    import subprocess
+    import sys
+
+    config.config_path().write_text('[[rules]]\ndrop = ["^noise"]\n', encoding="utf-8")
+    lines = ["plan \u2192 \u6771\u4eac"] + [f"noise {i} {i * 7919}" for i in range(400)]
+    sample = tmp_path / "out.txt"
+    sample.write_bytes("\r\n".join(lines).encode(encoding))
+    done = subprocess.run(
+        [sys.executable, "-m", "siftctx.cli", "rules", "test", "-" if piped else str(sample)],
+        input=sample.read_bytes() if piped else b"",
+        capture_output=True,
+        env={**os.environ, "PYTHONUTF8": "0", "PYTHONIOENCODING": "cp1252"},
+    )
+    assert done.returncode == 0, done.stderr.decode("cp1252")
+    out = done.stdout.decode("cp1252")
+    assert out.startswith("plan ? ??") or "\nplan ? ??" in out
+    assert "noise 200 " not in out
