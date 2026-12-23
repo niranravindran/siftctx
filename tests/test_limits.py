@@ -223,3 +223,20 @@ def test_a_rejected_window_is_a_limit_even_below_100_percent():
     limits.record("claude", _headers(0.7, 0.99, status="rejected", claim="seven_day"), now=1)
     got = {a["window"]: a["level"] for a in limits.alerts(now=1)}
     assert got == {"Weekly": "limit"}
+
+
+def test_a_window_with_its_own_rejected_status_is_a_limit():
+    from siftctx import limits
+
+    headers = _headers(0.97, 0.1, status="rejected", claim="something_else")
+    headers["anthropic-ratelimit-unified-5h-status"] = "rejected"
+    limits.record("claude", headers, now=1)
+    assert [(a["window"], a["level"]) for a in limits.alerts(now=1)] == [("5-hour", "limit")]
+
+
+def test_alert_text_never_rounds_up_to_100_percent():
+    from siftctx import limits
+
+    limits.record("claude", _headers(0.996, 0.1), now=1)
+    title, _ = limits.alert_text(limits.alerts(now=1)[0])
+    assert "99% of the 5-hour limit used" in title

@@ -269,7 +269,14 @@
   .limit-bar { height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; margin-top: 4px; }
   .limit-bar span { display: block; height: 100%; border-radius: 3px; background: var(--good); }
   .limit-bar span.high { background: var(--warn); }
-  .limit-bar span.full { background: var(--bad); }
+  .limit-bar span.reached { background: var(--bad); }
+  #limits-card { margin-bottom: 14px; }
+  .limit-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.5fr); gap: 8px 24px; padding: 12px 0; border-top: 1px solid var(--border); }
+  .limit-row:first-child { border-top: 0; }
+  .limit-row .meta { color: var(--ink-3); font-size: 12px; margin-top: 4px; }
+  .limit-row .who { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .limit-row .none { grid-column: 2 / -1; }
+  @media (max-width: 640px) { .limit-row { grid-template-columns: minmax(0, 1fr); } .limit-row .none { grid-column: 1; } }
   .limit-badge { display: inline-block; font-size: 11px; font-weight: 600; color: #fff; background: var(--bad); border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
   .item .actions { display: flex; gap: 6px; flex-shrink: 0; }
   .note-text { white-space: pre-wrap; word-break: break-word; font: 12px/1.5 var(--mono); margin: 10px 0 0;
@@ -469,6 +476,14 @@
         <button class="info" type="button" data-info="money-list">i</button></span>
       <span id="usd-note"></span>
     </div>
+  </section>
+
+  <section class="card" id="limits-card" hidden>
+    <div class="card-head">
+      <div><h2>Usage limits</h2><p>What is left of each Claude Code account's plan limits, from Claude's own replies.</p></div>
+      <a class="btn small" href="#accounts">Switch account</a>
+    </div>
+    <div id="limits-list"></div>
   </section>
 
   <div class="section-head">
@@ -1168,7 +1183,7 @@ function renderAlerts(alerts) {
   box.hidden = !a;
   if (!a) return;
   box.classList.toggle("limit", a.level === "limit");
-  const pctUsed = Math.round(a.used * 100);
+  const pctUsed = usedPct(a.used);
   document.getElementById("limit-alert-title").textContent = a.level === "limit"
     ? `${a.account}: ${a.window.toLowerCase()} limit reached`
     : `${a.account}: ${pctUsed}% of the ${a.window.toLowerCase()} limit used`;
@@ -1372,6 +1387,7 @@ async function load(dim = false) {
     lastOk = Date.now();
     render();
     loadStillSent();
+    loadLimits();
     setStatus(true);
   } catch {
     setStatus(false);
@@ -1587,27 +1603,69 @@ function resetText(ts) {
 function runsOutText(ts) {
   return ts ? "At this pace it runs out about " + new Date(ts * 1000).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" }) + ". " : "";
 }
+const LIMIT_CLAIMS = { five_hour: "5h", seven_day: "7d" };
+/** Percent used; 100 only when it is all used, never by rounding. */
+function usedPct(used) { return Math.min(used >= 1 ? 100 : 99, Math.max(0, Math.round(used * 100))); }
+/** One window as shown. Reached by the same rule as alerts() in limits.py. */
+function limitView(w, lim) {
+  const used = Number(w.used) || 0;
+  const full = w.status === "rejected" || used >= 1 || (lim.status === "rejected" && LIMIT_CLAIMS[lim.claim] === w.key);
+  const pct = usedPct(used);
+  return { pct, full, left: full ? "Limit reached" : `${100 - pct}% left`, level: full ? "reached" : pct >= 80 ? "high" : "" };
+}
+/** Claude refused this account's last request, whichever limit caused it. */
+function limitBlocked(lim) { return !!lim && lim.status === "rejected"; }
+/** Claude Code accounts for the Usage limits card: the normal login if used, then the added ones. */
+function limitAccounts(d) {
+  const rows = [];
+  const info = (d.default_info || {}).claude || {};
+  if ((d.default_usage || {}).claude || (info.login && info.login.logged_in)) rows.push({ name: "Normal login", limits: info.limits });
+  for (const a of d.accounts || []) if (a.agent === "claude") rows.push({ name: a.name, limits: a.limits });
+  return rows;
+}
+function limitCell(w, lim) {
+  const v = limitView(w, lim);
+  const cell = el("div");
+  const head = el("div", { class: "limit-head" });
+  head.append(el("span", {}, `${w.label} limit`), el("b", {}, v.left));
+  const bar = el("div", { class: "limit-bar" });
+  const fill = el("span", { class: v.level });
+  fill.style.width = (v.full ? 100 : Math.max(v.pct, 2)) + "%";
+  bar.append(fill);
+  const when = w.expired ? "reset since last seen" : w.reset ? resetText(w.reset) : "";
+  cell.append(head, bar, el("div", { class: "meta" }, `${v.pct}% used${when ? " · " + when : ""}`));
+  if (w.runs_out && !v.full) cell.append(el("div", { class: "meta" }, runsOutText(w.runs_out).trim()));
+  return cell;
+}
+let limitsAt = 0;
+/** The Usage limits card on Savings. Limits move slowly, so at most every 15 seconds. */
+async function loadLimits() {
+  if (document.querySelector('div[data-tab="savings"]').hidden || Date.now() - limitsAt < 15000) return;
+  limitsAt = Date.now();
+  let rows;
+  try { rows = limitAccounts(await api("/siftctx/api/accounts")); } catch { return; }
+  document.getElementById("limits-card").hidden = !rows.length;
+  document.getElementById("limits-list").replaceChildren(...rows.map((a) => {
+    const row = el("div", { class: "limit-row" });
+    const who = el("div");
+    who.append(el("div", { class: "who", title: a.name }, a.name));
+    if (limitBlocked(a.limits)) who.append(el("span", { class: "limit-badge", style: "margin-left:0" }, "Limit reached"));
+    const windows = (a.limits && a.limits.windows) || [];
+    if (windows.length) who.append(el("div", { class: "meta" }, `as of ${ago(a.limits.seen)}`));
+    row.append(who, ...(windows.length ? windows.map((w) => limitCell(w, a.limits))
+      : [el("div", { class: "meta none" }, "Shows after this account's next request through Siftctx.")]));
+    return row;
+  }));
+}
 function limitsBlock(lim, agent) {
   if (agent !== "claude") return null;
   if (!lim || !lim.windows || !lim.windows.length)
     return el("div", { class: "meta" }, "Usage limits show here after this account's next request through Siftctx.");
   const wrap = el("div");
   const grid = el("div", { class: "limits" });
-  for (const w of lim.windows) {
-    const pct = Math.round(w.used * 100);
-    const cell = el("div");
-    const head = el("div", { class: "limit-head" });
-    head.append(el("span", {}, `${w.label} limit`), el("b", {}, `${100 - pct}% left`));
-    const bar = el("div", { class: "limit-bar" });
-    const fill = el("span", { class: w.status === "rejected" || pct >= 100 ? "full" : pct >= 80 ? "high" : "" });
-    fill.style.width = Math.max(pct, 2) + "%";
-    bar.append(fill);
-    cell.append(head, bar, el("div", { class: "meta" }, `${pct}% used${w.reset ? " · " + resetText(w.reset) : ""}`));
-    if (w.runs_out) cell.append(el("div", { class: "meta" }, runsOutText(w.runs_out).trim()));
-    grid.append(cell);
-  }
+  for (const w of lim.windows) grid.append(limitCell(w, lim));
   const note = el("div", { class: "meta" }, `Limits as of ${ago(lim.seen)}, from Claude's own replies.`);
-  if (lim.status === "rejected") note.prepend(el("span", { class: "limit-badge" }, "Limit reached: switch account"), " ");
+  if (limitBlocked(lim)) note.prepend(el("span", { class: "limit-badge" }, "Limit reached: switch account"), " ");
   wrap.append(grid, note);
   return wrap;
 }
