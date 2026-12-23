@@ -52,6 +52,8 @@ CREATE INDEX IF NOT EXISTS request_log_ts ON request_log (ts);
 CREATE TABLE IF NOT EXISTS item_log (
     ts REAL NOT NULL, agent TEXT, tool TEXT, kind TEXT,
     tokens_before INTEGER, tokens_after INTEGER, ref TEXT);
+CREATE TABLE IF NOT EXISTS retrieval_log (ts REAL NOT NULL, ref TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS retrieval_log_ts ON retrieval_log (ts);
 CREATE INDEX IF NOT EXISTS item_log_ts ON item_log (ts);
 CREATE VIRTUAL TABLE IF NOT EXISTS originals_fts USING fts5(ref UNINDEXED, content);
 CREATE TABLE IF NOT EXISTS memories (
@@ -110,6 +112,10 @@ class Store:
         except sqlite3.DatabaseError:
             pass  # e.g. a filesystem without shared memory; the default journal works
         self._conn.executescript(_SCHEMA)
+        # An empty ref marks when tracking began: older outputs can't be judged.
+        # Checked first, so opening the store doesn't take the write lock.
+        if not self._conn.execute("SELECT 1 FROM retrieval_log LIMIT 1").fetchone():
+            self._conn.execute("INSERT INTO retrieval_log VALUES (?, '')", (time.time(),))
         for table, column, kind in _MIGRATIONS:
             cols = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}
             if column not in cols:
@@ -123,9 +129,51 @@ class Store:
     def execute(self, sql: str, params=()) -> list[tuple]:
         """Run one statement under the store's lock and commit; returns all rows."""
         with self._lock:
-            rows = self._conn.execute(sql, params).fetchall()
-            self._conn.commit()
+            try:
+                rows = self._conn.execute(sql, params).fetchall()
+                self._conn.commit()
+            except sqlite3.Error:
+                # An open transaction would keep later reads on an old snapshot.
+                self._conn.rollback()
+                raise
         return rows
+
+    # ------------------------------------------------------------ retrievals
+
+    def log_retrieval(self, ref: str) -> None:
+        """Note that an agent asked for an original back. Never fails the request,
+        and gives up quickly when the store is busy: it's only a statistic."""
+        with self._lock:
+            try:
+                self._conn.execute("PRAGMA busy_timeout = 200")
+                self._conn.execute("INSERT INTO retrieval_log VALUES (?, ?)", (time.time(), ref))
+                self._conn.commit()
+            except sqlite3.Error:
+                self._conn.rollback()
+            finally:
+                self._conn.execute("PRAGMA busy_timeout = 10000")
+
+    def retrievals(self, since: float = 0.0) -> list[dict]:
+        """Per tool: outputs compressed, and how many of those were fetched back.
+
+        A high share means compression is hiding something the agent needs.
+        Counts start when this tracking was first installed.
+        """
+        with self._rlock:
+            began = self._read.execute("SELECT MIN(ts) FROM retrieval_log").fetchone()[0]
+            since = max(since, began or 0.0)
+            rows = self._read.execute(
+                "SELECT name, COUNT(*), SUM(ref IN"
+                " (SELECT ref FROM retrieval_log WHERE ts >= ?)) FROM"
+                " (SELECT DISTINCT COALESCE(NULLIF(tool,''),'(unknown)') AS name, ref"
+                "  FROM item_log WHERE ts >= ? AND ref IS NOT NULL)"
+                " GROUP BY name ORDER BY 3 DESC, 2 DESC, 1",
+                (since, since),
+            ).fetchall()
+        return [
+            {"name": n, "outputs": c, "fetched": f, "percent": round(100 * f / c, 1)}
+            for n, c, f in rows
+        ]
 
     # ------------------------------------------------------------ originals
 
@@ -443,6 +491,7 @@ class Store:
             "by_agent": groups(by_agent),
             "by_kind": groups(by_kind),
             "by_tool": groups(by_tool),
+            "retrievals": self.retrievals(since),
             "recent": [
                 {
                     "ts": r[0],

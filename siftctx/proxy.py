@@ -584,6 +584,11 @@ def process_request(
     except Exception:
         log.exception("tool definition dedupe failed; continuing")
     session_context = ""
+    if not project:
+        try:
+            project = sessions.project_from_request(payload, original)
+        except Exception:
+            log.exception("couldn't read the project; continuing")
     try:
         if cfg.get("sessions", "record", False):
             session_context = sessions.observe(
