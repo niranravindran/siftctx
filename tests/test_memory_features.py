@@ -505,3 +505,13 @@ def test_setting_is_listed_and_off_by_default():
     assert cli.main(["sessions", "on", "--after-compaction"]) == 0
     config.current.cache_clear()
     assert config.current().get("sessions", "after_compaction") is True
+
+
+def test_messages_recorded_in_the_same_clock_tick_stay_apart(tmp_path, monkeypatch):
+    """On Windows several messages shared a timestamp and looked like one paste."""
+    monkeypatch.setattr(learn.time, "time", lambda: 1_800_000_000.0)
+    store = Store(tmp_path / "s.db")
+    texts = [f"Always use the {w} helper." for w in ("date", "money", "retry", "cache", "queue")]
+    for t in texts:
+        learn.record(t, "p", store=store)
+    assert {r["text"] for r in learn.pending("p", store)} == set(texts)

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import re
 import threading
+import threading
 import time
 from collections import Counter, OrderedDict
 from pathlib import Path
@@ -63,6 +64,19 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9 ]", "", re.sub(r"\s+", " ", text.lower())).strip()
 
 
+_time_lock = threading.Lock()
+_last_time = 0.0
+
+
+def _next_time() -> float:
+    """The time, always later than the last one given out. Sentences are matched to
+    their message by it, and Windows clocks can stand still for 15 ms."""
+    global _last_time
+    with _time_lock:
+        _last_time = max(time.time(), _last_time + 1e-5)
+        return _last_time
+
+
 def record(
     text: str,
     project: str = "",
@@ -77,7 +91,7 @@ def record(
     with <private> text are never stored.
     """
     store = store or default_store()
-    now = time.time()
+    now = _next_time()
     found = [s for s in detect_corrections(PRIVATE.sub("[private]", text)) if "[private]" not in s]
     if not found or (turn and _seen(f"{store.path}\0{turn}")):
         return 0
