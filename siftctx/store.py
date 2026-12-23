@@ -135,7 +135,12 @@ class Store:
         for table, column, kind in _MIGRATIONS:
             cols = {r[1] for r in self._conn.execute(f"PRAGMA table_info({table})")}
             if column not in cols:
-                self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+                try:
+                    self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+                except sqlite3.OperationalError as e:
+                    # Another process opening the store just added it.
+                    if "duplicate column" not in str(e):
+                        raise
         self._conn.commit()
         # Statistics read on their own connection, so a dashboard refresh doesn't
         # hold up the proxy's writes (which happen while a request waits).

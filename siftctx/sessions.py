@@ -64,7 +64,7 @@ _INJECTED = re.compile(
     r"command-[\w-]+|local-command-[\w-]+|ide_[\w]+)(?:\s[^<>]*)?>.*?</\1>",
     re.DOTALL,
 )
-_WRAPPED = re.compile(r"^<([\w-]+)(?:\s[^<>]*)?>.*</\1>$", re.DOTALL)  # a whole turn inside one tag
+_WRAPPED = re.compile(r"^<([\w-]+)>.*</\1>$", re.DOTALL)  # a whole turn inside one tag
 # Setup text Gemini CLI sends as the first user turn of every session.
 _PREAMBLES = ("This is the Gemini CLI.",)
 _PATCH_FILE = re.compile(r"^\*\*\* (?:Update|Add|Delete) File: (.+)$", re.MULTILINE)
