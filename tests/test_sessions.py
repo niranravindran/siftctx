@@ -1,6 +1,8 @@
 """Session notes: recorded from the conversation, injected once per session."""
 
 import json
+import sqlite3
+import time
 
 import httpx
 from starlette.testclient import TestClient
@@ -611,3 +613,26 @@ def test_incremental_note_matches_full_parse(tmp_path):
         sessions.observe(full[:n], "messages", "claude", "app", store=store)
     row = sessions.search("Incremental", "app", store=store)[0]
     assert row["note"] == sessions.summarize(full, "messages")
+
+
+def test_older_database_without_deleted_column_still_records(tmp_path):
+    path = tmp_path / "old.db"
+    conn = sqlite3.connect(path)
+    conn.execute(
+        "CREATE TABLE sessions (id TEXT PRIMARY KEY, project TEXT NOT NULL DEFAULT '',"
+        " agent TEXT NOT NULL DEFAULT '', started REAL NOT NULL, updated REAL NOT NULL,"
+        " title TEXT NOT NULL DEFAULT '', note TEXT NOT NULL,"
+        " useful INTEGER NOT NULL DEFAULT 0, context TEXT NOT NULL DEFAULT '')"
+    )
+    now = time.time()
+    conn.execute(
+        "INSERT INTO sessions (id, project, started, updated, title, note, useful)"
+        " VALUES ('old1', 'app', ?, ?, 'Earlier work', '{}', 1)",
+        (now, now),
+    )
+    conn.commit()
+    conn.close()
+
+    store = Store(path)
+    assert [r["id"] for r in sessions.recent("app", store=store)] == ["old1"]
+    assert store.execute("SELECT deleted FROM sessions") == [(0,)]

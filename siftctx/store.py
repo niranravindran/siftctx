@@ -94,6 +94,7 @@ _MIGRATIONS = [
     # given if it began with a compaction.
     ("sessions", "client", "TEXT"),
     ("sessions", "compacted", "TEXT"),
+    ("sessions", "deleted", "INTEGER NOT NULL DEFAULT 0"),
     ("request_log", "input_tokens", "INTEGER"),
     ("request_log", "cache_read", "INTEGER"),
     ("request_log", "cache_write", "INTEGER"),

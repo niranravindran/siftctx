@@ -52,6 +52,8 @@
 
 ### Fixes
 
+- Session notes, once turned on, weren't recorded if Siftctx's database was created by
+  an early development version. The database is now updated when Siftctx starts.
 - Session notes could miss a message you typed right after an agent sent a
   background request, such as a suggested next prompt.
 - Learned corrections could include text inside `<private>` tags. New ones never do.
