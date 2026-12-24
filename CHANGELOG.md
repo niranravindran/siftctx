@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **The VS Code extension says when it needs a reload** (0.7.0). After an update, open
+  windows kept running the old version with no sign of it. They now show a "Reload to
+  update" button in the status bar and one message with the same button.
+
 ## 0.9.0 (2026-12-23)
 
 ### Changes you'll notice

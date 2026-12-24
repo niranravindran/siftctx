@@ -7,8 +7,9 @@
 // in a new terminal when the user clicks it.
 const fs = require("fs");
 const os = require("os");
+const path = require("path");
 const vscode = require("vscode");
-const { describe, readSettings, localUrl } = require("./format");
+const { describe, readSettings, localUrl, waitingVersion } = require("./format");
 const { Api, validRef } = require("./api");
 const views = require("./views");
 const help = require("./help");
@@ -26,6 +27,8 @@ const OWN_COMMANDS = [
 ];
 
 let item;
+let reloadItem;
+let reloadVersion = null; // a newer extension is installed; this window still runs the old one
 let timer;
 let disposed = false;
 let panel;
@@ -234,6 +237,26 @@ async function refreshAll() {
   paint();
 }
 
+/** After an update the editor keeps running the version this window loaded. Say so:
+ * a status bar button until the reload, and one message per version. */
+async function checkReload(context) {
+  const registry = path.join(path.dirname(context.extensionUri.fsPath), "extensions.json");
+  const text = await fs.promises.readFile(registry, "utf8").catch(() => "");
+  const version = waitingVersion(text, context.extension.id.toLowerCase(), context.extension.packageJSON.version);
+  if (disposed || !version || version === reloadVersion) return;
+  reloadVersion = version;
+  vscode.commands.executeCommand("setContext", "siftctx.reloadNeeded", true);
+  reloadItem.tooltip = `Siftctx extension ${version} is installed. This window still runs ${context.extension.packageJSON.version}.`;
+  reloadItem.show();
+  if (context.globalState.get("reloadAsked") === version) return;
+  await context.globalState.update("reloadAsked", version);
+  const pick = await vscode.window.showInformationMessage(
+    `Siftctx extension ${version} is installed. Reload this window to use it.`,
+    "Reload window",
+  );
+  if (pick) await vscode.commands.executeCommand("siftctx.reloadWindow");
+}
+
 function schedule() {
   clearInterval(timer);
   timer = setInterval(async () => {
@@ -426,6 +449,7 @@ const commands = {
   "siftctx.openAccounts": () => openDashboard("#accounts"),
   "siftctx.switchAccount": switchAccount,
   "siftctx.refresh": refreshAll,
+  "siftctx.reloadWindow": () => vscode.commands.executeCommand("workbench.action.reloadWindow"),
   "siftctx.checkSetup": checkSetup,
   "siftctx.showView": () => vscode.commands.executeCommand("workbench.view.extension.siftctx"),
   "siftctx.showSetup": () => vscode.commands.executeCommand("siftctx.setup.focus"),
@@ -547,6 +571,11 @@ function activate(context) {
   item.text = "$(siftctx-logo) Siftctx";
   item.command = "siftctx.showView";
   item.show();
+  reloadItem = vscode.window.createStatusBarItem("siftctx.reload", vscode.StatusBarAlignment.Right, 11);
+  reloadItem.name = "Siftctx: reload to update";
+  reloadItem.text = "$(refresh) Reload to update";
+  reloadItem.accessibilityInformation = { label: "Siftctx: reload this window to finish the update", role: "button" };
+  reloadItem.command = "siftctx.reloadWindow";
 
   setupView = vscode.window.createTreeView("siftctx.setup", { treeDataProvider: setupTree });
   accountsView = vscode.window.createTreeView("siftctx.accounts", { treeDataProvider: accountsTree });
@@ -554,6 +583,7 @@ function activate(context) {
     accountsView,
     accountsView.onDidChangeVisibility((e) => e.visible && loadAccounts()),
     item,
+    reloadItem,
     output,
     setupView,
     vscode.window.createTreeView("siftctx.savings", { treeDataProvider: savingsTree }),
@@ -570,6 +600,11 @@ function activate(context) {
   rebuildSetup();
   refreshAll();
   schedule();
+  // Its own timer: it must work when the Siftctx service isn't running.
+  const look = () => checkReload(context).catch(() => {});
+  look();
+  const reloadTimer = setInterval(look, 30_000);
+  context.subscriptions.push({ dispose: () => clearInterval(reloadTimer) });
 }
 
 function deactivate() {
