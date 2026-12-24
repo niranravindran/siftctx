@@ -7,7 +7,9 @@ const os = require("node:os");
 const path = require("node:path");
 const Module = require("node:module");
 
-test("an update while the window is open shows the button, asks once, and reloads", async (t) => {
+/** Activate the extension as 0.6.0. `answer` picks from the message; `memory` is what
+ * the editor remembers from earlier windows. */
+async function withWindow(t, { answer, memory = {} }, check) {
   t.mock.timers.enable({ apis: ["setInterval"] });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "siftctx-ext-"));
   const registry = path.join(dir, "extensions.json");
@@ -31,7 +33,7 @@ test("an update while the window is open shows the button, asks once, and reload
       createStatusBarItem: (id) =>
         (items[id] = { shown: false, show() { this.shown = true; }, hide() { this.shown = false; }, dispose() {} }),
       createTreeView: () => ({ ...disposable, onDidChangeVisibility: () => disposable }),
-      showInformationMessage: async (message, button) => (asked.push(message), button),
+      showInformationMessage: async (message, button) => (asked.push(message), answer(button)),
       showErrorMessage: () => {},
     },
     commands: {
@@ -52,7 +54,6 @@ test("an update while the window is open shows the button, asks once, and reload
   const file = require.resolve("../extension");
   delete require.cache[file];
   const ext = require(file);
-  const memory = {};
   const context = {
     extensionUri: { fsPath: path.join(dir, "siftctx.siftctx-0.6.0") },
     extension: { id: "siftctx.siftctx", packageJSON: { version: "0.6.0" } },
@@ -65,17 +66,8 @@ test("an update while the window is open shows the button, asks once, and reload
     write("0.6.0");
     ext.activate(context);
     await settle();
-    assert.strictEqual(items["siftctx.reload"].shown, false, "nothing to reload yet");
-
-    write("0.7.0");
-    await tick();
-    assert.strictEqual(items["siftctx.reload"].shown, true);
-    assert.strictEqual(items["siftctx.reload"].command, "siftctx.reloadWindow");
-    assert.deepStrictEqual(asked, ["Siftctx extension 0.7.0 is installed. Reload this window to use it."]);
-    assert.ok(ran.some(([id]) => id === "workbench.action.reloadWindow"), "the button reloads the window");
-
-    await tick();
-    assert.strictEqual(asked.length, 1, "asked once per version");
+    const reloaded = () => ran.some(([id]) => id === "workbench.action.reloadWindow");
+    await check({ button: items["siftctx.reload"], asked, reloaded, write, tick });
   } finally {
     ext.deactivate();
     context.subscriptions.forEach((s) => s.dispose && s.dispose());
@@ -83,4 +75,37 @@ test("an update while the window is open shows the button, asks once, and reload
     globalThis.fetch = realFetch;
     fs.rmSync(dir, { recursive: true, force: true });
   }
-});
+}
+
+test("an update while the window is open shows the button, asks once, and reloads", (t) =>
+  withWindow(t, { answer: (button) => button }, async ({ button, asked, reloaded, write, tick }) => {
+    assert.strictEqual(button.shown, false, "nothing to reload yet");
+
+    write("0.7.0");
+    await tick();
+    assert.strictEqual(button.shown, true);
+    assert.strictEqual(button.command, "siftctx.reloadWindow");
+    assert.deepStrictEqual(asked, ["Siftctx extension 0.7.0 is installed. Reload this window to use it."]);
+    assert.ok(reloaded(), "the button reloads the window");
+
+    await tick();
+    assert.strictEqual(asked.length, 1, "asked once per version");
+  }));
+
+test("dismissing the message never reloads, and the button stays", (t) =>
+  withWindow(t, { answer: () => undefined }, async ({ button, asked, reloaded, write, tick }) => {
+    write("0.7.0");
+    await tick();
+    assert.strictEqual(asked.length, 1);
+    assert.strictEqual(reloaded(), false);
+    assert.strictEqual(button.shown, true);
+  }));
+
+test("a version another window already asked about shows only the button", (t) =>
+  withWindow(t, { answer: (button) => button, memory: { reloadAsked: "0.7.0" } }, async ({ button, asked, reloaded, write, tick }) => {
+    write("0.7.0");
+    await tick();
+    assert.strictEqual(button.shown, true);
+    assert.deepStrictEqual(asked, []);
+    assert.strictEqual(reloaded(), false);
+  }));

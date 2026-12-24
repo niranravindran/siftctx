@@ -16,8 +16,9 @@
 - `siftctx wrap` starts the agent without Siftctx when the proxy can't start, unless the
   agent's own settings point at the proxy; it then says how to turn that off.
 - **The VS Code extension says when it needs a reload** (0.7.0). After an update, open
-  windows kept running the old version with no sign of it. They now show a "Reload to
-  update" button in the status bar and one message with the same button.
+  windows kept running the old version with no sign of it. Within an
+  hour they now show a "Reload to update" button in the status bar, and one message per
+  version offers the same.
 
 ## 0.9.0 (2026-12-23)
 
