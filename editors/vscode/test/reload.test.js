@@ -61,7 +61,12 @@ async function withWindow(t, { answer, memory = {} }, check) {
     subscriptions: [],
   };
   const settle = () => new Promise((r) => setTimeout(r, 60));
-  const tick = async () => (t.mock.timers.tick(3_600_000), settle());
+  // An hour passes. Waits for the button rather than a fixed time: file reads can be slow in CI.
+  const tick = async () => {
+    t.mock.timers.tick(3_600_000);
+    for (let i = 0; i < 100 && !items["siftctx.reload"].shown; i++) await settle();
+    await settle();
+  };
   try {
     write("0.6.0");
     ext.activate(context);
