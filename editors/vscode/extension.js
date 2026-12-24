@@ -603,7 +603,7 @@ function activate(context) {
   // Its own timer: it must work when the Siftctx service isn't running.
   const look = () => checkReload(context).catch(() => {});
   look();
-  const reloadTimer = setInterval(look, 30_000);
+  const reloadTimer = setInterval(look, 3_600_000); // hourly
   context.subscriptions.push({ dispose: () => clearInterval(reloadTimer) });
 }
 

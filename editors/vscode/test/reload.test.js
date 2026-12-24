@@ -60,7 +60,7 @@ test("an update while the window is open shows the button, asks once, and reload
     subscriptions: [],
   };
   const settle = () => new Promise((r) => setTimeout(r, 60));
-  const tick = async () => (t.mock.timers.tick(30_000), settle());
+  const tick = async () => (t.mock.timers.tick(3_600_000), settle());
   try {
     write("0.6.0");
     ext.activate(context);
