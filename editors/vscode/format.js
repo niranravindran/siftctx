@@ -218,7 +218,34 @@ function describe(data, opts = {}) {
   };
 }
 
+/** True when version `a` is newer than `b`. Anything that isn't x.y.z is never newer. */
+function newer(a, b) {
+  const parts = (v) => (/^\d+\.\d+\.\d+$/.test(String(v)) ? String(v).split(".").map(Number) : null);
+  const x = parts(a);
+  const y = parts(b);
+  if (!x || !y) return false;
+  const i = x.findIndex((n, k) => n !== y[k]);
+  return i >= 0 && x[i] > y[i];
+}
+
+/** The version waiting for a window reload, or null. `registry` is the text of the
+ * editor's extensions.json: an update changes it at once, but an open window keeps
+ * running the version it loaded. */
+function waitingVersion(registry, id, running) {
+  let list;
+  try {
+    list = JSON.parse(registry);
+  } catch {
+    return null; // missing, or being written right now: the next check reads it again
+  }
+  if (!Array.isArray(list)) return null;
+  const mine = list.filter((e) => e && e.identifier && String(e.identifier.id).toLowerCase() === id);
+  return mine.map((e) => e.version).find((v) => newer(v, running)) || null;
+}
+
 module.exports = {
+  newer,
+  waitingVersion,
   alertLine,
   clip,
   compact,

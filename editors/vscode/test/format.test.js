@@ -190,3 +190,15 @@ test("a limit that runs out before it resets says when", () => {
   const line = alertLine({ window: "Weekly", level: "warn", used: 0.8, runs_out: 1790000000 });
   assert.match(line, /^Weekly limit 80% used, runs out about /);
 });
+
+test("a newer installed extension waits for a reload; the same, older or unreadable doesn't", () => {
+  const { newer, waitingVersion } = require("../format");
+  const reg = (version, id = "siftctx.siftctx") => JSON.stringify([{ identifier: { id: "a.b" }, version: "9.0.0" }, { identifier: { id }, version }]);
+  const waiting = (text) => waitingVersion(text, "siftctx.siftctx", "0.6.0");
+  assert.strictEqual(waiting(reg("0.7.0")), "0.7.0");
+  assert.strictEqual(waiting(reg("0.10.0", "Siftctx.siftctx")), "0.10.0", "numbers, not text; any case");
+  assert.strictEqual(waiting(reg("0.6.0")), null);
+  assert.strictEqual(waiting(reg("0.5.2")), null);
+  for (const bad of ["", "[{", "{}", "[null]", "[]", reg("<b>1</b>")]) assert.strictEqual(waiting(bad), null, bad);
+  assert.ok(newer("1.0.0", "0.9.9") && !newer("0.9.9", "1.0.0") && !newer(undefined, "1.0.0"));
+});

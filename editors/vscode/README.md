@@ -54,6 +54,10 @@ other on/off settings), search memories, recent sessions, search stored tool
 output, show a stored original by ref, run the health check (doctor), check
 for an update, and a Get started walkthrough.
 
+**Updates:** an open window keeps running the version it started with. Within an
+hour of a newer one being installed, the status bar shows "Reload to update";
+click it to reload the window.
+
 ## What it does on your computer
 
 - It talks only to the Siftctx service on `127.0.0.1` (port `siftctx.port`).
