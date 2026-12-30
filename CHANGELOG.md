@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.10.0 (2026-12-30)
 
 - **Fixed: agents could wait forever after a restart or a macOS update.** The tokenizer's
   vocabulary was kept in the temp folder, which macOS empties. It was then downloaded
@@ -13,6 +13,8 @@
   Connections) and the VS Code extension (0.8.0).
 - **New: `siftctx uninstall`** undoes the setup and removes the package in one step.
   `--purge` also deletes your saved data.
+- Disconnecting an agent keeps settings you changed after connecting it. Before, it could
+  remove your own status line or server address.
 - `siftctx wrap` starts the agent without Siftctx when the proxy can't start, unless the
   agent's own settings point at the proxy; it then says how to turn that off.
 - **The VS Code extension says when it needs a reload** (0.7.0). After an update, open
