@@ -364,6 +364,18 @@ async function changeIntegration(key, on, label, detail) {
   paint();
 }
 
+/** The main switch. Works through the terminal too, for when the proxy doesn't answer. */
+async function power(on) {
+  const r = await api.integrations().catch(() => null);
+  const it = r && r.items.find((i) => i.key === "power");
+  if (!it) return typeInTerminal(on ? help.ENABLE : help.DISABLE);
+  if ((it.state === "on") === on) {
+    return vscode.window.showInformationMessage(`Siftctx is already ${on ? "on" : "off"}.`);
+  }
+  await changeIntegration("power", on, "Siftctx", it.help);
+  await refreshAll();
+}
+
 async function pickAgent(on) {
   const r = await api.integrations();
   const agents = r.items.filter((i) => i.key.startsWith("connect_") && (i.state === "on") !== on);
@@ -552,6 +564,12 @@ const commands = {
     vscode.window.showInformationMessage("Press Enter in the terminal to install Siftctx. Then run: siftctx setup");
   },
   "siftctx.runSetup": () => typeInTerminal(help.SETUP),
+  "siftctx.enable": () => power(true),
+  "siftctx.disable": () => power(false),
+  "siftctx.uninstall": () => {
+    typeInTerminal(help.UNINSTALL);
+    vscode.window.showInformationMessage("Press Enter in the terminal to uninstall Siftctx. It asks before removing anything.");
+  },
   "siftctx.startProxy": () => typeInTerminal(help.START),
   "siftctx.item.run": runNode,
   "siftctx.item.switch": (n) => n && startAccount(n.account),

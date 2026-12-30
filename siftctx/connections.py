@@ -25,6 +25,15 @@ class Item:
 
 ITEMS = [
     Item(
+        "power",
+        "Siftctx",
+        "The main switch. Off gives your agents their own settings back, so new sessions go "
+        "straight to the provider, and requests from sessions already open pass through "
+        "unchanged. On connects the same agents again.",
+        "siftctx enable",
+        "siftctx disable",
+    ),
+    Item(
         "connect_claude",
         "Claude Code: every session",
         "Routes all Claude Code sessions through Siftctx, including the VS Code and JetBrains "
@@ -94,10 +103,11 @@ def _statusline_state() -> str:
 
 
 def status() -> list[dict]:
-    from siftctx import connect, service
+    from siftctx import connect, power, service
 
     connected = connect.connected()
     states = {
+        "power": "on" if power.is_on() else "off",
         "connect_claude": "on" if "claude" in connected else "off",
         "connect_codex": "on" if "codex" in connected else "off",
         "service": "on" if service.status().startswith("installed") else "off",
@@ -147,9 +157,14 @@ def change(key: str, on: bool, port: int = 8787) -> str:
     systemd would kill this process mid-change, leaving agents pointing at a proxy
     that isn't running.
     """
-    from siftctx import connect, service, tray
+    from siftctx import connect, power, service, tray
 
     installed = service.status().startswith("installed")
+    if key == "power":
+        done, problems = power.turn_on() if on else power.turn_off()
+        if problems:
+            raise IntegrationError(" ".join(problems))
+        return " ".join(done)
     try:
         if key in ("connect_claude", "connect_codex"):
             agent = key.split("_", 1)[1]

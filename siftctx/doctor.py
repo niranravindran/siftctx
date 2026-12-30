@@ -84,6 +84,11 @@ def run_checks(port: int = 8787, network: bool = True, mcp: bool = False) -> lis
     except Exception as exc:  # noqa: BLE001
         checks.append(Check(FAIL, "Config", f"can't parse: {exc}"))
 
+    from siftctx import power
+
+    if not power.is_on():
+        checks.append(Check(WARN, "Switched off", "turn it on with `siftctx enable`"))
+
     for module, (what, extra) in OPTIONAL.items():
         if importlib.util.find_spec(module):
             checks.append(Check(OK, f"Optional: {module}", what))

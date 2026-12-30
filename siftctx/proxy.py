@@ -28,9 +28,9 @@ import threading
 import time
 from importlib import resources
 
+import anyio
 import httpx
 from starlette.applications import Starlette
-from starlette.concurrency import run_in_threadpool
 from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
@@ -75,6 +75,11 @@ PREFIX_ROUTES = (  # path prefix -> (upstream name, base URL)
 AGENT_HEADER = "x-siftctx-agent"
 PROJECT_HEADER = "x-siftctx-project"
 PROFILE_HEADER = "x-siftctx-profile"
+
+# Compressing takes milliseconds. If it ever takes this long something is stuck, and
+# the agent matters more than the savings: the request goes out as it came in.
+COMPRESS_TIMEOUT = 15.0
+MODEL_TIMEOUT = 120.0  # with `prose_model`, the first request loads the model
 
 HOP_BY_HOP = {
     "host",
@@ -184,6 +189,38 @@ def build_app(
     state["settings"] = settings or Settings.from_config(state["cfg"])
     store = store or default_store()
     client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=15.0), transport=transport)
+    running: set[int] = set()  # compressions in progress
+    stuck: set[int] = set()  # the ones given up on that are still running
+
+    async def compress_body(plain: bytes, meta: dict, settings: Settings, *args, **kwargs):
+        """`process_request` off the event loop (big conversations mustn't stall other
+        requests), or the body unchanged if that fails or gets stuck."""
+        if stuck:
+            return plain  # don't make every request wait for the same problem
+        job = id(meta)
+        limit = MODEL_TIMEOUT if settings.prose_model else COMPRESS_TIMEOUT
+
+        def work() -> bytes:
+            running.add(job)
+            try:
+                return process_request(plain, settings, *args, meta=meta, **kwargs)
+            finally:
+                running.discard(job)
+                stuck.discard(job)
+
+        with anyio.move_on_after(limit):
+            try:
+                return await anyio.to_thread.run_sync(work, abandon_on_cancel=True)
+            except Exception:
+                log.exception("compression failed; forwarding the request unchanged")
+                meta.clear()
+                return plain
+        meta["abandoned"] = True  # the thread still has `meta`: it must not record savings
+        stuck.add(job)
+        if job not in running:  # it finished (or never started) just now
+            stuck.discard(job)
+        log.warning("compression took over %.0f s; forwarding unchanged", limit)
+        return plain
 
     def reload() -> None:
         config_mod.current.cache_clear()
@@ -217,14 +254,14 @@ def build_app(
         drop: set[str] = set()
         meta: dict = {}
 
-        if request.method == "POST" and body and path.endswith(COMPRESS_SUFFIXES):
+        on = cfg.get("compression", "enabled", True)  # `siftctx disable` turns it off
+        if on and request.method == "POST" and body and path.endswith(COMPRESS_SUFFIXES):
             encoding = request.headers.get("content-encoding", "").lower()
             plain = _decode_body(body, encoding) if encoding else body
             if plain is not None:
-                # Off the event loop: big conversations mustn't stall other requests.
-                new = await run_in_threadpool(
-                    process_request,
+                new = await compress_body(
                     plain,
+                    meta,
                     settings,
                     store,
                     cfg,
@@ -232,7 +269,6 @@ def build_app(
                     upstream=upstream_name,
                     project=request.headers.get(PROJECT_HEADER, ""),
                     profile=_profile_name(request.headers.get(PROFILE_HEADER, "")),
-                    meta=meta,
                     subagent=subagent_of(request.headers),
                 )
                 if new is not plain or encoding:
@@ -404,11 +440,12 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
             since = time.mktime(time.localtime(now)[:3] + (0, 0, 0, 0, 0, -1))
         else:
             since = now - back if back else 0.0
-        from siftctx import savings
+        from siftctx import power, savings
 
         return JSONResponse(
             {
                 "range": key,
+                "enabled": power.is_on(),
                 "since": since,
                 "money": savings.overview(store, now),
                 "context": store.context(since),
@@ -422,7 +459,7 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
         """Small summary for editor status bars and the tray: today, total, alerts."""
         if not dashboard_api.page_ok(request):
             return forbidden()
-        from siftctx import __version__, savings
+        from siftctx import __version__, power, savings
 
         m = savings.overview(store)
         cfg = config_mod.current()
@@ -432,6 +469,7 @@ def dashboard_routes(store, on_change=None) -> list[Route]:
                 "money": m,
                 "today": {"tokens_saved": m["tokens_saved_today"], "usd_saved": m["usd_today"]},
                 "session": store.current_session(),
+                "enabled": power.is_on(),
                 "alerts": _alerts_for(request),
                 "notify_limits": bool(cfg.get("notifications", "limits", True)),
             }
@@ -631,8 +669,8 @@ def process_request(
     except (ValueError, RecursionError):
         log.exception("could not write the compressed request; forwarding the original")
         return body
-    if result is None:
-        return out
+    if result is None or (meta is not None and meta.get("abandoned")):
+        return out  # abandoned: the original was sent, so nothing was saved
     model = str(payload.get("model", ""))
     from siftctx import pricing
 

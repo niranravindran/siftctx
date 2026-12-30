@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Fixed: agents could wait forever after a restart or a macOS update.** The tokenizer's
+  vocabulary was kept in the temp folder, which macOS empties. It was then downloaded
+  again during a request, with no time limit, so a stalled download (a firewall waiting
+  for an answer, for example) held up every request. It is now kept in `~/.siftctx`, and
+  after 5 seconds Siftctx estimates token counts instead.
+- If compressing a request ever takes over 15 seconds, the request is sent unchanged.
+- **New: `siftctx disable` and `siftctx enable`.** Off sends agents straight to their
+  provider; on connects the same agents again. Also in the dashboard (Settings >
+  Connections) and the VS Code extension (0.8.0).
+- **New: `siftctx uninstall`** undoes the setup and removes the package in one step.
+  `--purge` also deletes your saved data.
+- `siftctx wrap` starts the agent without Siftctx when the proxy can't start, unless the
+  agent's own settings point at the proxy; it then says how to turn that off.
 - **The VS Code extension says when it needs a reload** (0.7.0). After an update, open
   windows kept running the old version with no sign of it. They now show a "Reload to
   update" button in the status bar and one message with the same button.

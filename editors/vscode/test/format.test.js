@@ -202,3 +202,9 @@ test("a newer installed extension waits for a reload; the same, older or unreada
   for (const bad of ["", "[{", "{}", "[null]", "[]", reg("<b>1</b>")]) assert.strictEqual(waiting(bad), null, bad);
   assert.ok(newer("1.0.0", "0.9.9") && !newer("0.9.9", "1.0.0") && !newer(undefined, "1.0.0"));
 });
+
+test("turned off: says so and offers to turn it on", () => {
+  const v = describe({ enabled: false, summary: {}, money: {} });
+  assert.ok(v.text.endsWith("Off"));
+  assert.ok(v.tooltip.includes("command:siftctx.enable"));
+});

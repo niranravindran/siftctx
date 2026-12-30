@@ -2,21 +2,65 @@
 
 from __future__ import annotations
 
+import contextlib
 import functools
+import logging
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+log = logging.getLogger("siftctx.tokens")
 
-@functools.lru_cache(maxsize=1)
+# tiktoken downloads its vocabulary (1.7 MB) on first use, with no timeout, so a
+# connection that is accepted but never answered (a firewall waiting for you to
+# allow it, a captive portal) would hold up every request. Wait this long at most.
+LOAD_WAIT = 5.0
+_load_lock = threading.Lock()
+_loaded: list = []  # [encoder or None] once decided
+
+
 def _encoder():
-    try:
-        import tiktoken
+    """The tiktoken encoder, or None to estimate. Decided once per process: counts
+    that changed method midway would change what gets compressed."""
+    if not _loaded:
+        with _load_lock:
+            if not _loaded:
+                _loaded.append(_load_encoder())
+    return _loaded[0]
 
-        return tiktoken.get_encoding("cl100k_base")
-    except Exception:  # not installed, or encoding download unavailable offline
-        return None
+
+def _load_encoder():
+    result: list = []
+
+    def load() -> None:
+        # Not installed, or no network to download with: estimate instead.
+        with contextlib.suppress(Exception):
+            _keep_vocabulary()
+            import tiktoken
+
+            result.append(tiktoken.get_encoding("cl100k_base"))
+
+    # If the wait runs out the thread is left behind: a download that does finish
+    # is saved, so the next start counts exactly.
+    thread = threading.Thread(target=load, name="siftctx-load-tokenizer", daemon=True)
+    thread.start()
+    thread.join(LOAD_WAIT)
+    if not result and thread.is_alive():
+        log.warning("downloading the tokenizer is taking too long; estimating token counts")
+    return result[0] if result else None
+
+
+def _keep_vocabulary() -> None:
+    """Keep the download in the data folder. tiktoken's default is the temp folder,
+    which macOS empties, so an update or restart meant downloading it again."""
+    if os.environ.get("TIKTOKEN_CACHE_DIR") or os.environ.get("DATA_GYM_CACHE_DIR"):
+        return
+    from siftctx.store import home_dir
+
+    folder = home_dir() / "tokenizer"
+    folder.mkdir(exist_ok=True)
+    os.environ["TIKTOKEN_CACHE_DIR"] = str(folder)
 
 
 def exact() -> bool:

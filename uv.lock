@@ -2588,6 +2588,7 @@ name = "siftctx"
 version = "0.9.0"
 source = { editable = "." }
 dependencies = [
+    { name = "anyio" },
     { name = "httpx" },
     { name = "pillow" },
     { name = "pyobjc-framework-webkit", marker = "sys_platform == 'darwin'" },
@@ -2625,6 +2626,7 @@ tokens = [
 
 [package.metadata]
 requires-dist = [
+    { name = "anyio", specifier = ">=4.1" },
     { name = "fastembed", marker = "extra == 'embeddings'", specifier = ">=0.3" },
     { name = "httpx", specifier = ">=0.27" },
     { name = "llmlingua", marker = "extra == 'prose'", specifier = ">=0.2" },

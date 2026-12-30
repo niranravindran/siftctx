@@ -298,7 +298,7 @@ def test_setup_continues_when_the_extension_fails(quiet_setup, monkeypatch, caps
 def _quiet_undo(monkeypatch):
     from siftctx import connect, mcp_install, service, setup, tray
 
-    monkeypatch.setattr(connect, "disconnect", lambda remove_service=False: [])
+    monkeypatch.setattr(connect, "disconnect", lambda agents, remove_service=False: [])
     monkeypatch.setattr(mcp_install, "uninstall", lambda a: "Not registered")
     monkeypatch.setattr(service, "uninstall", lambda: "not installed")
     monkeypatch.setattr(tray, "uninstall_login_item", lambda: "wasn't set")

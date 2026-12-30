@@ -150,19 +150,36 @@ Proxies started by `siftctx wrap` or by hand, pip installs into your own
 environments, installs from a local folder and Docker images are never updated
 automatically (and make no PyPI request).
 
-### Uninstalling
-
-Undo the setup **before** removing the package. Connected agents send their
-requests through Siftctx, so removing it first leaves them with "connection
-refused" errors:
+### Turning it off and on
 
 ```sh
-siftctx setup --undo       # agents go back to their own servers; services stop
-# now close your agents and editors, so no files are in use
-uv tool uninstall siftctx
+siftctx disable            # agents go straight to their provider
+siftctx enable             # back on, with the same agents connected
 ```
 
-Already removed it? Install it again and run those two commands, or delete the
+`disable` gives connected agents their own settings back and makes a running proxy
+pass every request through unchanged, so open sessions keep working. While it's
+off, `siftctx wrap` starts the agent without Siftctx. The same switch is at the top
+of the dashboard's Settings > Connections, and in the VS Code extension's commands
+("Siftctx: Turn off"). If an agent gets no answer at all, run `siftctx disable`
+and restart that agent.
+
+### Uninstalling
+
+```sh
+siftctx uninstall          # asks first; --purge also deletes ~/.siftctx
+```
+
+This gives your agents their own settings back, stops the background proxy and
+tray icon, removes the tools, editor extension and shortcuts setup added, and
+then removes the package. (On Windows, and for pip installs, it prints the last
+command for you to run.) Restart agents that were open: they still send requests
+to the proxy, which has stopped. Accounts you made with `siftctx accounts` keep
+their folders and logins.
+
+Don't start with `uv tool uninstall siftctx`: connected agents would be left with
+"connection refused" errors. Already did? Install it again and run
+`siftctx uninstall`, or delete the
 `ANTHROPIC_BASE_URL` line with `127.0.0.1:8787` from `~/.claude/settings.json`
 (Codex: the Siftctx provider in `~/.codex/config.toml`).
 

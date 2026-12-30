@@ -46,6 +46,15 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("--undo", action="store_true", help="remove everything setup added")
     st.add_argument("--port", type=int, default=8787)
 
+    sub.add_parser("disable", help="turn Siftctx off: agents go straight to their provider")
+    en = sub.add_parser("enable", help="turn Siftctx back on")
+    en.add_argument("--port", type=int, help="default: the port used before")
+    un = sub.add_parser("uninstall", help="undo setup and remove Siftctx from this computer")
+    un.add_argument("--yes", action="store_true", help="don't ask first")
+    un.add_argument(
+        "--purge", action="store_true", help="also delete saved history, memories and settings"
+    )
+
     w = sub.add_parser("wrap", help="launch a coding agent through the proxy")
     w.add_argument("agent", choices=AGENT_CHOICES)
     w.add_argument("--port", type=int, default=8787)
@@ -291,12 +300,14 @@ def _home() -> int:
     """What `siftctx` with no command shows: status and the next useful commands."""
     import time
 
-    from siftctx import ui
+    from siftctx import power, ui
     from siftctx.store import default_store
     from siftctx.wrap import proxy_healthy
 
     print(f"{ui.bold('Siftctx')} {__version__} - spend fewer tokens on tool output\n")
     running = proxy_healthy(8787)
+    if not power.is_on():
+        ui.warn("Siftctx is off. Turn it on with `siftctx enable`")
     (ui.ok if running else ui.warn)(
         "Proxy running on port 8787"
         if running
@@ -321,6 +332,7 @@ def _home() -> int:
         ("siftctx claude work", "start Claude Code with another login (siftctx accounts)"),
         ("siftctx dashboard", "savings, accounts, memory and settings"),
         ("siftctx doctor", "check your setup"),
+        ("siftctx disable", "turn it off (enable turns it on; uninstall removes it)"),
         ("siftctx --help", "every command"),
     ]
     for cmd, what in rows:
@@ -332,6 +344,39 @@ def _cmd_setup(args) -> int:
     from siftctx import setup
 
     return setup.undo() if args.undo else setup.run(yes=args.yes, port=args.port)
+
+
+def _report(done: list[str], problems: list[str]) -> int:
+    from siftctx import ui
+
+    for msg in done:
+        ui.ok(msg)
+    for msg in problems:
+        ui.fail(msg)
+    return 1 if problems else 0
+
+
+def _cmd_disable(args) -> int:
+    from siftctx import power, ui
+
+    code = _report(*power.turn_off())
+    print(ui.dim("If an agent that is open now gets no answer, close it and start it again."))
+    print(ui.dim("Turn it back on with `siftctx enable`."))
+    return code
+
+
+def _cmd_enable(args) -> int:
+    from siftctx import power, ui
+
+    code = _report(*power.turn_on(args.port))
+    print(ui.dim("New sessions use it. Restart agents and editor windows that are open."))
+    return code
+
+
+def _cmd_uninstall(args) -> int:
+    from siftctx import power
+
+    return power.uninstall(yes=args.yes, purge=args.purge)
 
 
 # ---------------------------------------------------------------- commands
@@ -849,14 +894,14 @@ def _cmd_statusline(args) -> int:
         return 0
     import time
 
-    from siftctx import pricing
+    from siftctx import power, pricing
     from siftctx.store import default_store
     from siftctx.wrap import proxy_healthy
 
     claude = _read_statusline_input()
     # Claude Code's status bar shows ANSI colours; plain text elsewhere unless a terminal.
     color = not os.environ.get("NO_COLOR") and bool(claude or sys.stdout.isatty())
-    running = proxy_healthy(args.port)
+    running = proxy_healthy(args.port) and power.is_on()
     state = _paint(GREEN if running else RED, "● on" if running else "○ off", color)
     parts = []
     try:

@@ -422,13 +422,17 @@ def _remove_editor_extension() -> None:
         ui.warn(f"Couldn't update {_editors_state()}: {exc}")
 
 
-def undo() -> int:
+def undo(keep_note: bool = True) -> int:
     from siftctx import connect
 
     print(ui.bold("Undoing Siftctx setup"))
-    for msg in connect.disconnect(remove_service=False):
-        if "wasn't connected" not in msg:
-            ui.ok(msg)
+    for agent in connect.AGENTS:
+        try:
+            for msg in connect.disconnect([agent], remove_service=False):
+                if "wasn't connected" not in msg:
+                    ui.ok(msg)
+        except (OSError, ValueError, AttributeError) as exc:  # e.g. invalid JSON
+            ui.fail(f"Couldn't change {agent}'s settings: {exc}")
     for a in mcp_install.ALL_AGENTS:
         try:
             msg = mcp_install.uninstall(a)
@@ -454,5 +458,6 @@ def undo() -> int:
         ui.warn("Close all agents before removing Siftctx: they may have its files open.")
     for rc in remove_aliases():
         ui.ok(f"Removed shortcuts from {rc}")
-    print(ui.dim("Your saved memories, history and config were kept (in ~/.siftctx)."))
+    if keep_note:
+        print(ui.dim("Your saved memories, history and config were kept (in ~/.siftctx)."))
     return 0

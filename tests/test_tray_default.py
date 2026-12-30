@@ -140,7 +140,7 @@ def test_setup_continues_when_the_tray_fails(quiet_setup, monkeypatch, capsys):
 
 
 def test_setup_undo_removes_the_tray(quiet_setup, monkeypatch):
-    monkeypatch.setattr(connect, "disconnect", lambda remove_service=False: [])
+    monkeypatch.setattr(connect, "disconnect", lambda agents, remove_service=False: [])
     monkeypatch.setattr(mcp_install, "uninstall", lambda a: "Not registered")
     monkeypatch.setattr(service, "uninstall", lambda: "not installed")
     monkeypatch.setattr(setup, "remove_aliases", lambda: [])

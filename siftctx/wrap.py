@@ -125,6 +125,17 @@ def _register(port: int) -> Path:
     return marker
 
 
+def live_sessions() -> int:
+    """Wrapped sessions running now, on any port."""
+    live = 0
+    for marker in _sessions_dir().glob("*-*"):
+        try:
+            live += _pid_alive(int(marker.read_text()))
+        except (OSError, ValueError):
+            continue
+    return live
+
+
 def _release(port: int, marker: Path) -> None:
     marker.unlink(missing_ok=True)
     live = 0
@@ -137,8 +148,18 @@ def _release(port: int, marker: Path) -> None:
             live += 1
         else:
             other.unlink(missing_ok=True)
-    pidfile = _pidfile(port)
-    if live or not pidfile.exists():
+    if not live:
+        _stop_managed(_pidfile(port))
+
+
+def stop_managed() -> None:
+    """Stop every proxy `siftctx wrap` started, even with sessions open (uninstall)."""
+    for pidfile in home_dir().glob("proxy-*.pid"):
+        _stop_managed(pidfile)
+
+
+def _stop_managed(pidfile: Path) -> None:
+    if not pidfile.exists():
         return
     from siftctx.oscompat import is_same_process, read_pid
 
@@ -539,9 +560,64 @@ AGENTS = {
 }
 
 
+PROFILE_VARS = {
+    "claude": "CLAUDE_CONFIG_DIR",
+    "codex": "CODEX_HOME",
+    "copilot": "COPILOT_HOME",
+    "gemini": "GEMINI_CLI_HOME",
+}
+
+
+def direct_command(
+    agent: str, extra: list[str], options: dict | None = None
+) -> tuple[list[str], dict[str, str]]:
+    """The agent as it runs without Siftctx, keeping the chosen account."""
+    options = options or {}
+    if options.get("byok"):
+        raise SystemExit("--byok needs Siftctx. Turn it on with `siftctx enable`.")
+    # Leave out what an outer `siftctx wrap` set for its own session.
+    # Any other local address is the user's own gateway and stays.
+    outer = os.environ.get("SIFTCTX_WRAP_PORT")
+    proxy = f"http://127.0.0.1:{outer}"
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not (outer and (v == proxy or v.startswith(proxy + "/")))
+    }
+    headers = env.pop("ANTHROPIC_CUSTOM_HEADERS", "").splitlines()
+    headers = [h for h in headers if h.strip() and not h.lower().startswith("x-siftctx-")]
+    if headers:
+        env["ANTHROPIC_CUSTOM_HEADERS"] = "\n".join(headers)
+    profile = check_profile(options.get("profile"))
+    if profile:
+        env[PROFILE_VARS[agent]] = str(make_profile_dir(agent, profile))
+    return [_require(agent, f"Install {AGENTS[agent][0]} first."), *extra], env
+
+
+def _run_direct(agent: str, extra: list[str], options: dict | None, why: str) -> int:
+    cmd, env = direct_command(agent, extra, options)
+    print(f"siftctx: {why}; starting {AGENTS[agent][0]} without it.", file=sys.stderr)
+    try:
+        return subprocess.call(cmd, env=env)
+    except KeyboardInterrupt:
+        return 130
+
+
 def wrap(agent: str, port: int, extra: list[str], options: dict | None = None) -> int:
+    from siftctx import connect, power
+
+    if not power.is_on():
+        return _run_direct(agent, extra, options, "off (`siftctx enable` turns it on)")
     label, build = AGENTS[agent]
+    try:
+        ensure_proxy(port)
+    except SystemExit as exc:
+        # A connected agent's own settings point at the proxy, so it can't run without it.
+        if agent in connect.connected() or (options or {}).get("byok"):
+            raise SystemExit(f"{exc}\nTo work without Siftctx, run: siftctx disable") from None
+        return _run_direct(agent, extra, options, str(exc))
     cmd, env = build(port, extra, options or {})
     env.setdefault("SIFTCTX_PROJECT", _project())
+    env["SIFTCTX_WRAP_PORT"] = str(port)
     env["SIFTCTX_SESSION_START"] = str(time.time())  # for `siftctx statusline`
     return run_agent(port, cmd, env, label)

@@ -2,7 +2,7 @@
   "name": "siftctx",
   "displayName": "Siftctx",
   "description": "Siftctx is a local proxy that compresses coding agents' tool output before it reaches the model. This extension shows its savings, your accounts and their usage limits, a setup checklist and help, and needs the siftctx proxy installed (see the README to install).",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "publisher": "siftctx",
   "license": "Apache-2.0",
   "icon": "icon.png",
@@ -281,6 +281,21 @@
       {
         "command": "siftctx.startProxy",
         "title": "Start the proxy (type the command in a terminal)",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.enable",
+        "title": "Turn on",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.disable",
+        "title": "Turn off (agents go straight to their provider)",
+        "category": "Siftctx"
+      },
+      {
+        "command": "siftctx.uninstall",
+        "title": "Uninstall Siftctx (type the command in a terminal)",
         "category": "Siftctx"
       },
       {

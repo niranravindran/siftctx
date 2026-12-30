@@ -3,6 +3,7 @@
 Every key is optional. Example:
 
     [compression]
+    enabled = true            # false: forward everything unchanged (`siftctx disable`)
     min_tokens = 400          # leave tool results smaller than this alone
     code_min_tokens = 1500    # source code is folded above this size
     min_saving = 0.2          # replace a result only if it saves 20%+

@@ -161,6 +161,21 @@ function describe(data, opts = {}) {
     };
   }
 
+  if (data.enabled === false) {
+    return {
+      on: true,
+      warn: false,
+      text: "$(siftctx-logo) Off",
+      label: "Siftctx: turned off",
+      tooltip: [
+        ...header("Off"),
+        "Requests go to the provider unchanged.",
+        "",
+        "[$(play) Turn on](command:siftctx.enable)",
+      ].join("\n"),
+    };
+  }
+
   const s = data.summary || {};
   const m = data.money || {};
   const ses = data.session || {};

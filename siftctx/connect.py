@@ -61,8 +61,8 @@ def codex_config_path() -> Path:
 # ---------------------------------------------------------------- Claude Code
 
 
-def connect_claude(port: int) -> str:
-    path = claude_settings_path()
+def connect_claude(port: int, path: Path | None = None) -> str:
+    path = path or claude_settings_path()
     data = json.loads(path.read_text()) if path.exists() else {}
     if not isinstance(data, dict):
         raise SystemExit(f"{path} doesn't contain a JSON object; not editing it.")
@@ -98,9 +98,19 @@ def connect_claude(port: int) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2) + "\n")
     state = _state()
-    state["claude"] = {"path": str(path), "added": sorted(changes)}
+    state["claude"] = {"path": str(path), "added": sorted(changes), "port": port}
     _save_state(state)
     return f"Claude Code (terminal and IDE extension) now uses Siftctx ({path})."
+
+
+def _still_ours(key: str, value, port: int | None) -> bool:
+    """Whether a setting still has the value `connect` gave it, not one set since."""
+    if key == "env.ANTHROPIC_BASE_URL":
+        start = "http://127.0.0.1:"
+        return value == f"{start}{port}" if port else str(value).startswith(start)
+    if key == "bashOutputMaxChars":
+        return value == 128000
+    return "siftctx" in json.dumps(value)  # statusLine
 
 
 def disconnect_claude() -> str:
@@ -112,10 +122,10 @@ def disconnect_claude() -> str:
     if path.exists():
         data = json.loads(path.read_text())
         for key in entry["added"]:
-            if key.startswith("env."):
-                (data.get("env") or {}).pop(key[4:], None)
-            else:
-                data.pop(key, None)
+            holder = (data.get("env") or {}) if key.startswith("env.") else data
+            name = key.removeprefix("env.")
+            if name in holder and _still_ours(key, holder[name], entry.get("port")):
+                del holder[name]
         if data.get("env") == {}:
             data.pop("env")
         _backup(path)
@@ -199,8 +209,8 @@ def _top_level_keys(text: str) -> set[str]:
     return keys
 
 
-def connect_codex(port: int) -> str:
-    path = codex_config_path()
+def connect_codex(port: int, path: Path | None = None) -> str:
+    path = path or codex_config_path()
     text = path.read_text() if path.exists() else ""
     if CODEX_START in text:
         return f"Codex was already connected ({path})."
@@ -220,7 +230,7 @@ def connect_codex(port: int) -> str:
         new += "\n"
     path.write_text(new + "\n" + block)
     state = _state()
-    state["codex"] = {"path": str(path)}
+    state["codex"] = {"path": str(path), "port": port}
     _save_state(state)
     return f"Codex (terminal and IDE extension) now uses Siftctx ({path})."
 
@@ -244,6 +254,9 @@ def disconnect_codex() -> str:
     state = _state()
     entry = state.pop("codex", None)
     path = Path(entry["path"]) if entry else codex_config_path()
+    if entry and not path.exists():
+        _save_state(state)
+        return f"Codex no longer uses Siftctx ({path} is gone)."
     if not path.exists() or (CODEX_START not in path.read_text() and not entry):
         return "Codex wasn't connected."
     _backup(path)
@@ -259,22 +272,36 @@ def connected() -> list[str]:
     return sorted(_state())
 
 
-def connect(agents: list[str], port: int = 8787, install_service: bool = True) -> list[str]:
+def connect(
+    agents: list[str],
+    port: int = 8787,
+    install_service: bool = True,
+    paths: dict[str, Path] | None = None,
+) -> list[str]:
+    from siftctx import power
+
     messages = []
+    if not power.is_on():  # connecting means you want it used
+        power.set_flag(True)
+        messages.append("Siftctx is on again.")
     if install_service:
         messages.append(service.install(port))
     for agent in agents:
         fn = {"claude": connect_claude, "codex": connect_codex}[agent]
-        messages.append(fn(port))
+        messages.append(fn(port, (paths or {}).get(agent)))
+        power.forget(agent)
     return messages
 
 
 def disconnect(agents: list[str] | None = None, remove_service: bool = True) -> list[str]:
+    from siftctx import power
+
     agents = agents or list(AGENTS)
     messages = []
     for agent in agents:
         fn = {"claude": disconnect_claude, "codex": disconnect_codex}[agent]
         messages.append(fn())
+        power.forget(agent)  # disconnected on purpose: `enable` leaves it alone
     if remove_service and not connected():
         messages.append(service.uninstall())
     return messages

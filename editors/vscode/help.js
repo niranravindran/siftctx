@@ -9,6 +9,9 @@ const INSTALL = 'uv tool install "siftctx[all]"';
 const REINSTALL = 'uv tool install --force "siftctx[all]"';
 const SETUP = "siftctx setup";
 const START = "siftctx service install";
+const ENABLE = "siftctx enable";
+const DISABLE = "siftctx disable";
+const UNINSTALL = "siftctx uninstall";
 
 const LINKS = {
   readme: `${REPO}#readme`,
@@ -48,6 +51,9 @@ const HELP = [
       { label: "All Siftctx commands", detail: "Command Palette", command: "siftctx.paletteCommands" },
       { label: "Open dashboard", command: "siftctx.openDashboard" },
       { label: "Turn features on or off", command: "siftctx.toggleSettings" },
+      { label: "Turn Siftctx off", detail: DISABLE, command: "siftctx.disable" },
+      { label: "Turn Siftctx on", detail: ENABLE, command: "siftctx.enable" },
+      { label: "Uninstall Siftctx", detail: UNINSTALL, command: "siftctx.uninstall" },
       { label: "Search memories", command: "siftctx.searchMemory" },
       { label: "Recent sessions", command: "siftctx.recentSessions" },
       { label: "Show a stored original by ref", command: "siftctx.retrieve" },
@@ -58,6 +64,12 @@ const HELP = [
     label: "Common problems",
     icon: "question",
     items: [
+      {
+        label: "The agent gets no answer",
+        detail: "Turn Siftctx off, then restart the agent",
+        tip: `Run \`${DISABLE}\`. Agents go straight to their provider until you run \`${ENABLE}\`.`,
+        command: "siftctx.disable",
+      },
       {
         label: "Status bar says Siftctx isn't running",
         detail: "Start it, or check the port",
@@ -78,8 +90,8 @@ const HELP = [
       },
       {
         label: "Uninstalling, or \"connection refused\" after it",
-        detail: "Run siftctx setup --undo first",
-        tip: "Connected agents send requests through Siftctx. Run `siftctx setup --undo` before removing the package. If it's already gone, install it again and run that.",
+        detail: "Use siftctx uninstall",
+        tip: "`siftctx uninstall` gives connected agents their own settings back, then removes the package. If the package is already gone, install it again and run that. Restart agents that were open.",
         link: LINKS.uninstall,
       },
       {
@@ -133,4 +145,4 @@ function findSiftctx(env, home, platform, exists) {
   return null;
 }
 
-module.exports = { HELP, LINKS, INSTALL, REINSTALL, SETUP, START, findSiftctx };
+module.exports = { HELP, LINKS, INSTALL, REINSTALL, SETUP, START, ENABLE, DISABLE, UNINSTALL, findSiftctx };
