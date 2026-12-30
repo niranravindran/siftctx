@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.0 (2026-12-30)
+
+- **Turn Siftctx off or uninstall it from the dashboard.** The top bar has a Turn off / Turn on
+  button on every tab, with a banner while it's off. Settings starts with a "Turn off or
+  uninstall" card; uninstalling asks first and can also delete your saved data. On Windows
+  and for pip installs, uninstalling still needs a terminal.
+- The menu-bar popover says "Off" while Siftctx is off, and the VS Code side panel's Setup view
+  has on/off and uninstall rows (0.8.1).
+- `siftctx uninstall` stops before removing anything if it can't change an agent's settings.
+
 ## 0.10.0 (2026-12-30)
 
 - **Fixed: agents could wait forever after a restart or a macOS update.** The tokenizer's

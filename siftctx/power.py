@@ -13,6 +13,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -139,6 +140,89 @@ def remove_command() -> tuple[list[str], bool]:
     return [sys.executable, "-m", "pip", "uninstall", "siftctx"], False
 
 
+def _disconnect_all() -> list[str]:
+    """Give every agent its own settings back, or leave all of them connected and
+    return what went wrong."""
+    from siftctx import connect
+
+    problems, before = [], connect._state()
+    for agent in connect.connected():
+        try:
+            connect.disconnect([agent], remove_service=False)
+        except (OSError, ValueError, AttributeError) as exc:
+            problems.append(f"Couldn't change {agent}'s settings: {exc}")
+    if problems:
+        for agent in set(before) - set(connect.connected()):
+            entry = before[agent]
+            port, paths = entry.get("port") or 8787, {agent: Path(entry["path"])}
+            try:
+                connect.connect([agent], port, install_service=False, paths=paths)
+            except (SystemExit, OSError, ValueError, AttributeError) as exc:
+                problems.append(f"{agent} is disconnected and couldn't be connected again: {exc}")
+    return problems
+
+
+def _outside_service(cmd: list[str], env: dict[str, str], log: str = "") -> list[str] | None:
+    """`cmd` so that it outlives the background service, or None if it can't. systemd
+    stops everything a service started; launchd leaves a new session alone."""
+    from siftctx import update
+
+    if not sys.platform.startswith("linux") or not update._running_as_service():
+        return cmd
+    runner = shutil.which("systemd-run")
+    if not runner:
+        return None
+    keep = [f"--setenv={k}={env[k]}" for k in ("PATH", "SHELL", "SIFTCTX_HOME") if env.get(k)]
+    out = [f"--property=Standard{s}=append:{log}" for s in ("Output", "Error")] if log else []
+    return [runner, "--user", "--collect", "--quiet", *out, *keep, *cmd]
+
+
+def can_uninstall_here() -> bool:
+    """Whether the dashboard can remove Siftctx itself, or a terminal has to."""
+    return remove_command()[1] and _outside_service([], {}) is not None
+
+
+def purge_folder() -> Path | None:
+    """The data folder `--purge` deletes; None for one the user chose, which can hold
+    other things."""
+    home = home_dir()
+    return None if os.environ.get("SIFTCTX_HOME") or home.name != ".siftctx" else home
+
+
+def start_uninstall(purge: bool = False) -> str:
+    """The dashboard's Uninstall: a separate process, as this one is about to be
+    stopped and removed. Returns the path of its log. Raises RuntimeError with nothing
+    removed if it can't be done."""
+    from siftctx import oscompat
+
+    if not can_uninstall_here():
+        raise RuntimeError("Run this in a terminal: siftctx uninstall")
+    problems = _disconnect_all()
+    if problems:
+        raise RuntimeError(" ".join(problems) + " Nothing was uninstalled.")
+    env = oscompat.tool_env()
+    cmd = [sys.executable, "-m", "siftctx", "uninstall", "--yes"] + ["--purge"] * purge
+    # Not in the data folder, which --purge deletes.
+    fd, log = tempfile.mkstemp(prefix="siftctx-uninstall-", suffix=".log")
+    run = _outside_service(cmd, env, log)
+    with os.fdopen(fd, "wb") as out:
+        proc = subprocess.Popen(
+            run,
+            stdin=subprocess.DEVNULL,
+            stdout=out,
+            stderr=out,
+            env=env,
+            cwd=str(Path.home()),
+            start_new_session=True,
+        )
+    if run != cmd and proc.wait(timeout=30):  # systemd-run returns once it has started
+        raise RuntimeError(
+            "Couldn't start the uninstall. Your agents have their own settings back; to "
+            "finish, run in a terminal: siftctx uninstall"
+        )
+    return log
+
+
 def uninstall(yes: bool = False, purge: bool = False) -> int:
     from siftctx import connect, setup, ui, wrap
     from siftctx.oscompat import quote_command
@@ -157,18 +241,19 @@ def uninstall(yes: bool = False, purge: bool = False) -> int:
             print("   Nothing was removed.")
             return 1
     open_sessions = bool(connect.connected()) or wrap.live_sessions() > 0
+    problems = _disconnect_all()
+    if problems:  # an agent would be left pointing at a proxy that is gone
+        for msg in problems:
+            ui.fail(msg)
+        print("   Nothing was removed. Fix that file, then run this again.")
+        return 1
     setup.undo(keep_note=not purge)
     wrap.stop_managed()
-    if connect.connected():
-        names = ", ".join(connect.connected())
-        ui.fail(f"Still connected: {names} (see above). The package was kept.")
-        return 1
     _paused_path().unlink(missing_ok=True)
 
     cmd, can_run = remove_command()
     if purge:
-        if os.environ.get("SIFTCTX_HOME") or home.name != ".siftctx":
-            # A folder the user chose can hold other things.
+        if purge_folder() is None:
             ui.warn(f"Delete your data folder yourself: {home}")
         else:
             shutil.rmtree(home, ignore_errors=True)

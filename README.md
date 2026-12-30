@@ -159,9 +159,8 @@ siftctx enable             # back on, with the same agents connected
 
 `disable` gives connected agents their own settings back and makes a running proxy
 pass every request through unchanged, so open sessions keep working. While it's
-off, `siftctx wrap` starts the agent without Siftctx. The same switch is at the top
-of the dashboard's Settings > Connections, and in the VS Code extension's commands
-("Siftctx: Turn off"). If an agent gets no answer at all, run `siftctx disable`
+off, `siftctx wrap` starts the agent without Siftctx. The dashboard has the same switch in its
+top bar, and the VS Code extension in its Setup view and commands ("Siftctx: Turn off"). If an agent gets no answer at all, run `siftctx disable`
 and restart that agent.
 
 ### Uninstalling
@@ -169,6 +168,8 @@ and restart that agent.
 ```sh
 siftctx uninstall          # asks first; --purge also deletes ~/.siftctx
 ```
+
+Or use Uninstall in the dashboard's Settings (macOS and Linux, uv and pipx installs).
 
 This gives your agents their own settings back, stops the background proxy and
 tray icon, removes the tools, editor extension and shortcuts setup added, and

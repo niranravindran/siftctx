@@ -343,11 +343,108 @@ def test_uninstall_asks_first(agent, removal, monkeypatch):
     assert not removal and connect.connected() == ["claude"]
 
 
-def test_uninstall_keeps_the_package_while_an_agent_is_connected(agent, removal, monkeypatch):
+def test_uninstall_removes_nothing_if_an_agent_cannot_be_disconnected(agent, removal, monkeypatch):
     connect.connect(["claude"])
-    monkeypatch.setattr(setup, "undo", lambda **k: 0)
+    agent.write_text("{broken")
+    monkeypatch.setattr(setup, "undo", lambda **k: pytest.fail("went on"))
     assert cli.main(["uninstall", "--yes"]) == 1
-    assert not removal
+    assert not removal and service.status() == "installed"
+
+
+@pytest.fixture
+def page(monkeypatch):
+    from tests.test_ux import _auth, _client
+
+    started = []
+    monkeypatch.setattr(power.subprocess, "Popen", lambda cmd, **k: started.append((cmd, k)))
+    monkeypatch.setattr(power, "remove_command", lambda: (["uv"], True))
+    c = _client()
+    return started, lambda body, **k: c.post(
+        "/siftctx/api/uninstall", json=body, **{"headers": _auth(), **k}
+    )
+
+
+def test_dashboard_uninstall_disconnects_first_and_runs_on_its_own(agent, page):
+    started, post = page
+    connect.connect(["claude"])
+    r = post({"purge": True})
+    assert r.status_code == 200 and r.json()["log"]
+    assert json.loads(agent.read_text()) == {"model": "opus"}
+    cmd, options = started[0]
+    assert cmd[-3:] == ["uninstall", "--yes", "--purge"]
+    assert options["start_new_session"]
+
+
+def test_dashboard_uninstall_is_refused_when_it_would_strand_an_agent(agent, page):
+    started, post = page
+    connect.connect(["claude"])
+    agent.write_text("{broken")
+    r = post({"purge": False})
+    assert r.status_code == 400 and "Nothing was uninstalled" in r.json()["error"]
+    assert not started
+
+
+def test_dashboard_uninstall_needs_the_page_token_and_a_clear_choice(page):
+    started, post = page
+    assert post({"purge": False}, headers={}).status_code == 403
+    assert post({}).status_code == 400
+    assert not started
+
+
+def test_dashboard_points_to_the_terminal_when_it_cannot_uninstall(page, monkeypatch):
+    started, post = page
+    monkeypatch.setattr(power, "remove_command", lambda: (["pip"], False))
+    r = post({"purge": False})
+    assert r.status_code == 400 and "siftctx uninstall" in r.json()["error"]
+    assert not started
+
+
+def test_failed_disconnect_leaves_every_agent_connected(agent, page):
+    started, post = page
+    connect.connect(["claude", "codex"])
+    before = json.loads(agent.read_text())
+    connect.codex_config_path().write_bytes(b"\xff\xfe broken")
+    assert post({"purge": False}).status_code == 400
+    assert connect.connected() == ["claude", "codex"]
+    assert json.loads(agent.read_text()) == before
+
+
+def test_dashboard_says_when_systemd_cannot_start_the_uninstall(page, monkeypatch):
+    class Failed:
+        def __init__(self, cmd, **k):
+            assert any(a.startswith("--property=StandardOutput=append:") for a in cmd)
+
+        def wait(self, timeout):
+            return 1
+
+    monkeypatch.setattr(power.subprocess, "Popen", Failed)
+    monkeypatch.setattr(
+        power,
+        "_outside_service",
+        lambda cmd, env, log="": ["systemd-run", f"--property=StandardOutput=append:{log}", *cmd],
+    )
+    r = page[1]({"purge": False})
+    assert r.status_code == 400 and "siftctx uninstall" in r.json()["error"]
+
+
+def test_dashboard_does_not_offer_to_delete_a_folder_the_user_chose(monkeypatch):
+    assert power.purge_folder() is None  # tests set SIFTCTX_HOME
+    monkeypatch.delenv("SIFTCTX_HOME")
+    monkeypatch.setattr(power, "home_dir", lambda: power.Path("/h/.siftctx"))
+    assert power.purge_folder() == power.Path("/h/.siftctx")
+
+
+def test_uninstall_leaves_the_systemd_service_that_started_it(monkeypatch):
+    from siftctx import update
+
+    monkeypatch.setattr(power.sys, "platform", "linux")
+    monkeypatch.setattr(update, "_running_as_service", lambda: True)
+    monkeypatch.setattr(power.shutil, "which", lambda name: "/usr/bin/" + name)
+    cmd = power._outside_service(["x"], {"PATH": "/bin"}, "/tmp/log")
+    assert "--property=StandardOutput=append:/tmp/log" in cmd
+    assert cmd[0] == "/usr/bin/systemd-run" and cmd[-2:] == ["--setenv=PATH=/bin", "x"]
+    monkeypatch.setattr(power.shutil, "which", lambda name: None)
+    assert power._outside_service(["x"], {}) is None
 
 
 def test_purge_leaves_a_folder_the_user_chose(agent, removal, tmp_path):
