@@ -466,3 +466,14 @@ def test_remove_command_matches_the_install(monkeypatch, prefix, tail, ours):
     monkeypatch.setattr(power.sys, "platform", "darwin")
     cmd, can_run = power.remove_command()
     assert cmd[-len(tail) :] == tail and can_run is ours
+
+
+def test_agent_settings_are_utf8_whatever_the_system_encoding(agent):
+    """Windows' default encoding turned "é" into "Ã©" when settings.json was rewritten."""
+    connect.codex_config_path().parent.mkdir(exist_ok=True)
+    connect.codex_config_path().write_text('name = "Zoë ”"\n', encoding="utf-8")
+    agent.write_text('{"env": {"NAME": "Zoë ”"}}', encoding="utf-8")
+    connect.connect(["claude", "codex"])
+    connect.disconnect(["claude", "codex"])
+    assert json.loads(agent.read_text(encoding="utf-8")) == {"env": {"NAME": "Zoë ”"}}
+    assert 'name = "Zoë ”"' in connect.codex_config_path().read_text(encoding="utf-8")

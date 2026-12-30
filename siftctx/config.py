@@ -181,9 +181,11 @@ def save(updates: dict[str, dict[str, Any]], path: Path | None = None) -> Path:
     if path.exists():
         with open(path, "rb") as fh:
             current = tomllib.load(fh)
-        path.with_name(path.name + ".bak").write_text(path.read_text())
+        path.with_name(path.name + ".bak").write_text(
+            path.read_text(encoding="utf-8"), encoding="utf-8"
+        )
     for section, values in updates.items():
         current.setdefault(section, {}).update(values)
-    path.write_text(dumps(current))
+    path.write_text(dumps(current), encoding="utf-8")
     globals()["current"].cache_clear()
     return path

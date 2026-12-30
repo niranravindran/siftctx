@@ -121,7 +121,7 @@ def ensure_proxy(port: int) -> None:
 
 def _register(port: int) -> Path:
     marker = _sessions_dir() / f"{port}-{os.getpid()}"
-    marker.write_text(str(os.getpid()))
+    marker.write_text(str(os.getpid()), encoding="utf-8")
     return marker
 
 
@@ -130,7 +130,7 @@ def live_sessions() -> int:
     live = 0
     for marker in _sessions_dir().glob("*-*"):
         try:
-            live += _pid_alive(int(marker.read_text()))
+            live += _pid_alive(int(marker.read_text(encoding="utf-8")))
         except (OSError, ValueError):
             continue
     return live
@@ -141,7 +141,7 @@ def _release(port: int, marker: Path) -> None:
     live = 0
     for other in _sessions_dir().glob(f"{port}-*"):
         try:
-            pid = int(other.read_text())
+            pid = int(other.read_text(encoding="utf-8"))
         except ValueError:
             pid = -1
         if _pid_alive(pid):
@@ -302,7 +302,7 @@ def _claude_has_statusline(config_dir: Path | None = None) -> bool:
     ]
     for path in candidates:
         try:
-            if "statusLine" in json.loads(path.read_text()):
+            if "statusLine" in json.loads(path.read_text(encoding="utf-8")):
                 return True
         except (OSError, ValueError, TypeError):
             continue
@@ -327,7 +327,8 @@ def claude_command(
             json.dumps(
                 {"mcpServers": {"siftctx": {"command": command, "args": args, "env": _mcp_env()}}},
                 indent=2,
-            )
+            ),
+            encoding="utf-8",
         )
         cmd += ["--mcp-config", str(path)]
     url = f"http://127.0.0.1:{port}"
@@ -472,7 +473,8 @@ def copilot_command(
                     }
                 },
                 indent=2,
-            )
+            ),
+            encoding="utf-8",
         )
         cmd += ["--additional-mcp-config", f"@{path}"]
     env = {k: v for k, v in os.environ.items() if k not in COPILOT_BYOK_VARS}

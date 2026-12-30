@@ -41,7 +41,7 @@ def paused() -> dict[str, dict]:
     from siftctx import connect
 
     try:
-        found = json.loads(_paused_path().read_text())
+        found = json.loads(_paused_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     if not isinstance(found, dict):
@@ -51,7 +51,7 @@ def paused() -> dict[str, dict]:
 
 def _set_paused(agents: dict[str, dict]) -> None:
     if agents:
-        _paused_path().write_text(json.dumps(agents, indent=2) + "\n")
+        _paused_path().write_text(json.dumps(agents, indent=2) + "\n", encoding="utf-8")
     else:
         _paused_path().unlink(missing_ok=True)
 

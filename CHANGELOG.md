@@ -9,6 +9,8 @@
 - The menu-bar popover says "Off" while Siftctx is off, and the VS Code side panel's Setup view
   has on/off and uninstall rows (0.8.1).
 - `siftctx uninstall` stops before removing anything if it can't change an agent's settings.
+- Windows: accented and other non-English characters in agent settings, `CLAUDE.md` and
+  `config.toml` are no longer garbled when Siftctx changes those files.
 
 ## 0.10.0 (2026-12-30)
 
