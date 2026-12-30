@@ -413,6 +413,13 @@
   .alert-banner.limit { background: color-mix(in srgb, var(--bad) 10%, var(--surface));
     border-color: color-mix(in srgb, var(--bad) 30%, var(--border)); }
   th { text-transform: none; letter-spacing: 0; font-size: 12px; }
+  #off-banner { margin-bottom: 16px; }
+  .dot.off { background: var(--warn); box-shadow: none; }
+  #uninstall-btn, #uninstall-go { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--border)); }
+  #uninstall-btn:hover, #uninstall-go:hover { background: color-mix(in srgb, var(--bad) 10%, var(--surface)); }
+  .check-row[hidden] { display: none; }
+  .check-row { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0; }
+  .sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 </style>
 </head>
@@ -435,6 +442,7 @@
     </nav>
     <div class="top-right">
       <span class="status" title="Siftctx proxy status"><span class="dot" id="dot"></span><span id="status">Connecting…</span></span>
+      <button class="icon-btn" id="power-btn" type="button" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/><path d="M12 2v10"/></svg></button>
       <button class="icon-btn" id="search-btn" type="button" aria-haspopup="dialog" title="Search (⌘K or Ctrl K)" aria-label="Search"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2 17 17"/></svg></button>
       <button class="icon-btn" id="help-btn" type="button" aria-haspopup="dialog" aria-controls="help" title="Help and guide (?)">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M7.8 7.8a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .8-1 1.5v.4" stroke-linecap="round"/><circle cx="10" cy="14.2" r=".6" fill="currentColor"/></svg>
@@ -447,6 +455,10 @@
 </div>
 
 <main id="app">
+<section class="card alert-banner" id="off-banner" hidden role="status">
+  <div><strong>Siftctx is off</strong><p>Nothing is compressed. New agent sessions go straight to the provider.</p></div>
+  <button class="btn small primary" type="button" data-power="on">Turn on</button>
+</section>
 <!-- ================================================================ Savings -->
 <div data-tab="savings">
   <section class="card alert-banner" id="limit-alert" hidden role="status">
@@ -728,6 +740,24 @@
     <input type="search" id="set-search" placeholder="Search settings" aria-label="Search settings">
     <label><span class="switch"><input type="checkbox" id="set-advanced"><span></span></span>Show advanced settings</label>
   </div>
+  <section class="card" id="power-card">
+    <div class="card-head"><div><h2>Turn off or uninstall</h2>
+      <p>The commands do the same from a terminal, also when this page doesn't open.</p></div></div>
+    <div class="setting">
+      <div><div class="name" id="power-name">Siftctx</div>
+        <div class="help">Off gives your agents their own settings back. Sessions already open keep working,
+          without compression. Turning it on connects the same agents again.</div>
+        <div class="same" id="power-cmd"></div></div>
+      <button class="btn" type="button" id="power-set">Turn off</button>
+    </div>
+    <div class="setting">
+      <div><div class="name">Uninstall</div>
+        <div class="help">Gives your agents their own settings back, then removes the background proxy, menu-bar or
+          tray icon, tools, shortcuts and Siftctx itself. Asks first.</div>
+        <div class="same" id="uninstall-cmd"></div></div>
+      <button class="btn danger" type="button" id="uninstall-btn" aria-haspopup="dialog" disabled>Uninstall…</button>
+    </div>
+  </section>
   <section class="card" id="conn-card">
     <div class="card-head"><div><h2>Connections</h2>
       <p>Where Siftctx is used and how it shows your savings. Switches apply right away; the command under each does the same from a terminal.</p></div></div>
@@ -850,6 +880,20 @@
 <dialog class="sheet" id="inspector" aria-labelledby="inspector-title">
   <header><h2 id="inspector-title">Request</h2><button class="btn small" type="button" id="inspector-close">Close</button></header>
   <div class="sheet-body" id="inspector-body"></div>
+</dialog>
+<dialog class="sheet" id="uninstall" aria-labelledby="uninstall-title">
+  <header><h2 id="uninstall-title">Uninstall Siftctx?</h2></header>
+  <div class="sheet-body" id="uninstall-body">
+    <p>Your agents go back to their own settings, and Siftctx is removed from this computer.</p>
+    <p><strong>Restart agents that are open now.</strong> Until you do, they send requests to Siftctx, which has
+      stopped, and show "connection refused".</p>
+    <label class="check-row"><input type="checkbox" id="uninstall-purge">
+      <span>Also delete my history, memories and settings (<code>~/.siftctx</code>). This can't be undone.</span></label>
+    <div class="sheet-actions">
+      <button class="btn" type="button" id="uninstall-cancel" autofocus>Cancel</button>
+      <button class="btn danger" type="button" id="uninstall-go">Uninstall</button>
+    </div>
+  </div>
 </dialog>
 <dialog class="sheet" id="browse" aria-labelledby="browse-title">
   <header><h2 id="browse-title">Choose a project folder</h2><button class="btn small" type="button" id="browse-close">Close</button></header>
@@ -1422,8 +1466,11 @@ async function load(dim = false) {
   }
 }
 function setStatus(ok) {
-  document.getElementById("dot").classList.toggle("live", ok);
-  document.getElementById("status").textContent = ok ? "Live" : (lastOk ? "Offline · last data" : "Can't reach Siftctx");
+  const off = ok && !!state.data && state.data.enabled === false;
+  renderPower(ok);
+  document.getElementById("dot").classList.toggle("live", ok && !off);
+  document.getElementById("dot").classList.toggle("off", off);
+  document.getElementById("status").textContent = off ? "Off" : ok ? "Live" : (lastOk ? "Offline · last data" : "Can't reach Siftctx");
 }
 
 document.getElementById("ranges").addEventListener("click", (e) => {
@@ -1835,11 +1882,94 @@ function fmtSetting(st, v) {
 }
 function sameValue(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
 
+// The main switch: top bar, banner and Settings card show the same state.
+let powerBusy = false;
+function renderPower(ok) {
+  const on = !state.data || state.data.enabled !== false;
+  const btn = document.getElementById("power-btn"), set = document.getElementById("power-set");
+  const verb = on ? "Turn off" : "Turn on";
+  btn.hidden = !ok;
+  btn.setAttribute("aria-label", verb + " Siftctx");
+  btn.title = on ? "Turn Siftctx off: agents go straight to their provider" : "Turn Siftctx on";
+  set.textContent = verb;
+  set.classList.toggle("primary", !on);
+  document.getElementById("off-banner").hidden = on;
+  document.getElementById("power-name").textContent = on ? "Siftctx is on" : "Siftctx is off";
+  for (const b of [btn, set, document.querySelector("[data-power=on]")]) b.disabled = powerBusy || !ok;
+  const cmd = on ? "siftctx disable" : "siftctx enable", box = document.getElementById("power-cmd");
+  if (box.dataset.cmd !== cmd) {
+    box.dataset.cmd = cmd;
+    box.replaceChildren("In a terminal:", cmdChip(cmd));
+  }
+}
+async function setPower(on) {
+  if (powerBusy) return;
+  powerBusy = true;
+  renderPower(true);
+  try {
+    const r = await api("/siftctx/api/integrations", { method: "POST", body: JSON.stringify({ key: "power", on }) });
+    if (connItems) { connItems = r.items; renderConnections(); }
+    toast(on ? "Siftctx is on. New agent sessions use it." : "Siftctx is off. New agent sessions go straight to the provider.");
+  } catch (e) { toast(e.message); }
+  powerBusy = false;
+  load();
+}
+const togglePower = () => setPower(!!state.data && state.data.enabled === false);
+document.getElementById("power-btn").addEventListener("click", togglePower);
+document.getElementById("power-set").addEventListener("click", togglePower);
+document.querySelector("[data-power=on]").addEventListener("click", () => setPower(true));
+
+let removal = null;  // from /siftctx/api/integrations
+const uninstallBody = [...document.getElementById("uninstall-body").childNodes];
+document.getElementById("uninstall-cmd").append("In a terminal:", cmdChip("siftctx uninstall"));
+document.getElementById("uninstall-btn").addEventListener("click", () => {
+  if (!removal.can_uninstall) return toast("This install can't remove itself. Run siftctx uninstall in a terminal.");
+  document.getElementById("uninstall-title").textContent = "Uninstall Siftctx?";
+  document.getElementById("uninstall-body").replaceChildren(...uninstallBody);
+  const purge = document.getElementById("uninstall-purge"), go = document.getElementById("uninstall-go");
+  purge.checked = false;
+  // A data folder the user chose can hold other things: it stays.
+  purge.closest("label").hidden = !removal.purge_folder;
+  go.disabled = document.getElementById("uninstall-cancel").disabled = false;
+  go.textContent = "Uninstall";
+  document.getElementById("uninstall").showModal();
+});
+document.getElementById("uninstall-cancel").addEventListener("click", () => document.getElementById("uninstall").close());
+document.getElementById("uninstall-go").addEventListener("click", async () => {
+  const go = document.getElementById("uninstall-go"), cancel = document.getElementById("uninstall-cancel");
+  go.disabled = cancel.disabled = true;
+  go.textContent = "Uninstalling…";
+  let r;
+  try {
+    r = await api("/siftctx/api/uninstall", { method: "POST", body: JSON.stringify({ purge: document.getElementById("uninstall-purge").checked }) });
+  } catch (e) {
+    toast(e.message);
+    go.disabled = cancel.disabled = false;
+    go.textContent = "Uninstall";
+    return;
+  }
+  // The page's own server is going away: wait for that, then say what is left to do.
+  let gone = false;
+  for (let i = 0; i < 60 && !gone; i++) {
+    await new Promise((done) => setTimeout(done, 1000));
+    gone = !(await fetch("/siftctx/health", { cache: "no-store" }).then((x) => x.ok, () => false));
+  }
+  document.getElementById("uninstall-title").textContent = gone ? "Siftctx has stopped" : "Siftctx is still running";
+  document.getElementById("uninstall-body").replaceChildren(
+    el("p", {}, gone ? "The rest is removed in the next few seconds. Restart agents that are open, then close this page."
+      : "Your agents have their own settings back, but the proxy didn't stop. If you started it yourself, stop it there."),
+    el("p", { class: "hint" }, "If the siftctx command is still there after a minute, run siftctx uninstall in a terminal. Log: " + r.log));
+  const actions = el("div", { class: "sheet-actions" });
+  actions.append(button("Close", "", () => document.getElementById("uninstall").close()));
+  document.getElementById("uninstall-body").append(actions);
+});
+
 function renderConnections() {
   const list = document.getElementById("conn-list");
   const card = document.getElementById("conn-card");
   if (!connItems) return;
-  const rows = connItems.filter((it) => matches(it.label, it.help, it.note));
+  // The main switch has its own card above.
+  const rows = connItems.filter((it) => it.key !== "power" && matches(it.label, it.help, it.note));
   card.hidden = !rows.length;
   list.replaceChildren(...rows.map((it) => {
     const row = el("div", { class: "setting" });
@@ -1942,7 +2072,13 @@ async function loadSettings() {
     renderSettings();
   } catch (e) { document.getElementById("settings-list").replaceChildren(emptyNote("Couldn't load settings: " + e.message)); }
   loadEditors();
-  try { connItems = (await api("/siftctx/api/integrations")).items; renderConnections(); }
+  try {
+    const r = await api("/siftctx/api/integrations");
+    connItems = r.items;
+    removal = r;
+    document.getElementById("uninstall-btn").disabled = false;
+    renderConnections();
+  }
   catch (e) { document.getElementById("conn-list").replaceChildren(emptyNote("Couldn't load: " + e.message)); }
 }
 function collectSettings(useDefaults) {

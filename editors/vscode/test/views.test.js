@@ -304,3 +304,12 @@ test("accounts: switching uses the port from the settings", () => {
   assert.strictEqual(v.accountCommand("codex", "", 9000), "siftctx codex --port 9000");
   assert.strictEqual(byId(v.accountNodes(ACCOUNTS, { now: NOW, port: 9000 }), "acct:claude:full").account.cmd, "siftctx claude full --port 9000");
 });
+
+test("setup view: the main switch and uninstall", () => {
+  const nodes = (state) =>
+    v.setupNodes({ running: true, installed: true, integrations: [{ key: "power", label: "Siftctx", help: "h", state }] });
+  assert.deepStrictEqual(byId(nodes("on"), "power").action, { kind: "command", command: "siftctx.disable" });
+  assert.deepStrictEqual(byId(nodes("off"), "power").action, { kind: "command", command: "siftctx.enable" });
+  assert.strictEqual(byId(nodes("off"), "power").status, "todo");
+  assert.strictEqual(byId(nodes("on"), "uninstall").action.command, "siftctx.uninstall");
+});

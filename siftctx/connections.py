@@ -93,7 +93,7 @@ def _statusline_state() -> str:
 
     path = connect.claude_settings_path()
     try:
-        data = json.loads(path.read_text()) if path.exists() else {}
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except (OSError, ValueError):
         return "off"
     line = data.get("statusLine")

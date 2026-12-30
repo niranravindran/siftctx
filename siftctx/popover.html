@@ -228,8 +228,10 @@ async function load() {
   $("on").classList.remove("hidden");
   $("off").classList.add("hidden");
   $("state").className = "state";
-  $("state").textContent = "Running";
-  $("state").title = "Compressing tool output";
+  const enabled = d.enabled !== false;
+  if (!enabled) $("state").className = "state wait";
+  $("state").textContent = enabled ? "Running" : "Off";
+  $("state").title = enabled ? "Compressing tool output" : "Turned off. Turn it on in Settings or with: siftctx enable";
 
   const s = d.summary, m = d.money;
   const [v, u] = compact(m.tokens_saved_today);

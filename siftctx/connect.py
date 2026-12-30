@@ -35,13 +35,13 @@ def _state_path() -> Path:
 
 def _state() -> dict:
     try:
-        return json.loads(_state_path().read_text())
+        return json.loads(_state_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
 
 def _save_state(state: dict) -> None:
-    _state_path().write_text(json.dumps(state, indent=2) + "\n")
+    _state_path().write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
 
 
 def _backup(path: Path) -> None:
@@ -63,7 +63,7 @@ def codex_config_path() -> Path:
 
 def connect_claude(port: int, path: Path | None = None) -> str:
     path = path or claude_settings_path()
-    data = json.loads(path.read_text()) if path.exists() else {}
+    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     if not isinstance(data, dict):
         raise SystemExit(f"{path} doesn't contain a JSON object; not editing it.")
     env = data.setdefault("env", {})
@@ -96,7 +96,7 @@ def connect_claude(port: int, path: Path | None = None) -> str:
         return f"Claude Code was already connected ({path})."
     _backup(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2) + "\n")
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     state = _state()
     state["claude"] = {"path": str(path), "added": sorted(changes), "port": port}
     _save_state(state)
@@ -120,7 +120,7 @@ def disconnect_claude() -> str:
         return "Claude Code wasn't connected."
     path = Path(entry["path"])
     if path.exists():
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
         for key in entry["added"]:
             holder = (data.get("env") or {}) if key.startswith("env.") else data
             name = key.removeprefix("env.")
@@ -129,7 +129,7 @@ def disconnect_claude() -> str:
         if data.get("env") == {}:
             data.pop("env")
         _backup(path)
-        path.write_text(json.dumps(data, indent=2) + "\n")
+        path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     _save_state(state)
     return f"Claude Code no longer uses Siftctx ({path})."
 
@@ -143,7 +143,7 @@ def _statusline_command() -> str:
 def install_statusline() -> str:
     """Add only the status line to Claude Code (no traffic routing)."""
     path = claude_settings_path()
-    data = json.loads(path.read_text()) if path.exists() else {}
+    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     existing = data.get("statusLine")
     if existing and "siftctx" not in json.dumps(existing):
         raise SystemExit(
@@ -153,7 +153,7 @@ def install_statusline() -> str:
     _backup(path)
     data["statusLine"] = {"type": "command", "command": _statusline_command()}
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2) + "\n")
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return f"Claude Code's status bar now shows Siftctx savings ({path}). New sessions pick it up."
 
 
@@ -161,12 +161,12 @@ def uninstall_statusline() -> str:
     path = claude_settings_path()
     if not path.exists():
         return "No Siftctx status line found."
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     if "siftctx" not in json.dumps(data.get("statusLine", "")):
         return "No Siftctx status line found."
     _backup(path)
     data.pop("statusLine")
-    path.write_text(json.dumps(data, indent=2) + "\n")
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     state = _state()
     if "claude" in state and "statusLine" in state["claude"].get("added", []):
         state["claude"]["added"].remove("statusLine")
@@ -211,7 +211,7 @@ def _top_level_keys(text: str) -> set[str]:
 
 def connect_codex(port: int, path: Path | None = None) -> str:
     path = path or codex_config_path()
-    text = path.read_text() if path.exists() else ""
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
     if CODEX_START in text:
         return f"Codex was already connected ({path})."
     top = _top_level_keys(text)
@@ -228,7 +228,7 @@ def connect_codex(port: int, path: Path | None = None) -> str:
     new = "\n".join(top_lines) + "\n" + text
     if not new.endswith("\n"):
         new += "\n"
-    path.write_text(new + "\n" + block)
+    path.write_text(new + "\n" + block, encoding="utf-8")
     state = _state()
     state["codex"] = {"path": str(path), "port": port}
     _save_state(state)
@@ -257,10 +257,10 @@ def disconnect_codex() -> str:
     if entry and not path.exists():
         _save_state(state)
         return f"Codex no longer uses Siftctx ({path} is gone)."
-    if not path.exists() or (CODEX_START not in path.read_text() and not entry):
+    if not path.exists() or (CODEX_START not in path.read_text(encoding="utf-8") and not entry):
         return "Codex wasn't connected."
     _backup(path)
-    path.write_text(remove_codex_changes(path.read_text()))
+    path.write_text(remove_codex_changes(path.read_text(encoding="utf-8")), encoding="utf-8")
     _save_state(state)
     return f"Codex no longer uses Siftctx ({path})."
 

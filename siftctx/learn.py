@@ -291,7 +291,7 @@ SECTION = "## Preferences learned by Siftctx"
 
 def apply_to_file(texts: list[str], path: Path) -> int:
     """Append preferences under a Siftctx section in an instructions file. Returns lines added."""
-    existing = path.read_text() if path.exists() else ""
+    existing = path.read_text(encoding="utf-8") if path.exists() else ""
     new = [t for t in texts if t not in existing]
     if not new:
         return 0
@@ -310,5 +310,5 @@ def apply_to_file(texts: list[str], path: Path) -> int:
             else ("\n" if existing.endswith("\n") else "\n\n")
         )
         updated = existing + sep + SECTION + "\n\n" + bullets + "\n"
-    path.write_text(updated)
+    path.write_text(updated, encoding="utf-8")
     return len(new)

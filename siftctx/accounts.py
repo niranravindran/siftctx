@@ -205,7 +205,7 @@ def _cleanup_days(path: Path):
     import json
 
     try:
-        data = json.loads(path.read_text())
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     return data.get("cleanupPeriodDays") if isinstance(data, dict) else None

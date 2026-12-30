@@ -430,9 +430,33 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
     async def get_integrations(request: Request) -> Response:
         if not _host_ok(request):
             return _forbidden()
-        from siftctx import connections
+        from siftctx import connections, power
 
-        return JSONResponse({"items": await run_in_threadpool(connections.status)})
+        folder = power.purge_folder()
+        return JSONResponse(
+            {
+                "items": await run_in_threadpool(connections.status),
+                "purge_folder": str(folder) if folder else None,
+                "can_uninstall": await run_in_threadpool(power.can_uninstall_here),
+            }
+        )
+
+    async def uninstall(request: Request) -> Response:
+        if not _write_ok(request):
+            return _forbidden()
+        from siftctx import power
+
+        try:
+            data = await request.json()
+        except ValueError:
+            data = None
+        if not isinstance(data, dict) or not isinstance(data.get("purge"), bool):
+            return JSONResponse({"error": "expected {purge}"}, status_code=400)
+        try:
+            log = await run_in_threadpool(power.start_uninstall, data["purge"])
+        except (RuntimeError, OSError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        return JSONResponse({"ok": True, "log": log})
 
     async def change_integration(request: Request) -> Response:
         if not _write_ok(request):
@@ -701,6 +725,7 @@ def routes(on_change: Callable[[], None] | None = None, store=None) -> list[Rout
         Route("/siftctx/api/update", update_now, methods=["POST"]),
         Route("/siftctx/api/integrations", get_integrations, methods=["GET"]),
         Route("/siftctx/api/integrations", change_integration, methods=["POST"]),
+        Route("/siftctx/api/uninstall", uninstall, methods=["POST"]),
         Route("/siftctx/api/accounts", get_accounts, methods=["GET"]),
         Route("/siftctx/api/accounts", change_account, methods=["POST"]),
         Route("/siftctx/api/sessions", get_sessions, methods=["GET"]),

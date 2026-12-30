@@ -292,6 +292,19 @@ function setupNodes(state) {
 
   const items = state.integrations || [];
   const byKey = Object.fromEntries(items.map((i) => [i.key, i]));
+  const power = byKey.power;
+  if (power) {
+    const on = power.state === "on";
+    nodes.push({
+      id: "power",
+      label: on ? "Siftctx is on" : "Siftctx is off",
+      description: on ? "Turn off" : "Turn on",
+      tooltip: power.help,
+      status: on ? "info" : "todo",
+      icon: "circle-slash",
+      action: { kind: "command", command: on ? "siftctx.disable" : "siftctx.enable" },
+    });
+  }
   for (const [key, label] of Object.entries(AGENTS)) {
     const item = byKey[key];
     if (!item) continue;
@@ -443,6 +456,16 @@ function setupNodes(state) {
     );
   } else {
     nodes.push({ id: "update", label: "Up to date", description: `v${u.installed}`, status: "ok" });
+  }
+  if (power) {
+    nodes.push({
+      id: "uninstall",
+      label: "Uninstall Siftctx",
+      tooltip: "Types siftctx uninstall in a terminal. It asks before removing anything.",
+      status: "info",
+      icon: "trash",
+      action: { kind: "command", command: "siftctx.uninstall" },
+    });
   }
   return nodes;
 }
